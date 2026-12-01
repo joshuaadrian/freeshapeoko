@@ -1002,8 +1002,10 @@ class TestDrillingOperation(unittest.TestCase):
             print(f"\n[Post-processor loaded from: {repo_post_path}]")
             
             # Call export function directly
+            # Pass TCs + operations (the Job itself has no Path), like the CAM exporter does
+            post_objects = list(self.job.Tools.Group) + list(self.job.Operations.Group)
             post_data = post_module.export(
-                [self.job],
+                post_objects,
                 output_file,
                 "--precision=4 --safe-z=10 --metric"
             )
