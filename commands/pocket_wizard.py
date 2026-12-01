@@ -119,9 +119,11 @@ class PocketWizardCommand:
             # FreeCAD 1.1 signature: Create(name, obj=None, parentJob=None)
             pocket_op = PathPocket.Create("Pocket", obj=None, parentJob=job)
             
+            if not pocket_op:
+                raise RuntimeError("Pocket.Create returned None")
+            
             # Set Base after creation
-            if pocket_op:
-                pocket_op.Base = base_objects
+            pocket_op.Base = base_objects
             
             # Set depth
             pocket_op.FinalDepth = -abs(settings["depth_mm"])
@@ -141,11 +143,13 @@ class PocketWizardCommand:
             if "plunge_rate_mm_min" in settings and settings["plunge_rate_mm_min"] > 0:
                 pocket_op.VertFeed = settings["plunge_rate_mm_min"]
             
-            # Set tool
+            # Set tool controller
             if settings.get("tool_number"):
-                pocket_op.ToolController = self._get_or_create_tool_controller(
+                tc = self._get_or_create_tool_controller(
                     job, settings["tool_number"], settings.get("tool_data")
                 )
+                if tc:
+                    pocket_op.ToolController = tc
             
             # Finish pass settings
             if settings.get("use_finish_pass", False):
@@ -153,8 +157,15 @@ class PocketWizardCommand:
                 if "finish_stepover_mm" in settings:
                     pocket_op.FinishDepth = settings.get("finish_stepover_mm", 0.5)
             
-            # Add operation to job
-            job.addObject(pocket_op)
+            # Add operation to job explicitly
+            # Path/Op/Base.py only adds to job under certain conditions
+            # Must call job.Proxy.addOperation(op) explicitly
+            if hasattr(job, "Proxy") and hasattr(job.Proxy, "addOperation"):
+                job.Proxy.addOperation(pocket_op, before=None)
+            else:
+                # Fallback: add to Operations group directly
+                if hasattr(job, "Operations"):
+                    job.Operations.Group = job.Operations.Group + [pocket_op]
             
             doc.recompute()
             Gui.Selection.clearSelection()
@@ -182,18 +193,20 @@ class PocketWizardCommand:
 
         # Create new tool controller
         try:
-            # FreeCAD 1.1 API: Path.Tool.Controller
-            from Path.Tool.Controller import ToolController
+            # FreeCAD 1.1 API: Path.Tool.Controller module
+            from Path.Tool import Controller as PathToolController
             
-            # Create tool controller
-            # FreeCAD 1.1 signature (line 294): Create(name, tool=None, job=None)
+            # Create tool controller using module-level function
+            # Signature: Create(name, tool=None, toolNumber=1, assignViewProvider=True, assignTool=True)
             tool_name = tool_data.get("name", f"Tool {tool_number}")
-            tc = ToolController.Create(f"TC: {tool_name}", tool=None, job=job)
+            tc = PathToolController.Create(
+                name=f"TC: {tool_name}",
+                tool=None,
+                toolNumber=tool_number
+            )
             
             if not tc:
                 raise RuntimeError("ToolController.Create returned None")
-            
-            tc.ToolNumber = tool_number
             
             # Set tool properties from tool_data
             # In FreeCAD 1.1, tc.Tool is a toolbit object
@@ -218,9 +231,9 @@ class PocketWizardCommand:
                 if "plunge_rate_mm_min" in tool_data:
                     tc.VertFeed = tool_data["plunge_rate_mm_min"]
             
-            # Add to job's tool group
+            # Add to job's Tools group
             if hasattr(job, "Tools") and job.Tools:
-                job.Tools.addObject(tc)
+                job.Tools.Group = job.Tools.Group + [tc]
             
             return tc
             

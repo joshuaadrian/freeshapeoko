@@ -221,11 +221,14 @@ class PostGcodeCommand:
                 if not post_processor:
                     raise RuntimeError(f"Could not load post-processor: {job.PostProcessor}")
                 
-                # Export to file
-                gcode = post_processor.export(
-                    job.PostProcessorOutputFile,
-                    job.PostProcessorArgs
-                )
+                # Export - returns list of (subpart, gcode) tuples
+                # Caller must write files (see Path/Post/Command.py line 215)
+                post_data = post_processor.export()
+                
+                # Write G-code to file
+                with open(output_file, 'w') as f:
+                    for subpart, gcode in post_data:
+                        f.write(gcode)
                 
             except (ImportError, AttributeError) as e:
                 # FreeCAD 0.21 fallback

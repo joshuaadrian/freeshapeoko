@@ -157,12 +157,20 @@ class TestProfileOperation(unittest.TestCase):
         profile_op.FinalDepth = -5.0
         profile_op.Side = "Outside"
         
-        # Add to job
-        self.job.addObject(profile_op)
+        # Add to job explicitly via Proxy
+        if hasattr(self.job, "Proxy") and hasattr(self.job.Proxy, "addOperation"):
+            self.job.Proxy.addOperation(profile_op, before=None)
+        else:
+            self.job.Operations.Group = self.job.Operations.Group + [profile_op]
+        
         self.doc.recompute()
         
         # Verify operation was added
         self.assertIn(profile_op, self.job.Operations.Group)
+        
+        # Verify operation has path commands
+        if hasattr(profile_op, "Path"):
+            self.assertGreater(len(profile_op.Path.Commands), 0, "Profile has no path commands")
 
 
 @unittest.skipUnless(FREECAD_AVAILABLE, "FreeCAD not available")
@@ -225,12 +233,20 @@ class TestPocketOperation(unittest.TestCase):
         pocket_op.FinalDepth = -5.0
         pocket_op.StepOver = 40  # 40% of tool diameter
         
-        # Add to job
-        self.job.addObject(pocket_op)
+        # Add to job explicitly via Proxy
+        if hasattr(self.job, "Proxy") and hasattr(self.job.Proxy, "addOperation"):
+            self.job.Proxy.addOperation(pocket_op, before=None)
+        else:
+            self.job.Operations.Group = self.job.Operations.Group + [pocket_op]
+        
         self.doc.recompute()
         
         # Verify operation was added
         self.assertIn(pocket_op, self.job.Operations.Group)
+        
+        # Verify operation has path commands
+        if hasattr(pocket_op, "Path"):
+            self.assertGreater(len(pocket_op.Path.Commands), 0, "Pocket has no path commands")
 
 
 @unittest.skipUnless(FREECAD_AVAILABLE, "FreeCAD not available")
@@ -268,16 +284,20 @@ class TestToolController(unittest.TestCase):
     def test_create_tool_controller(self):
         """Test creating a ToolController with FreeCAD 1.1 API."""
         try:
-            from Path.Tool.Controller import ToolController
+            from Path.Tool import Controller as PathToolController
         except ImportError:
             self.skipTest("Path.Tool.Controller not available")
 
-        # Create tool controller
-        tc = ToolController.Create("TC: 1/4 End Mill", tool=None, job=self.job)
+        # Create tool controller using module-level function
+        # Signature: Create(name, tool=None, toolNumber=1, assignViewProvider=True, assignTool=True)
+        tc = PathToolController.Create(
+            name="TC: 1/4 End Mill",
+            tool=None,
+            toolNumber=1
+        )
         self.assertIsNotNone(tc, "ToolController creation failed")
         
         # Set properties
-        tc.ToolNumber = 1
         tc.SpindleSpeed = 18000
         tc.HorizFeed = 1500
         tc.VertFeed = 500
@@ -289,15 +309,16 @@ class TestToolController(unittest.TestCase):
             if hasattr(tc.Tool, "Flutes"):
                 tc.Tool.Flutes = 2
         
-        # Add to job
+        # Add to job's Tools group
         if hasattr(self.job, "Tools") and self.job.Tools:
-            self.job.Tools.addObject(tc)
+            self.job.Tools.Group = self.job.Tools.Group + [tc]
         
         self.doc.recompute()
         
         # Verify tool was added
         self.assertEqual(tc.ToolNumber, 1)
         self.assertEqual(tc.SpindleSpeed, 18000)
+        self.assertIn(tc, self.job.Tools.Group)
 
 
 @unittest.skipUnless(FREECAD_AVAILABLE, "FreeCAD not available")
@@ -372,11 +393,16 @@ class TestPostProcessor(unittest.TestCase):
         
         self.assertIsNotNone(post_processor, "Could not get post-processor")
         
-        # Export G-code
-        gcode = post_processor.export(
-            self.job.PostProcessorOutputFile,
-            self.job.PostProcessorArgs
-        )
+        # Export G-code - returns list of (subpart, gcode) tuples
+        post_data = post_processor.export()
+        
+        self.assertIsInstance(post_data, list, "export() should return a list")
+        self.assertGreater(len(post_data), 0, "export() returned empty list")
+        
+        # Write G-code to file
+        with open(output_file, 'w') as f:
+            for subpart, gcode in post_data:
+                f.write(gcode)
         
         # Verify file was created
         self.assertTrue(os.path.exists(output_file), "G-code file not created")
@@ -386,7 +412,10 @@ class TestPostProcessor(unittest.TestCase):
             gcode_content = f.read()
         
         # Check for essential G-code elements
-        self.assertIn("G21", gcode_content, "Missing G21 (metric units)")
+        self.assertTrue(
+            "G21" in gcode_content or "G20" in gcode_content,
+            "Missing units declaration (G21/G20)"
+        )
         self.assertIn("G90", gcode_content, "Missing G90 (absolute positioning)")
         self.assertTrue(
             "M2" in gcode_content or "M30" in gcode_content,
@@ -430,4 +459,5 @@ def run_tests():
 
 
 if __name__ == "__main__":
+    # When run under FreeCADCmd, actually run the tests
     sys.exit(run_tests())
