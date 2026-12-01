@@ -229,26 +229,24 @@ class NewProjectCommand:
 
     def _open_2d_workflow(self, doc):
         """Open the 2D carving workflow (sketch or import)."""
-        # Show dialog asking if user wants to sketch or import
-        reply = QtGui.QMessageBox.question(
-            None,
-            "2D Carving Setup",
-            "How would you like to create your 2D design?",
-            QtGui.QMessageBox.StandardButton(
-                QtGui.QMessageBox.Open | QtGui.QMessageBox.Cancel
-            ),
-            QtGui.QMessageBox.Open
-        )
-        
-        reply.setButtonText(QtGui.QMessageBox.Open, "Create Sketch")
-        reply.setButtonText(QtGui.QMessageBox.Cancel, "Import SVG/DXF (Manual)")
-        
-        # For now, offer to create a sketch
-        # Import functionality would need additional work
+        # Ask whether to sketch or import 2D artwork
+        box = QtGui.QMessageBox()
+        box.setWindowTitle("2D Carving Setup")
+        box.setText("How would you like to create your 2D design?")
+        sketch_btn = box.addButton("Create Sketch", QtGui.QMessageBox.AcceptRole)
+        import_btn = box.addButton("Import SVG/DXF", QtGui.QMessageBox.ActionRole)
+        box.addButton("Later", QtGui.QMessageBox.RejectRole)
+        box.setDefaultButton(sketch_btn)
+        box.exec_()
+        clicked = box.clickedButton()
+
         try:
-            Gui.runCommand("Sketcher_NewSketch")
-        except:
-            App.Console.PrintMessage("Create a sketch to begin your 2D design\n")
+            if clicked == sketch_btn:
+                Gui.runCommand("Sketcher_NewSketch")
+            elif clicked == import_btn:
+                Gui.runCommand("Std_Import")
+        except Exception:
+            App.Console.PrintMessage("Create a sketch or import artwork to begin your 2D design\n")
 
     def _open_3d_workflow(self, doc):
         """Open the 3D carving workflow (import model)."""
