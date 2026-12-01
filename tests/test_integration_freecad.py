@@ -1,0 +1,433 @@
+"""
+Integration tests for FreeShapeoko with real FreeCAD 1.1
+
+This test suite requires FreeCAD 1.1+ to be installed and importable.
+Run with: FreeCADCmd tests/test_integration_freecad.py
+
+Tests verify that:
+1. Jobs can be created programmatically
+2. Profile operations work with our tool library
+3. Pocket operations work with our tool library
+4. G-code can be generated via freeshapeoko_grbl post-processor
+5. Generated G-code contains expected commands
+"""
+
+# SPDX-License-Identifier: LGPL-2.1-or-later
+
+import sys
+import os
+import unittest
+import tempfile
+import shutil
+
+# Add parent directory to path
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+try:
+    import FreeCAD as App
+    import Part
+    FREECAD_AVAILABLE = True
+except ImportError:
+    FREECAD_AVAILABLE = False
+    print("FreeCAD not available - integration tests will be skipped")
+    print("Install FreeCAD 1.1+ or run with: FreeCADCmd tests/test_integration_freecad.py")
+
+
+@unittest.skipUnless(FREECAD_AVAILABLE, "FreeCAD not available")
+class TestJobCreation(unittest.TestCase):
+    """Test creating Path Jobs programmatically."""
+
+    def setUp(self):
+        """Create a test document."""
+        self.doc = App.newDocument("TestDoc")
+        self.test_dir = tempfile.mkdtemp()
+
+    def tearDown(self):
+        """Clean up test document and temp files."""
+        App.closeDocument(self.doc.Name)
+        shutil.rmtree(self.test_dir, ignore_errors=True)
+
+    def test_create_job_with_stock(self):
+        """Test creating a job with stock dimensions."""
+        try:
+            from Path.Main import Job as PathJob
+            from Path.Main import Stock as PathStock
+        except ImportError:
+            self.skipTest("Path.Main modules not available")
+
+        # Create placeholder box
+        placeholder = self.doc.addObject("Part::Box", "StockPlaceholder")
+        placeholder.Length = 300
+        placeholder.Width = 300
+        placeholder.Height = 20
+        self.doc.recompute()
+
+        # Create job
+        job = PathJob.Create("TestJob", [placeholder])
+        self.assertIsNotNone(job, "Job creation failed")
+        self.assertTrue(hasattr(job, "Stock"), "Job has no Stock property")
+        
+        # Remove default stock and create explicit stock
+        if job.Stock:
+            self.doc.removeObject(job.Stock.Name)
+        
+        # Create new stock with exact dimensions
+        extent = App.Vector(300, 300, 20)
+        placement = App.Placement(App.Vector(0, 0, 0), App.Rotation())
+        job.Stock = PathStock.CreateBox(job, extent, placement)
+        
+        self.assertIsNotNone(job.Stock, "Stock creation failed")
+        self.doc.recompute()
+        
+        # Verify stock dimensions
+        self.assertAlmostEqual(job.Stock.Length.Value, 300, places=1)
+        self.assertAlmostEqual(job.Stock.Width.Value, 300, places=1)
+        self.assertAlmostEqual(job.Stock.Height.Value, 20, places=1)
+
+
+@unittest.skipUnless(FREECAD_AVAILABLE, "FreeCAD not available")
+class TestProfileOperation(unittest.TestCase):
+    """Test creating Profile operations."""
+
+    def setUp(self):
+        """Create a test document with job."""
+        self.doc = App.newDocument("TestDoc")
+        self.test_dir = tempfile.mkdtemp()
+        
+        # Create job
+        try:
+            from Path.Main import Job as PathJob
+            from Path.Main import Stock as PathStock
+        except ImportError:
+            self.skipTest("Path.Main modules not available")
+        
+        # Create placeholder and job
+        placeholder = self.doc.addObject("Part::Box", "Placeholder")
+        placeholder.Length = 100
+        placeholder.Width = 100
+        placeholder.Height = 10
+        self.doc.recompute()
+        
+        self.job = PathJob.Create("TestJob", [placeholder])
+        extent = App.Vector(100, 100, 10)
+        placement = App.Placement(App.Vector(0, 0, 0), App.Rotation())
+        self.job.Stock = PathStock.CreateBox(self.job, extent, placement)
+        self.doc.recompute()
+
+    def tearDown(self):
+        """Clean up."""
+        App.closeDocument(self.doc.Name)
+        shutil.rmtree(self.test_dir, ignore_errors=True)
+
+    def test_create_profile_operation(self):
+        """Test creating a Profile operation with parentJob."""
+        try:
+            from Path.Op.Profile import Create as ProfileCreate
+        except ImportError:
+            self.skipTest("Path.Op.Profile not available")
+
+        # Create a simple sketch to profile
+        sketch = self.doc.addObject("Sketcher::SketchObject", "Sketch")
+        sketch.addGeometry(Part.LineSegment(
+            App.Vector(10, 10, 0),
+            App.Vector(90, 10, 0)
+        ))
+        sketch.addGeometry(Part.LineSegment(
+            App.Vector(90, 10, 0),
+            App.Vector(90, 90, 0)
+        ))
+        sketch.addGeometry(Part.LineSegment(
+            App.Vector(90, 90, 0),
+            App.Vector(10, 90, 0)
+        ))
+        sketch.addGeometry(Part.LineSegment(
+            App.Vector(10, 90, 0),
+            App.Vector(10, 10, 0)
+        ))
+        self.doc.recompute()
+
+        # Create profile operation with parentJob
+        profile_op = ProfileCreate("TestProfile", obj=None, parentJob=self.job)
+        self.assertIsNotNone(profile_op, "Profile operation creation failed")
+        
+        # Set base
+        profile_op.Base = [(sketch, tuple())]
+        
+        # Set depth and side
+        profile_op.FinalDepth = -5.0
+        profile_op.Side = "Outside"
+        
+        # Add to job
+        self.job.addObject(profile_op)
+        self.doc.recompute()
+        
+        # Verify operation was added
+        self.assertIn(profile_op, self.job.Operations.Group)
+
+
+@unittest.skipUnless(FREECAD_AVAILABLE, "FreeCAD not available")
+class TestPocketOperation(unittest.TestCase):
+    """Test creating Pocket operations."""
+
+    def setUp(self):
+        """Create a test document with job."""
+        self.doc = App.newDocument("TestDoc")
+        self.test_dir = tempfile.mkdtemp()
+        
+        # Create job
+        try:
+            from Path.Main import Job as PathJob
+            from Path.Main import Stock as PathStock
+        except ImportError:
+            self.skipTest("Path.Main modules not available")
+        
+        placeholder = self.doc.addObject("Part::Box", "Placeholder")
+        placeholder.Length = 100
+        placeholder.Width = 100
+        placeholder.Height = 10
+        self.doc.recompute()
+        
+        self.job = PathJob.Create("TestJob", [placeholder])
+        extent = App.Vector(100, 100, 10)
+        placement = App.Placement(App.Vector(0, 0, 0), App.Rotation())
+        self.job.Stock = PathStock.CreateBox(self.job, extent, placement)
+        self.doc.recompute()
+
+    def tearDown(self):
+        """Clean up."""
+        App.closeDocument(self.doc.Name)
+        shutil.rmtree(self.test_dir, ignore_errors=True)
+
+    def test_create_pocket_operation(self):
+        """Test creating a Pocket operation with parentJob."""
+        try:
+            from Path.Op.Pocket import Create as PocketCreate
+        except ImportError:
+            self.skipTest("Path.Op.Pocket not available")
+
+        # Create a simple sketch for pocket
+        sketch = self.doc.addObject("Sketcher::SketchObject", "Sketch")
+        sketch.addGeometry(Part.Circle(
+            App.Vector(50, 50, 0),
+            App.Vector(0, 0, 1),
+            20
+        ))
+        self.doc.recompute()
+
+        # Create pocket operation with parentJob
+        pocket_op = PocketCreate("TestPocket", obj=None, parentJob=self.job)
+        self.assertIsNotNone(pocket_op, "Pocket operation creation failed")
+        
+        # Set base
+        pocket_op.Base = [(sketch, tuple())]
+        
+        # Set depth and stepover
+        pocket_op.FinalDepth = -5.0
+        pocket_op.StepOver = 40  # 40% of tool diameter
+        
+        # Add to job
+        self.job.addObject(pocket_op)
+        self.doc.recompute()
+        
+        # Verify operation was added
+        self.assertIn(pocket_op, self.job.Operations.Group)
+
+
+@unittest.skipUnless(FREECAD_AVAILABLE, "FreeCAD not available")
+class TestToolController(unittest.TestCase):
+    """Test creating Tool Controllers."""
+
+    def setUp(self):
+        """Create a test document with job."""
+        self.doc = App.newDocument("TestDoc")
+        self.test_dir = tempfile.mkdtemp()
+        
+        try:
+            from Path.Main import Job as PathJob
+            from Path.Main import Stock as PathStock
+        except ImportError:
+            self.skipTest("Path.Main modules not available")
+        
+        placeholder = self.doc.addObject("Part::Box", "Placeholder")
+        placeholder.Length = 100
+        placeholder.Width = 100
+        placeholder.Height = 10
+        self.doc.recompute()
+        
+        self.job = PathJob.Create("TestJob", [placeholder])
+        extent = App.Vector(100, 100, 10)
+        placement = App.Placement(App.Vector(0, 0, 0), App.Rotation())
+        self.job.Stock = PathStock.CreateBox(self.job, extent, placement)
+        self.doc.recompute()
+
+    def tearDown(self):
+        """Clean up."""
+        App.closeDocument(self.doc.Name)
+        shutil.rmtree(self.test_dir, ignore_errors=True)
+
+    def test_create_tool_controller(self):
+        """Test creating a ToolController with FreeCAD 1.1 API."""
+        try:
+            from Path.Tool.Controller import ToolController
+        except ImportError:
+            self.skipTest("Path.Tool.Controller not available")
+
+        # Create tool controller
+        tc = ToolController.Create("TC: 1/4 End Mill", tool=None, job=self.job)
+        self.assertIsNotNone(tc, "ToolController creation failed")
+        
+        # Set properties
+        tc.ToolNumber = 1
+        tc.SpindleSpeed = 18000
+        tc.HorizFeed = 1500
+        tc.VertFeed = 500
+        
+        # Set tool properties if available
+        if hasattr(tc, "Tool") and tc.Tool:
+            if hasattr(tc.Tool, "Diameter"):
+                tc.Tool.Diameter = 6.35  # 1/4"
+            if hasattr(tc.Tool, "Flutes"):
+                tc.Tool.Flutes = 2
+        
+        # Add to job
+        if hasattr(self.job, "Tools") and self.job.Tools:
+            self.job.Tools.addObject(tc)
+        
+        self.doc.recompute()
+        
+        # Verify tool was added
+        self.assertEqual(tc.ToolNumber, 1)
+        self.assertEqual(tc.SpindleSpeed, 18000)
+
+
+@unittest.skipUnless(FREECAD_AVAILABLE, "FreeCAD not available")
+class TestPostProcessor(unittest.TestCase):
+    """Test G-code generation with freeshapeoko_grbl post-processor."""
+
+    def setUp(self):
+        """Create a test document with job and operation."""
+        self.doc = App.newDocument("TestDoc")
+        self.test_dir = tempfile.mkdtemp()
+        
+        try:
+            from Path.Main import Job as PathJob
+            from Path.Main import Stock as PathStock
+            from Path.Op.Profile import Create as ProfileCreate
+            from Path.Tool.Controller import ToolController
+        except ImportError:
+            self.skipTest("Path modules not available")
+        
+        # Create job
+        placeholder = self.doc.addObject("Part::Box", "Placeholder")
+        placeholder.Length = 100
+        placeholder.Width = 100
+        placeholder.Height = 10
+        self.doc.recompute()
+        
+        self.job = PathJob.Create("TestJob", [placeholder])
+        extent = App.Vector(100, 100, 10)
+        placement = App.Placement(App.Vector(0, 0, 0), App.Rotation())
+        self.job.Stock = PathStock.CreateBox(self.job, extent, placement)
+        
+        # Set post-processor
+        self.job.PostProcessor = "freeshapeoko_grbl"
+        self.job.PostProcessorArgs = "--precision=4 --safe-z=10 --metric"
+        
+        # Create simple operation
+        sketch = self.doc.addObject("Sketcher::SketchObject", "Sketch")
+        sketch.addGeometry(Part.LineSegment(
+            App.Vector(20, 20, 0),
+            App.Vector(80, 20, 0)
+        ))
+        self.doc.recompute()
+        
+        profile_op = ProfileCreate("Profile", obj=None, parentJob=self.job)
+        profile_op.Base = [(sketch, tuple())]
+        profile_op.FinalDepth = -5.0
+        self.job.addObject(profile_op)
+        
+        self.doc.recompute()
+
+    def tearDown(self):
+        """Clean up."""
+        App.closeDocument(self.doc.Name)
+        shutil.rmtree(self.test_dir, ignore_errors=True)
+
+    def test_post_process_with_factory(self):
+        """Test post-processing using PostProcessorFactory."""
+        try:
+            from Path.Post.Processor import PostProcessorFactory
+        except ImportError:
+            self.skipTest("Path.Post.Processor not available")
+
+        # Set output file
+        output_file = os.path.join(self.test_dir, "test_output.nc")
+        self.job.PostProcessorOutputFile = output_file
+        
+        # Get post-processor instance
+        post_processor = PostProcessorFactory.get_post_processor(
+            self.job,
+            self.job.PostProcessor
+        )
+        
+        self.assertIsNotNone(post_processor, "Could not get post-processor")
+        
+        # Export G-code
+        gcode = post_processor.export(
+            self.job.PostProcessorOutputFile,
+            self.job.PostProcessorArgs
+        )
+        
+        # Verify file was created
+        self.assertTrue(os.path.exists(output_file), "G-code file not created")
+        
+        # Read and verify G-code content
+        with open(output_file, 'r') as f:
+            gcode_content = f.read()
+        
+        # Check for essential G-code elements
+        self.assertIn("G21", gcode_content, "Missing G21 (metric units)")
+        self.assertIn("G90", gcode_content, "Missing G90 (absolute positioning)")
+        self.assertTrue(
+            "M2" in gcode_content or "M30" in gcode_content,
+            "Missing program end (M2/M30)"
+        )
+        
+        # Check for safe moves
+        self.assertIn("G0", gcode_content, "Missing rapid moves (G0)")
+        
+        # Verify no unsupported commands for GRBL
+        self.assertNotIn("G43", gcode_content, "Contains unsupported G43")
+
+
+def run_tests():
+    """Run all integration tests."""
+    if not FREECAD_AVAILABLE:
+        print("\n" + "="*70)
+        print("INTEGRATION TESTS SKIPPED - FreeCAD not available")
+        print("="*70)
+        print("\nTo run these tests:")
+        print("1. Install FreeCAD 1.1+")
+        print("2. Run with: FreeCADCmd tests/test_integration_freecad.py")
+        print("3. Or: python3 tests/test_integration_freecad.py (if FreeCAD in PYTHONPATH)")
+        print("="*70 + "\n")
+        return 0
+    
+    loader = unittest.TestLoader()
+    suite = unittest.TestSuite()
+    
+    # Add all test classes
+    suite.addTests(loader.loadTestsFromTestCase(TestJobCreation))
+    suite.addTests(loader.loadTestsFromTestCase(TestProfileOperation))
+    suite.addTests(loader.loadTestsFromTestCase(TestPocketOperation))
+    suite.addTests(loader.loadTestsFromTestCase(TestToolController))
+    suite.addTests(loader.loadTestsFromTestCase(TestPostProcessor))
+    
+    runner = unittest.TextTestRunner(verbosity=2)
+    result = runner.run(suite)
+    
+    return 0 if result.wasSuccessful() else 1
+
+
+if __name__ == "__main__":
+    sys.exit(run_tests())

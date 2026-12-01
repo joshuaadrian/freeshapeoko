@@ -204,21 +204,41 @@ class PostGcodeCommand:
                 job.PostProcessor = "freeshapeoko_grbl"
                 App.Console.PrintMessage("Set post-processor to freeshapeoko_grbl\n")
 
-            # Import and run post-processor
+            # Import and run post-processor using FreeCAD 1.1 API
             try:
-                # FreeCAD 1.x
-                from Path.Post import Processor
-            except (ImportError, AttributeError):
-                # FreeCAD 0.21
+                # FreeCAD 1.x - use PostProcessorFactory
+                from Path.Post.Processor import PostProcessorFactory
+                
+                App.Console.PrintMessage(f"Post-processing job '{job.Label}'...\n")
+                App.Console.PrintMessage(f"Output file: {output_file}\n")
+                
+                # Get the post-processor instance
+                post_processor = PostProcessorFactory.get_post_processor(
+                    job,
+                    job.PostProcessor
+                )
+                
+                if not post_processor:
+                    raise RuntimeError(f"Could not load post-processor: {job.PostProcessor}")
+                
+                # Export to file
+                gcode = post_processor.export(
+                    job.PostProcessorOutputFile,
+                    job.PostProcessorArgs
+                )
+                
+            except (ImportError, AttributeError) as e:
+                # FreeCAD 0.21 fallback
+                App.Console.PrintWarning(
+                    f"Could not use Path.Post.Processor API ({e}), trying legacy method\n"
+                )
                 import PathScripts.PathPost as PathPost
-                Processor = PathPost
-
-            # Post-process
-            App.Console.PrintMessage(f"Post-processing job '{job.Label}'...\n")
-            App.Console.PrintMessage(f"Output file: {output_file}\n")
-            
-            # Run post-processor
-            gcode = Processor.export([job], output_file, job.PostProcessorArgs)
+                
+                # Legacy API - best effort
+                if hasattr(PathPost, 'export'):
+                    gcode = PathPost.export([job], output_file, job.PostProcessorArgs)
+                else:
+                    raise RuntimeError("Could not find compatible post-processor API")
             
             # Verify file was created
             if not os.path.exists(output_file):

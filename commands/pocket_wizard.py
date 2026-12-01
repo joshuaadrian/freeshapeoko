@@ -115,9 +115,13 @@ class PocketWizardCommand:
             selection = Gui.Selection.getSelection()
             base_objects = [(obj, tuple()) for obj in selection]
 
-            # Create the pocket operation
-            pocket_op = PathPocket.Create("Pocket")
-            pocket_op.Base = base_objects
+            # Create the pocket operation with parentJob
+            # FreeCAD 1.1 signature: Create(name, obj=None, parentJob=None)
+            pocket_op = PathPocket.Create("Pocket", obj=None, parentJob=job)
+            
+            # Set Base after creation
+            if pocket_op:
+                pocket_op.Base = base_objects
             
             # Set depth
             pocket_op.FinalDepth = -abs(settings["depth_mm"])
@@ -178,22 +182,35 @@ class PocketWizardCommand:
 
         # Create new tool controller
         try:
-            from Path.Tool import Controller as ToolController
-            tc = ToolController.Create("TC: " + tool_data.get("name", f"Tool {tool_number}"))
+            # FreeCAD 1.1 API: Path.Tool.Controller
+            from Path.Tool.Controller import ToolController
+            
+            # Create tool controller
+            # FreeCAD 1.1 signature (line 294): Create(name, tool=None, job=None)
+            tool_name = tool_data.get("name", f"Tool {tool_number}")
+            tc = ToolController.Create(f"TC: {tool_name}", tool=None, job=job)
+            
+            if not tc:
+                raise RuntimeError("ToolController.Create returned None")
+            
             tc.ToolNumber = tool_number
             
             # Set tool properties from tool_data
-            if tool_data:
-                if "diameter" in tool_data:
-                    tc.Tool.Diameter = tool_data["diameter"]
-                if "flutes" in tool_data:
-                    tc.Tool.Flutes = tool_data["flutes"]
-                if "cutting_edge_height" in tool_data:
-                    tc.Tool.CuttingEdgeHeight = tool_data["cutting_edge_height"]
-                if "material" in tool_data:
-                    tc.Tool.Material = tool_data["material"]
+            # In FreeCAD 1.1, tc.Tool is a toolbit object
+            if tool_data and hasattr(tc, "Tool") and tc.Tool:
+                tool = tc.Tool
                 
-                # Set feeds and speeds
+                # Set geometry
+                if hasattr(tool, "Diameter") and "diameter" in tool_data:
+                    tool.Diameter = tool_data["diameter"]
+                if hasattr(tool, "Flutes") and "flutes" in tool_data:
+                    tool.Flutes = tool_data["flutes"]
+                if hasattr(tool, "CuttingEdgeHeight") and "cutting_edge_height" in tool_data:
+                    tool.CuttingEdgeHeight = tool_data["cutting_edge_height"]
+                if hasattr(tool, "Material") and "material" in tool_data:
+                    tool.Material = tool_data["material"]
+                
+                # Set feeds and speeds on the controller
                 if "speed_rpm" in tool_data:
                     tc.SpindleSpeed = tool_data["speed_rpm"]
                 if "feed_rate_mm_min" in tool_data:
@@ -201,11 +218,16 @@ class PocketWizardCommand:
                 if "plunge_rate_mm_min" in tool_data:
                     tc.VertFeed = tool_data["plunge_rate_mm_min"]
             
-            job.Tools.addObject(tc)
+            # Add to job's tool group
+            if hasattr(job, "Tools") and job.Tools:
+                job.Tools.addObject(tc)
+            
             return tc
             
         except Exception as e:
             App.Console.PrintError(f"Error creating tool controller: {str(e)}\n")
+            import traceback
+            App.Console.PrintError(traceback.format_exc())
             return None
 
 
