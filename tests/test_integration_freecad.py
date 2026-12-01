@@ -907,8 +907,10 @@ class TestDrillingOperation(unittest.TestCase):
         drilling_op.Base = [(sketch, ("Edge1", "Edge2", "Edge3"))]
         
         # Clear expressions before setting depth values
+        # Drilling ops have expressions on StartDepth, FinalDepth, and PeckDepth
         drilling_op.setExpression("StartDepth", None)
         drilling_op.setExpression("FinalDepth", None)
+        drilling_op.setExpression("PeckDepth", None)
         
         # Set depth parameters
         # Stock top is Z=0, drill down to Z=-8
@@ -931,6 +933,7 @@ class TestDrillingOperation(unittest.TestCase):
         
         # DIAGNOSTIC: Print depth values after recompute
         print(f"\n[Drilling Op Diagnostics]")
+        print(f"  ExpressionEngine: {drilling_op.ExpressionEngine}")
         print(f"  StartDepth: {drilling_op.StartDepth}")
         print(f"  FinalDepth: {drilling_op.FinalDepth}")
         print(f"  PeckEnabled: {drilling_op.PeckEnabled}")
@@ -938,6 +941,11 @@ class TestDrillingOperation(unittest.TestCase):
         print(f"  Path.Commands: {len(drilling_op.Path.Commands)}")
         if len(drilling_op.Path.Commands) > 0:
             print(f"  First 5 commands: {[(cmd.Name, cmd.Parameters) for cmd in drilling_op.Path.Commands[:5]]}")
+            print(f"  Command types: {list(set(cmd.Name for cmd in drilling_op.Path.Commands))}")
+            # Show Z values
+            z_moves = [cmd.Parameters.get('Z') for cmd in drilling_op.Path.Commands if 'Z' in cmd.Parameters]
+            if z_moves:
+                print(f"  Z values: min={min(z_moves):.3f}, max={max(z_moves):.3f}")
         
         # Verify operation was added
         self.assertIn(drilling_op, self.job.Operations.Group)
@@ -1007,7 +1015,9 @@ class TestVCarveOperation(unittest.TestCase):
         tc1.HorizFeed = 1200
         tc1.VertFeed = 400
         set_tool_diameter(tc1, 6.35)  # 1/4" = 6.35mm
-        # Set V-bit angle if supported
+        # Set V-bit properties - CRITICAL for V-carve
+        if hasattr(tc1.Tool, "Shape"):
+            tc1.Tool.Shape = "v-bit"
         if hasattr(tc1.Tool, "CuttingEdgeAngle"):
             tc1.Tool.CuttingEdgeAngle = 60.0
         
@@ -1016,7 +1026,9 @@ class TestVCarveOperation(unittest.TestCase):
         tc2.HorizFeed = 1200
         tc2.VertFeed = 400
         set_tool_diameter(tc2, 6.35)  # 1/4" = 6.35mm
-        # Set V-bit angle if supported
+        # Set V-bit properties - CRITICAL for V-carve
+        if hasattr(tc2.Tool, "Shape"):
+            tc2.Tool.Shape = "v-bit"
         if hasattr(tc2.Tool, "CuttingEdgeAngle"):
             tc2.Tool.CuttingEdgeAngle = 90.0
         
@@ -1060,17 +1072,44 @@ class TestVCarveOperation(unittest.TestCase):
         
         # DIAGNOSTIC: Print depth values after recompute
         print(f"\n[V-Carve Op Diagnostics]")
+        print(f"  ExpressionEngine: {vcarve_op.ExpressionEngine}")
         print(f"  StartDepth: {vcarve_op.StartDepth}")
         print(f"  FinalDepth: {vcarve_op.FinalDepth}")
+        print(f"  Base: {vcarve_op.Base}")
+        if hasattr(vcarve_op, "ToolController") and vcarve_op.ToolController:
+            tc = vcarve_op.ToolController
+            if hasattr(tc, "Tool") and tc.Tool:
+                tool = tc.Tool
+                print(f"  Tool shape: {tool.Shape if hasattr(tool, 'Shape') else 'unknown'}")
+                print(f"  Tool diameter: {tool.Diameter if hasattr(tool, 'Diameter') else 'unknown'}")
+                if hasattr(tool, "CuttingEdgeAngle"):
+                    print(f"  Tool angle: {tool.CuttingEdgeAngle}")
         print(f"  Path.Commands: {len(vcarve_op.Path.Commands)}")
         if len(vcarve_op.Path.Commands) > 0:
             print(f"  First 5 commands: {[(cmd.Name, cmd.Parameters) for cmd in vcarve_op.Path.Commands[:5]]}")
+            print(f"  Command types: {list(set(cmd.Name for cmd in vcarve_op.Path.Commands))}")
+            # Show Z values
+            z_moves = [cmd.Parameters.get('Z') for cmd in vcarve_op.Path.Commands if 'Z' in cmd.Parameters]
+            if z_moves:
+                print(f"  Z values: min={min(z_moves):.3f}, max={max(z_moves):.3f}")
+            # Count G1 moves
+            g1_count = sum(1 for cmd in vcarve_op.Path.Commands if cmd.Name in ['G1', 'G01'])
+            print(f"  G1 moves: {g1_count}")
         
         # Verify operation was added
         self.assertIn(vcarve_op, self.job.Operations.Group)
         
         # Verify operation has path commands
         self.assertGreater(len(vcarve_op.Path.Commands), 0, "V-carve has no path commands")
+        
+        # Verify operation has G1 moves with negative Z (actual cutting)
+        g1_commands = [cmd for cmd in vcarve_op.Path.Commands if cmd.Name in ['G1', 'G01']]
+        self.assertGreater(len(g1_commands), 0, "V-carve has no G1 (feed) moves")
+        
+        # Check for negative Z in G1 moves (cutting below stock top)
+        negative_z_moves = [cmd for cmd in g1_commands if 'Z' in cmd.Parameters and cmd.Parameters['Z'] < 0]
+        self.assertGreater(len(negative_z_moves), 0, 
+                          "V-carve has no G1 moves with negative Z (no actual cutting)")
         
         # Verify depth parameters are correct after recompute
         self.assertAlmostEqual(vcarve_op.StartDepth.Value, 0.0, places=2,
@@ -1099,11 +1138,12 @@ def run_tests():
     suite.addTests(loader.loadTestsFromTestCase(TestJobCreation))
     suite.addTests(loader.loadTestsFromTestCase(TestProfileOperation))
     suite.addTests(loader.loadTestsFromTestCase(TestPocketOperation))
-    suite.addTests(loader.loadTestsFromTestCase(TestDrillingOperation))
-    suite.addTests(loader.loadTestsFromTestCase(TestVCarveOperation))
     suite.addTests(loader.loadTestsFromTestCase(TestToolController))
     suite.addTests(loader.loadTestsFromTestCase(TestPostProcessor))
     suite.addTests(loader.loadTestsFromTestCase(TestImperialUnits))
+    # New operation tests
+    suite.addTests(loader.loadTestsFromTestCase(TestDrillingOperation))
+    suite.addTests(loader.loadTestsFromTestCase(TestVCarveOperation))
     
     runner = unittest.TextTestRunner(verbosity=2)
     result = runner.run(suite)

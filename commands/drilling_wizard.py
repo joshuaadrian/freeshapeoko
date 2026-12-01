@@ -182,8 +182,10 @@ class DrillingWizardCommand:
             drilling_op.Base = base_objects
             
             # Clear expressions before setting depth values
+            # Drilling ops have expressions on StartDepth, FinalDepth, and PeckDepth
             drilling_op.setExpression("StartDepth", None)
             drilling_op.setExpression("FinalDepth", None)
+            drilling_op.setExpression("PeckDepth", None)
             
             # Set depth (stock top at Z=0, FinalDepth is negative)
             drilling_op.StartDepth = 0.0
@@ -222,12 +224,19 @@ class DrillingWizardCommand:
             
             # DIAGNOSTIC: Print values after recompute
             App.Console.PrintLog(f"Drilling op '{drilling_op.Label}' after recompute:\n")
+            App.Console.PrintLog(f"  ExpressionEngine: {drilling_op.ExpressionEngine}\n")
             App.Console.PrintLog(f"  StartDepth: {drilling_op.StartDepth}\n")
             App.Console.PrintLog(f"  FinalDepth: {drilling_op.FinalDepth}\n")
             App.Console.PrintLog(f"  PeckEnabled: {drilling_op.PeckEnabled}\n")
             if drilling_op.PeckEnabled:
                 App.Console.PrintLog(f"  PeckDepth: {drilling_op.PeckDepth}\n")
             App.Console.PrintLog(f"  Path commands: {len(drilling_op.Path.Commands) if hasattr(drilling_op, 'Path') else 'No Path'}\n")
+            if hasattr(drilling_op, 'Path') and len(drilling_op.Path.Commands) > 0:
+                App.Console.PrintLog(f"  Command types: {list(set(cmd.Name for cmd in drilling_op.Path.Commands))}\n")
+                # Show Z values
+                z_moves = [cmd.Parameters.get('Z') for cmd in drilling_op.Path.Commands if 'Z' in cmd.Parameters]
+                if z_moves:
+                    App.Console.PrintLog(f"  Z values: min={min(z_moves):.3f}, max={max(z_moves):.3f}\n")
             
             # Verify operation generated path
             if hasattr(drilling_op, "Path") and len(drilling_op.Path.Commands) == 0:

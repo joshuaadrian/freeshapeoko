@@ -235,10 +235,29 @@ class VCarveWizardCommand:
             
             # DIAGNOSTIC: Print values after recompute
             App.Console.PrintLog(f"V-carve op '{vcarve_op.Label}' after recompute:\n")
+            App.Console.PrintLog(f"  ExpressionEngine: {vcarve_op.ExpressionEngine}\n")
             App.Console.PrintLog(f"  StartDepth: {vcarve_op.StartDepth}\n")
             App.Console.PrintLog(f"  FinalDepth: {vcarve_op.FinalDepth}\n")
             App.Console.PrintLog(f"  Carve type: {carve_type}\n")
+            App.Console.PrintLog(f"  Base: {vcarve_op.Base}\n")
+            if hasattr(vcarve_op, "ToolController") and vcarve_op.ToolController:
+                tc = vcarve_op.ToolController
+                if hasattr(tc, "Tool") and tc.Tool:
+                    tool = tc.Tool
+                    App.Console.PrintLog(f"  Tool shape: {tool.Shape if hasattr(tool, 'Shape') else 'unknown'}\n")
+                    App.Console.PrintLog(f"  Tool diameter: {tool.Diameter if hasattr(tool, 'Diameter') else 'unknown'}\n")
+                    if hasattr(tool, "CuttingEdgeAngle"):
+                        App.Console.PrintLog(f"  Tool angle: {tool.CuttingEdgeAngle}\n")
             App.Console.PrintLog(f"  Path commands: {len(vcarve_op.Path.Commands) if hasattr(vcarve_op, 'Path') else 'No Path'}\n")
+            if hasattr(vcarve_op, 'Path') and len(vcarve_op.Path.Commands) > 0:
+                App.Console.PrintLog(f"  Command types: {list(set(cmd.Name for cmd in vcarve_op.Path.Commands))}\n")
+                # Show Z values
+                z_moves = [cmd.Parameters.get('Z') for cmd in vcarve_op.Path.Commands if 'Z' in cmd.Parameters]
+                if z_moves:
+                    App.Console.PrintLog(f"  Z values: min={min(z_moves):.3f}, max={max(z_moves):.3f}\n")
+                # Count G1 moves
+                g1_count = sum(1 for cmd in vcarve_op.Path.Commands if cmd.Name in ['G1', 'G01'])
+                App.Console.PrintLog(f"  G1 moves: {g1_count}\n")
             
             # Verify operation generated path
             if hasattr(vcarve_op, "Path") and len(vcarve_op.Path.Commands) == 0:
@@ -289,11 +308,24 @@ class VCarveWizardCommand:
             if tool_data and hasattr(tc, "Tool") and tc.Tool:
                 tool = tc.Tool
                 
-                # V-bit specific geometry
+                # V-bit MUST have Shape set to "v-bit" for Vcarve operation to work
+                if hasattr(tool, "Shape"):
+                    tool.Shape = "v-bit"
+                
+                # V-bit specific geometry - CRITICAL for V-carve path generation
                 if hasattr(tool, "Diameter") and "diameter" in tool_data:
                     tool.Diameter = tool_data["diameter"]
+                
+                # CuttingEdgeAngle is REQUIRED for V-carve operations
                 if hasattr(tool, "CuttingEdgeAngle") and "angle" in tool_data:
                     tool.CuttingEdgeAngle = tool_data["angle"]
+                elif "angle" in tool_data:
+                    # Try setting it even if hasattr fails (might be a property)
+                    try:
+                        tool.CuttingEdgeAngle = tool_data["angle"]
+                    except:
+                        App.Console.PrintWarning(f"Could not set CuttingEdgeAngle on tool\n")
+                
                 if hasattr(tool, "TipDiameter") and "tip_diameter" in tool_data:
                     tool.TipDiameter = tool_data["tip_diameter"]
                 if hasattr(tool, "Flutes") and "flutes" in tool_data:
