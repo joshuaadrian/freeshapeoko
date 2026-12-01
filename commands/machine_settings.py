@@ -11,21 +11,16 @@ import FreeCAD as App
 import FreeCADGui as Gui
 from PySide import QtGui, QtCore
 
-# Import after ensuring modules exist
-try:
-    from ..machine_profiles import (
-        get_profile_manager,
-        MachineProfile,
-        MACHINE_PRESETS,
-    )
-except (ImportError, ValueError):
-    import sys
-    sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
-    from machine_profiles import (
-        get_profile_manager,
-        MachineProfile,
-        MACHINE_PRESETS,
-    )
+# Use absolute imports (relative imports fail with FreeCAD's exec loading)
+import sys
+import freeshapeoko_path
+sys.path.insert(0, freeshapeoko_path.mod_path())
+
+from machine_profiles import (
+    get_profile_manager,
+    MachineProfile,
+    MACHINE_PRESETS,
+)
 
 
 class MachineSettingsDialog(QtGui.QDialog):
@@ -207,11 +202,14 @@ class MachineSettingsDialog(QtGui.QDialog):
             self.z_spin.setValue(work_area["z"])
             
             # Update info display
+            # Note: Extract HTML to avoid backslashes in f-string (Python 3.10/3.11 compat)
+            verified_html = '<span style="color:green">Yes</span>' if preset.get('verified') else '<span style="color:orange">No (approximate)</span>'
+            
             info_lines = [
                 f"<b>{preset['name']}</b>",
                 f"<br>Manufacturer: {preset['manufacturer']}",
                 f"<br>Work Area: {work_area['x']} × {work_area['y']} × {work_area['z']} mm",
-                f"<br>Verified: {'<span style=\"color:green\">Yes</span>' if preset.get('verified') else '<span style=\"color:orange\">No (approximate)</span>'}",
+                f"<br>Verified: {verified_html}",
             ]
             
             if preset.get("notes"):
@@ -524,13 +522,9 @@ class ManageMachineProfilesCommand:
     """Command to open the machine profiles manager."""
 
     def GetResources(self):
+        import freeshapeoko_path
         return {
-            "Pixmap": os.path.join(
-                os.path.dirname(os.path.dirname(__file__)),
-                "Resources",
-                "icons",
-                "FreeShapeoko.svg",
-            ),
+            "Pixmap": freeshapeoko_path.resource_path("Resources", "icons", "FreeShapeoko.svg"),
             "MenuText": "Manage Machine Profiles",
             "ToolTip": "Create, edit, and manage Shapeoko machine profiles",
         }

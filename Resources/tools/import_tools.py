@@ -34,9 +34,8 @@ def import_carbide3d_tools(library_path=None):
         return False
 
     # Load tool definitions
-    tools_json_path = os.path.join(
-        os.path.dirname(__file__), "carbide3d_tools.json"
-    )
+    import freeshapeoko_path
+    tools_json_path = freeshapeoko_path.resource_path("Resources", "tools", "carbide3d_tools.json")
 
     if not os.path.exists(tools_json_path):
         App.Console.PrintError(f"Tool library file not found: {tools_json_path}\n")
@@ -84,9 +83,8 @@ def list_available_tools():
     """
     List all available tools in the Carbide 3D library.
     """
-    tools_json_path = os.path.join(
-        os.path.dirname(__file__), "carbide3d_tools.json"
-    )
+    import freeshapeoko_path
+    tools_json_path = freeshapeoko_path.resource_path("Resources", "tools", "carbide3d_tools.json")
 
     with open(tools_json_path, "r") as f:
         tool_data = json.load(f)

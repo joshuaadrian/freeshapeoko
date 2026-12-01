@@ -11,9 +11,10 @@ A FreeCAD workbench for enhanced Carbide 3D Shapeoko CNC integration, bringing a
 FreeShapeoko extends FreeCAD's powerful CAM capabilities with Shapeoko-specific features:
 
 - **Optimized GRBL Post-Processor**: Generates G-code that Carbide Motion and GRBL senders understand
-- **Machine Presets**: Pre-configured work areas for Shapeoko 4, 5 Pro, and legacy models
-- **Tool Library**: Common Carbide 3D end mills and V-bits with verified feeds and speeds
-- **Streamlined Workflow**: Create properly configured jobs with one click
+- **Complete Machine Support**: All Shapeoko models (1, 2, 3, Pro, 4, 5 Pro) with 15 presets + custom
+- **Comprehensive Tool Library**: 19 Carbide 3D imperial tools with verified specs for 3D finishing
+- **Machine Profile System**: Save multiple machine configs with persistent storage and bounds checking
+- **Streamlined Workflow**: Task-based UI from design to G-code with plain-language operations
 - **Future Pro Features**: Roadmap includes V-carve wizard, 3D toolpaths, and direct machine control
 
 ## ✨ Features
@@ -63,14 +64,39 @@ FreeShapeoko extends FreeCAD's powerful CAM capabilities with Shapeoko-specific 
 **Plus Custom:**
 - Define any work area dimensions manually
 
-#### ✅ Tool Library
-Common Carbide 3D tools with geometry and recommended feeds/speeds:
-- #201 - 1/4" Square End Mill
-- #102 - 1/8" Square End Mill
-- #301 - 60° V-Bit
-- #302 - 90° V-Bit
-- #202 - 1/4" Ball End Mill
-- #251 - 1/4" Compression End Mill
+#### ✅ Comprehensive Tool Library
+**19 Carbide 3D imperial tools** with verified geometry and recommended feeds/speeds:
+
+**Square End Mills:**
+- #061 - 1/16" (fine detail)
+- #102 - 1/8" (detail work)
+- #122 - 3/16" (mid-size)
+- #201 - 1/4" (most popular)
+
+**Ball End Mills:**
+- #101 - 1/8" ball nose (fine 3D finishing)
+- #202 - 1/4" ball nose (3D contours)
+- #202Z - 1/4" ZrN coated (extended life)
+
+**V-Bits:**
+- #321 - 30° (fine detail)
+- #301 - 60° (most common, text)
+- #301Z - 60° ZrN coated
+- #302 - 90° (wider carves)
+
+**Engraving:**
+- #501 - 20° (fine line work)
+- #502 - 30° (medium detail)
+
+**Specialty:**
+- #221 - 1/4" downcut spiral
+- #222 - 1/4" upcut spiral
+- #251 - 1/4" compression (plywood/MDF)
+- #278 - 1/4" O-flute (plastics/aluminum)
+- #601 - 90° chamfer mill
+- #701 - 1" surfacing/fly cutter
+
+All tools include complete geometry, ball radius for 3D operations, and FreeCAD shape mappings for proper CAM integration.
 
 #### ✅ Machine Profile System
 - **Profile Management**: Create, save, and switch between multiple machine configurations

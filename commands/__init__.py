@@ -6,9 +6,16 @@ This module provides all the commands available in the FreeShapeoko workbench.
 
 # SPDX-License-Identifier: LGPL-2.1-or-later
 
-from . import new_shapeoko_job
-from . import stub_commands
-from . import machine_settings
+# Import all command modules to register them with FreeCAD
+# These imports must succeed for the workbench to function
+try:
+    import commands.new_shapeoko_job
+    import commands.stub_commands
+    import commands.machine_settings
+except Exception as e:
+    import FreeCAD as App
+    App.Console.PrintError(f"Failed to import FreeShapeoko commands: {e}\n")
+    raise
 
 
 def get_toolbar_commands():
