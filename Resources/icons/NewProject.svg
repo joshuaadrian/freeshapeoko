@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="64" height="64" version="1.1" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="grad-new" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#5cb85c;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#449d44;stop-opacity:1" />
+    </linearGradient>
+  </defs>
+  
+  <!-- Background circle -->
+  <circle cx="32" cy="32" r="30" fill="url(#grad-new)" stroke="#357a35" stroke-width="2"/>
+  
+  <!-- Document/folder -->
+  <path d="M 16,20 L 16,48 L 48,48 L 48,26 L 42,20 Z" fill="#ffffff" stroke="#357a35" stroke-width="2" opacity="0.9"/>
+  <path d="M 42,20 L 42,26 L 48,26" fill="#e0e0e0" stroke="#357a35" stroke-width="2" opacity="0.9"/>
+  
+  <!-- Plus sign -->
+  <g stroke="#449d44" stroke-width="3" stroke-linecap="round">
+    <line x1="32" y1="28" x2="32" y2="40"/>
+    <line x1="26" y1="34" x2="38" y2="34"/>
+  </g>
+  
+  <!-- Small CNC bit indicator -->
+  <g transform="translate(40, 42)" opacity="0.8">
+    <rect x="-1.5" y="0" width="3" height="4" fill="#5cb85c"/>
+    <path d="M -2.5,4 L 0,8 L 2.5,4 Z" fill="#449d44"/>
+  </g>
+</svg>

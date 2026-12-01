@@ -30,8 +30,12 @@ class NewShapeokoJobCommand:
         Return command resources (icon, menu text, tooltip, etc.)
         """
         import freeshapeoko_path
+        icon_path = freeshapeoko_path.resource_path("Resources", "icons", "NewJob.svg")
+        # Fallback to main icon if specific icon doesn't exist
+        if not os.path.exists(icon_path):
+            icon_path = freeshapeoko_path.resource_path("Resources", "icons", "FreeShapeoko.svg")
         return {
-            "Pixmap": freeshapeoko_path.resource_path("Resources", "icons", "FreeShapeoko.svg"),
+            "Pixmap": icon_path,
             "MenuText": "New Shapeoko Job",
             "ToolTip": "Create a new Path Job configured for Shapeoko CNC machines",
         }

@@ -22,6 +22,7 @@ import freeshapeoko_path
 sys.path.insert(0, freeshapeoko_path.mod_path())
 
 from machine_profiles import get_profile_manager
+from units_manager import get_units_manager
 
 
 class NewProjectCommand:
@@ -32,8 +33,12 @@ class NewProjectCommand:
     def GetResources(self):
         """Return command resources."""
         import freeshapeoko_path
+        icon_path = freeshapeoko_path.resource_path("Resources", "icons", "NewProject.svg")
+        # Fallback to main icon if specific icon doesn't exist
+        if not os.path.exists(icon_path):
+            icon_path = freeshapeoko_path.resource_path("Resources", "icons", "FreeShapeoko.svg")
         return {
-            "Pixmap": freeshapeoko_path.resource_path("Resources", "icons", "FreeShapeoko.svg"),
+            "Pixmap": icon_path,
             "MenuText": "New Shapeoko Project",
             "ToolTip": "Create a new Shapeoko project (2D carving, 3D carving, or V-carve)",
         }
@@ -122,13 +127,23 @@ class NewProjectCommand:
             if os.path.exists(post_processor_path):
                 job.PostProcessor = "freeshapeoko_grbl"
                 
-                # Use profile's post-processor args or defaults
+                # Get units from units manager
+                units_manager = get_units_manager()
+                units_arg = units_manager.get_post_processor_arg()
+                
+                # Use profile's post-processor args or defaults, plus units
                 if profile:
-                    args = profile.post_processor_args or "--precision=4 --safe-z=10"
-                    job.PostProcessorArgs = args
+                    base_args = profile.post_processor_args or "--precision=4 --safe-z=10"
+                    # Remove any existing --imperial or --metric flags
+                    base_args = " ".join([arg for arg in base_args.split() 
+                                         if arg not in ["--imperial", "--metric"]])
+                    job.PostProcessorArgs = f"{base_args} {units_arg}"
                     job.Label = f"Job ({profile.name})"
                 else:
-                    job.PostProcessorArgs = "--precision=4 --safe-z=10"
+                    if units_arg == "--imperial":
+                        job.PostProcessorArgs = "--precision=4 --safe-z=0.4 --imperial"
+                    else:
+                        job.PostProcessorArgs = "--precision=4 --safe-z=10 --metric"
                 
                 job.PostProcessorOutputFile = os.path.join(
                     os.path.expanduser("~"), f"{doc.Name}.nc"
@@ -200,7 +215,9 @@ class NewProjectDialog(QtGui.QDialog):
         super(NewProjectDialog, self).__init__(parent)
         self.setWindowTitle("New Shapeoko Project")
         self.profile_manager = get_profile_manager()
+        self.units_manager = get_units_manager()
         self.selected_type = None
+        self._updating_units = False  # Flag to prevent recursion during unit conversion
         self.setup_ui()
 
     def setup_ui(self):
@@ -255,35 +272,65 @@ class NewProjectDialog(QtGui.QDialog):
         type_group.setLayout(type_layout)
         layout.addWidget(type_group)
 
+        # Units selection
+        units_layout = QtGui.QHBoxLayout()
+        units_label = QtGui.QLabel("Units:")
+        units_layout.addWidget(units_label)
+        
+        self.units_button_group = QtGui.QButtonGroup()
+        self.imperial_radio = QtGui.QRadioButton("Imperial (in)")
+        self.metric_radio = QtGui.QRadioButton("Metric (mm)")
+        self.units_button_group.addButton(self.imperial_radio)
+        self.units_button_group.addButton(self.metric_radio)
+        
+        # Set initial state based on saved preference
+        if self.units_manager.get_units() == "imperial":
+            self.imperial_radio.setChecked(True)
+        else:
+            self.metric_radio.setChecked(True)
+        
+        self.imperial_radio.toggled.connect(self.on_units_changed)
+        
+        units_layout.addWidget(self.imperial_radio)
+        units_layout.addWidget(self.metric_radio)
+        units_layout.addStretch()
+        layout.addLayout(units_layout)
+
         # Stock configuration
         stock_group = QtGui.QGroupBox("Stock Dimensions")
         stock_layout = QtGui.QFormLayout()
 
-        # Get default dimensions from active profile
+        # Get default dimensions in mm (internal)
         profile = self.profile_manager.get_active_profile()
-        default_thickness = 19.0  # 3/4" plywood default
-        default_length = min(300.0, profile.work_area_x * 0.7) if profile else 300.0
-        default_width = min(200.0, profile.work_area_y * 0.7) if profile else 200.0
+        defaults_mm = self.units_manager.get_default_stock_dimensions(profile)
+        
+        # Convert to display units
+        default_length = self.units_manager.mm_to_display(defaults_mm["length"])
+        default_width = self.units_manager.mm_to_display(defaults_mm["width"])
+        default_thickness = self.units_manager.mm_to_display(defaults_mm["height"])
+        
+        decimals = self.units_manager.get_decimal_places()
+        unit_suffix = self.units_manager.get_unit_label()
 
         self.length_spin = QtGui.QDoubleSpinBox()
-        self.length_spin.setRange(1.0, 10000.0)
+        self.length_spin.setRange(0.001, 10000.0)
         self.length_spin.setValue(default_length)
-        self.length_spin.setSuffix(" mm")
-        self.length_spin.setDecimals(1)
+        self.length_spin.setSuffix(unit_suffix)
+        self.length_spin.setDecimals(decimals)
         stock_layout.addRow("Length (X):", self.length_spin)
 
         self.width_spin = QtGui.QDoubleSpinBox()
-        self.width_spin.setRange(1.0, 10000.0)
+        self.width_spin.setRange(0.001, 10000.0)
         self.width_spin.setValue(default_width)
-        self.width_spin.setSuffix(" mm")
-        self.width_spin.setDecimals(1)
+        self.width_spin.setSuffix(unit_suffix)
+        self.width_spin.setDecimals(decimals)
         stock_layout.addRow("Width (Y):", self.width_spin)
 
         self.height_spin = QtGui.QDoubleSpinBox()
-        self.height_spin.setRange(0.1, 1000.0)
+        self.height_spin.setRange(0.001, 1000.0)
         self.height_spin.setValue(default_thickness)
-        self.height_spin.setSuffix(" mm")
-        self.height_spin.setDecimals(1)
+        self.height_spin.setSuffix(unit_suffix)
+        self.height_spin.setDecimals(decimals)
         stock_layout.addRow("Thickness (Z):", self.height_spin)
 
         stock_group.setLayout(stock_layout)
@@ -308,7 +355,54 @@ class NewProjectDialog(QtGui.QDialog):
         layout.addWidget(button_box)
 
         self.setLayout(layout)
-        self.resize(500, 480)
+        self.resize(500, 520)
+
+    def on_units_changed(self, checked):
+        """Handle units toggle - convert existing values."""
+        if not checked or self._updating_units:
+            return
+        
+        self._updating_units = True
+        try:
+            # Get current values in mm
+            old_units = self.units_manager.get_units()
+            
+            # Determine new units
+            new_units = "imperial" if self.imperial_radio.isChecked() else "metric"
+            
+            if old_units != new_units:
+                # Get current values in mm
+                if old_units == "imperial":
+                    length_mm = self.length_spin.value() * 25.4
+                    width_mm = self.width_spin.value() * 25.4
+                    height_mm = self.height_spin.value() * 25.4
+                else:
+                    length_mm = self.length_spin.value()
+                    width_mm = self.width_spin.value()
+                    height_mm = self.height_spin.value()
+                
+                # Update units manager
+                self.units_manager.set_units(new_units)
+                
+                # Convert to new units
+                new_length = self.units_manager.mm_to_display(length_mm)
+                new_width = self.units_manager.mm_to_display(width_mm)
+                new_height = self.units_manager.mm_to_display(height_mm)
+                
+                # Update spinbox properties
+                decimals = self.units_manager.get_decimal_places()
+                suffix = self.units_manager.get_unit_label()
+                
+                for spinbox in [self.length_spin, self.width_spin, self.height_spin]:
+                    spinbox.setDecimals(decimals)
+                    spinbox.setSuffix(suffix)
+                
+                # Set new values
+                self.length_spin.setValue(new_length)
+                self.width_spin.setValue(new_width)
+                self.height_spin.setValue(new_height)
+        finally:
+            self._updating_units = False
 
     def get_project_type(self):
         """Return the selected project type."""
@@ -321,11 +415,11 @@ class NewProjectDialog(QtGui.QDialog):
         return None
 
     def get_stock_dimensions(self):
-        """Return the stock dimensions as a dict."""
+        """Return the stock dimensions as a dict in mm (internal units)."""
         return {
-            "length": self.length_spin.value(),
-            "width": self.width_spin.value(),
-            "height": self.height_spin.value(),
+            "length": self.units_manager.display_to_mm(self.length_spin.value()),
+            "width": self.units_manager.display_to_mm(self.width_spin.value()),
+            "height": self.units_manager.display_to_mm(self.height_spin.value()),
         }
 
 

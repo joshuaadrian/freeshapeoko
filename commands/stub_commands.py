@@ -18,18 +18,26 @@ class StubCommand:
     Base class for stub commands that are not yet implemented.
     """
 
-    def __init__(self, name, description, future_description):
+    def __init__(self, name, description, future_description, icon_name=None):
         self.name = name
         self.description = description
         self.future_description = future_description
+        self.icon_name = icon_name
 
     def GetResources(self):
         """
         Return command resources.
         """
         import freeshapeoko_path
+        if self.icon_name:
+            icon_path = freeshapeoko_path.resource_path("Resources", "icons", self.icon_name)
+            # Fallback to main icon if specific icon doesn't exist
+            if not os.path.exists(icon_path):
+                icon_path = freeshapeoko_path.resource_path("Resources", "icons", "FreeShapeoko.svg")
+        else:
+            icon_path = freeshapeoko_path.resource_path("Resources", "icons", "FreeShapeoko.svg")
         return {
-            "Pixmap": freeshapeoko_path.resource_path("Resources", "icons", "FreeShapeoko.svg"),
+            "Pixmap": icon_path,
             "MenuText": f"{self.name} (Coming Soon)",
             "ToolTip": f"{self.description}\n\n⚠️ This feature is not yet implemented.",
         }
@@ -71,6 +79,7 @@ class VCarveWizardCommand(StubCommand):
             "• Generate optimized single-line or area V-carve paths<br>"
             "• Support for Carbide 3D V-bits (#301, #302, etc.)<br>"
             "• Preview carving depth and appearance",
+            "VCarve.svg",
         )
 
 
@@ -88,6 +97,7 @@ class PocketWizardCommand(StubCommand):
             "• Auto-select appropriate tool from library<br>"
             "• Configure depth, stepdown, and finishing passes<br>"
             "• Generate optimized toolpaths with minimal user input",
+            "Pocket.svg",
         )
 
 
@@ -105,6 +115,7 @@ class ThreeDRoughWizardCommand(StubCommand):
             "• Calculate optimal stepover and stepdown<br>"
             "• Support for climb vs. conventional milling<br>"
             "• Leave stock for finishing pass",
+            "3DRough.svg",
         )
 
 
@@ -122,6 +133,7 @@ class ThreeDFinishWizardCommand(StubCommand):
             "• Auto-select ball end mill from tool library<br>"
             "• Configure surface finish quality<br>"
             "• Optimize for Shapeoko's capabilities",
+            "3DFinish.svg",
         )
 
 
@@ -143,6 +155,7 @@ class MachineControlCommand(StubCommand):
             "• Send G-code directly to machine<br><br>"
             "<b>Note:</b> This will integrate ideas from open-source senders "
             "like gSender and CNCjs, respecting their licenses.",
+            "MachineControl.svg",
         )
 
 

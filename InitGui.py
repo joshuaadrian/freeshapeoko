@@ -76,6 +76,14 @@ class FreeShapeokoWorkbench(Gui.Workbench):
         """
         App.Console.PrintMessage("FreeShapeoko workbench activated\n")
         
+        # Set up workbench persistence if enabled
+        try:
+            from preferences_manager import get_preferences_manager
+            prefs = get_preferences_manager()
+            prefs.setup_autoload()
+        except Exception as e:
+            App.Console.PrintLog(f"Could not set up autoload: {e}\n")
+        
         # Show simplified workflow panel if enabled
         try:
             import shapeoko_mode
