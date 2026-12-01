@@ -240,7 +240,13 @@ class TestProfileOperation(unittest.TestCase):
         # Set base with explicit edge names
         profile_op.Base = [(sketch, ("Edge1", "Edge2", "Edge3", "Edge4"))]
         
-        # Set depth parameters BEFORE adding to job
+        # Clear expressions before setting depth values
+        # New operations carry expressions that override manual values
+        profile_op.setExpression("StartDepth", None)
+        profile_op.setExpression("FinalDepth", None)
+        profile_op.setExpression("StepDown", None)
+        
+        # Set depth parameters (now that expressions are cleared)
         # Stock top is Z=0, cut down to Z=-5
         profile_op.StartDepth = 0.0  # Start at stock top
         profile_op.FinalDepth = -5.0  # Cut 5mm deep (negative = below stock top)
@@ -273,9 +279,10 @@ class TestProfileOperation(unittest.TestCase):
         self.assertGreater(len(profile_op.Path.Commands), 0, "Profile has no path commands")
         
         # Verify depth parameters are correct after recompute
-        self.assertAlmostEqual(profile_op.StartDepth, 0.0, places=2, 
+        # Compare .Value property to avoid "Unit mismatch" error with Quantity objects
+        self.assertAlmostEqual(profile_op.StartDepth.Value, 0.0, places=2, 
                                msg="StartDepth should be 0 (stock top)")
-        self.assertAlmostEqual(profile_op.FinalDepth, -5.0, places=2,
+        self.assertAlmostEqual(profile_op.FinalDepth.Value, -5.0, places=2,
                                msg="FinalDepth should be -5.0 (5mm below stock top)")
         
         # Verify tool diameter is correct (not default 5mm)
@@ -323,10 +330,11 @@ class TestPocketOperation(unittest.TestCase):
     def test_create_pocket_operation(self):
         """Test creating a Pocket operation with parentJob."""
         try:
-            from Path.Op.Pocket import Create as PocketCreate
+            # Use PocketShape (2D pocket), not Pocket (3D pocket)
+            from Path.Op.PocketShape import Create as PocketCreate
             from Path.Tool import Controller as PathToolController
         except ImportError:
-            self.skipTest("Path.Op.Pocket not available")
+            self.skipTest("Path.Op.PocketShape not available")
 
         # Create TWO tool controllers to test PathUtils.findToolController bug fix
         tc1 = PathToolController.Create("TC: 1/8 EM", tool=None, toolNumber=1)
@@ -344,19 +352,19 @@ class TestPocketOperation(unittest.TestCase):
         self.job.Tools.Group = self.job.Tools.Group + [tc1, tc2]
         self.doc.recompute()
 
-        # Create a face for pocket - more reliable than sketch edges
-        # Pocket works best with a face object
-        # Face at Z=0 (stock top)
+        # Create a sketch first, then build face from it
+        # PocketShape works best with face geometry built from sketch
+        sketch = self.doc.addObject("Sketcher::SketchObject", "PocketSketch")
+        pts = [App.Vector(30, 30, 0), App.Vector(70, 30, 0),
+               App.Vector(70, 70, 0), App.Vector(30, 70, 0)]
+        for i in range(4):
+            sketch.addGeometry(Part.LineSegment(pts[i], pts[(i+1) % 4]))
+        self.doc.recompute()
+        
+        # Build face from sketch edges (as shown in probe)
         face_obj = self.doc.addObject("Part::Feature", "PocketFace")
-        # Create a rectangular face 40x40mm at (30,30)
-        import Part as FreeCADPart
-        wire = FreeCADPart.makePolygon([
-            App.Vector(30, 30, 0), App.Vector(70, 30, 0),
-            App.Vector(70, 70, 0), App.Vector(30, 70, 0),
-            App.Vector(30, 30, 0)  # Close the wire
-        ])
-        face = FreeCADPart.Face(wire)
-        face_obj.Shape = face
+        face_obj.Shape = Part.Face(Part.Wire(sketch.Shape.Edges))
+        face_obj.ViewObject.Visibility = False  # Hide helper object
         self.doc.recompute()
 
         # Use the second TC (1/4") for this operation
@@ -366,10 +374,15 @@ class TestPocketOperation(unittest.TestCase):
         
         self.assertIsNotNone(pocket_op, "Pocket operation creation failed")
         
-        # Set base to the face object
-        pocket_op.Base = [(face_obj, "Face1")]
+        # Set base to the face object (with tuple of face names)
+        pocket_op.Base = [(face_obj, ("Face1",))]
         
-        # Set depth parameters BEFORE adding to job
+        # Clear expressions before setting depth values
+        pocket_op.setExpression("StartDepth", None)
+        pocket_op.setExpression("FinalDepth", None)
+        pocket_op.setExpression("StepDown", None)
+        
+        # Set depth parameters (now that expressions are cleared)
         # Stock top is Z=0, pocket down to Z=-5
         pocket_op.StartDepth = 0.0  # Start at stock top
         pocket_op.FinalDepth = -5.0  # Pocket 5mm deep (negative = below stock top)
@@ -402,9 +415,10 @@ class TestPocketOperation(unittest.TestCase):
         self.assertGreater(len(pocket_op.Path.Commands), 0, "Pocket has no path commands")
         
         # Verify depth parameters are correct after recompute
-        self.assertAlmostEqual(pocket_op.StartDepth, 0.0, places=2,
+        # Compare .Value property to avoid "Unit mismatch" error with Quantity objects
+        self.assertAlmostEqual(pocket_op.StartDepth.Value, 0.0, places=2,
                                msg="StartDepth should be 0 (stock top)")
-        self.assertAlmostEqual(pocket_op.FinalDepth, -5.0, places=2,
+        self.assertAlmostEqual(pocket_op.FinalDepth.Value, -5.0, places=2,
                                msg="FinalDepth should be -5.0 (5mm below stock top)")
 
 
@@ -549,6 +563,13 @@ class TestPostProcessor(unittest.TestCase):
             profile_op = ProfileCreate("Profile", obj=None, parentJob=self.job)
         
         profile_op.Base = [(sketch, ("Edge1", "Edge2", "Edge3", "Edge4"))]
+        
+        # Clear expressions before setting depth values
+        profile_op.setExpression("StartDepth", None)
+        profile_op.setExpression("FinalDepth", None)
+        profile_op.setExpression("StepDown", None)
+        
+        # Set depth parameters
         profile_op.StartDepth = 0.0  # Start at stock top
         profile_op.FinalDepth = -5.0  # Cut 5mm deep
         profile_op.StepDown = 2.5     # 2.5mm per pass
@@ -718,6 +739,13 @@ class TestImperialUnits(unittest.TestCase):
             profile_op = ProfileCreate("Profile", obj=None, parentJob=self.job)
         
         profile_op.Base = [(sketch, ("Edge1", "Edge2", "Edge3", "Edge4"))]
+        
+        # Clear expressions before setting depth values
+        profile_op.setExpression("StartDepth", None)
+        profile_op.setExpression("FinalDepth", None)
+        profile_op.setExpression("StepDown", None)
+        
+        # Set depth parameters
         profile_op.StartDepth = 0.0  # Start at stock top
         profile_op.FinalDepth = -5.0  # Cut 5mm deep
         profile_op.StepDown = 2.5     # 2.5mm per pass

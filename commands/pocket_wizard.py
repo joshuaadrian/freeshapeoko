@@ -101,30 +101,71 @@ class PocketWizardCommand:
             
             # Import Path modules
             try:
-                # FreeCAD 1.x
+                # FreeCAD 1.x - use PocketShape (2D pocket), not Pocket (3D pocket)
                 from Path.Main import Job as PathJob
-                from Path.Op import Pocket as PathPocket
+                from Path.Op import PocketShape as PathPocket
                 from Path.Tool import ToolBit
             except (ImportError, AttributeError):
                 # FreeCAD 0.21
                 import PathScripts.PathJob as PathJob
-                import PathScripts.PathPocket as PathPocket
+                try:
+                    from Path.Op import PocketShape as PathPocket
+                except:
+                    import PathScripts.PathPocket as PathPocket
                 from Path import Tool as ToolBit
+            
+            import Part  # Need Part module to build faces
 
             # Get selected objects
             selection = Gui.Selection.getSelection()
             
-            # For sketches, must specify explicit edges - empty tuple profiles model, not sketch
+            # For pockets, build faces from sketches for reliable operation
+            # PocketShape works best with face geometry, not sketch edges
             base_objects = []
+            helper_objects = []  # Track helper face objects to hide them
+            
             for obj in selection:
                 if obj.isDerivedFrom("Sketcher::SketchObject"):
-                    # Get all edges from the sketch
-                    # Edge names are "Edge1", "Edge2", etc.
-                    edge_names = tuple(f"Edge{i+1}" for i in range(len(obj.Geometry)))
-                    base_objects.append((obj, edge_names))
+                    # Build face(s) from sketch
+                    # For sketches with multiple wires (e.g., letters with holes), handle all
+                    try:
+                        # Get all edges from sketch
+                        edges = obj.Shape.Edges
+                        if edges:
+                            # Try to build face from wire(s)
+                            # For simple closed sketches, make a single face
+                            wire = Part.Wire(edges)
+                            if wire.isClosed():
+                                face = Part.Face(wire)
+                            else:
+                                # Try multiple wires if sketch has disconnected geometry
+                                wires = Part.sortEdges(edges)
+                                face = Part.makeFace(wires, 'Part::FaceMakerBullseye')
+                            
+                            # Create a Part::Feature to hold the face
+                            face_name = f"PocketFace_{obj.Label}"
+                            face_obj = doc.addObject("Part::Feature", face_name)
+                            face_obj.Shape = face
+                            face_obj.ViewObject.Visibility = False  # Hide helper object
+                            helper_objects.append(face_obj)
+                            doc.recompute()
+                            
+                            # Add all faces from the face object
+                            face_names = tuple(f"Face{i+1}" for i in range(len(face_obj.Shape.Faces)))
+                            base_objects.append((face_obj, face_names))
+                        else:
+                            App.Console.PrintWarning(f"Sketch '{obj.Label}' has no edges\n")
+                    except Exception as e:
+                        App.Console.PrintError(f"Could not build face from sketch '{obj.Label}': {e}\n")
+                        # Fallback: try sketch directly
+                        base_objects.append((obj, tuple()))
                 elif obj.isDerivedFrom("Part::Feature"):
-                    # For Part objects, use the object itself
-                    base_objects.append((obj, tuple()))
+                    # For Part objects, use faces directly
+                    if hasattr(obj.Shape, "Faces") and obj.Shape.Faces:
+                        face_names = tuple(f"Face{i+1}" for i in range(len(obj.Shape.Faces)))
+                        base_objects.append((obj, face_names))
+                    else:
+                        base_objects.append((obj, tuple()))
                 else:
                     base_objects.append((obj, tuple()))
 
@@ -173,9 +214,15 @@ class PocketWizardCommand:
             # Set Base after creation
             pocket_op.Base = base_objects
             
-            # Set depth
-            pocket_op.FinalDepth = -abs(settings["depth_mm"])
-            pocket_op.StartDepth = 0.0
+            # Clear expressions before setting depth values
+            # New operations carry expressions (StartDepth=OpStartDepth, etc.) that override manual values
+            pocket_op.setExpression("StartDepth", None)
+            pocket_op.setExpression("FinalDepth", None)
+            pocket_op.setExpression("StepDown", None)
+            
+            # Set depth (now that expressions are cleared)
+            pocket_op.StartDepth = 0.0  # Stock top at Z=0
+            pocket_op.FinalDepth = -abs(settings["depth_mm"])  # Negative = below stock top
             
             # Set stepdown
             if settings["stepdown_mm"] > 0:

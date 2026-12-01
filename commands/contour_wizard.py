@@ -179,9 +179,15 @@ class ContourWizardCommand:
             }
             profile_op.Side = side_mapping.get(settings["side"], "Outside")
             
-            # Set depth
-            profile_op.FinalDepth = -abs(settings["depth_mm"])
-            profile_op.StartDepth = 0.0
+            # Clear expressions before setting depth values
+            # New operations carry expressions (StartDepth=OpStartDepth, etc.) that override manual values
+            profile_op.setExpression("StartDepth", None)
+            profile_op.setExpression("FinalDepth", None)
+            profile_op.setExpression("StepDown", None)
+            
+            # Set depth (now that expressions are cleared)
+            profile_op.StartDepth = 0.0  # Stock top at Z=0
+            profile_op.FinalDepth = -abs(settings["depth_mm"])  # Negative = below stock top
             
             # Set stepdown
             if settings["stepdown_mm"] > 0:
