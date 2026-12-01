@@ -115,28 +115,30 @@ class NewShapeokoJobCommand:
                 base_objects = [placeholder]
 
             # Create the job object with base objects
+            # Job.Create automatically creates a default stock with 1mm extents
             job = PathJob.Create("Job", base_objects)
 
-            # Create and configure stock
+            # Remove the default stock and create explicit stock with correct dimensions
+            # Profile dimensions are already in mm (internal FreeCAD units)
             try:
-                # Try FreeCAD 1.x method
+                # Try FreeCAD 1.x method: CreateBox for explicit dimensions
                 from Path.Main import Stock as PathStock
-                job.Stock = PathStock.CreateFromBase(job)
+                
+                # Remove default stock created by Job.Create
+                if job.Stock:
+                    doc.removeObject(job.Stock.Name)
+                
+                # Create new box stock with exact dimensions from profile
+                extent = App.Vector(profile.work_area_x, profile.work_area_y, profile.work_area_z)
+                placement = App.Placement(App.Vector(0, 0, 0), App.Rotation())
+                job.Stock = PathStock.CreateBox(job, extent, placement)
+                
             except (ImportError, AttributeError):
-                # Fall back to 0.21 method
+                # Fall back to FreeCAD 0.21 method
+                if job.Stock:
+                    doc.removeObject(job.Stock.Name)
+                
                 job.Stock = Path.Stock.Create(job)
-            
-            # Override stock dimensions to match profile
-            if hasattr(job.Stock, "ExtXneg"):
-                # FreeCAD 1.x stock uses extent properties
-                job.Stock.ExtXneg = 0
-                job.Stock.ExtXpos = profile.work_area_x
-                job.Stock.ExtYneg = 0
-                job.Stock.ExtYpos = profile.work_area_y
-                job.Stock.ExtZneg = 0
-                job.Stock.ExtZpos = profile.work_area_z
-            else:
-                # FreeCAD 0.21 stock uses Length/Width/Height
                 job.Stock.Length = profile.work_area_x
                 job.Stock.Width = profile.work_area_y
                 job.Stock.Height = profile.work_area_z

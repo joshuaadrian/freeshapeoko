@@ -139,29 +139,31 @@ class NewProjectCommand:
             # Create the job with the placeholder as base
             # FreeCAD 1.x: PathJob.Create(name, [base_objects])
             # FreeCAD 0.21: PathJob.Create(name, objects_list)
+            # Job.Create automatically creates a default stock with 1mm extents
             job = PathJob.Create("Job", [placeholder])
             
-            # Create and configure stock using the CreateFromBase method
-            # FreeCAD 1.x API: Stock is created from the base model
+            # Remove the default stock and create explicit stock with correct dimensions
+            # Stock dimensions are already in mm (internal FreeCAD units)
             try:
-                # Try FreeCAD 1.x method
+                # Try FreeCAD 1.x method: CreateBox for explicit dimensions
                 from Path.Main import Stock as PathStock
-                job.Stock = PathStock.CreateFromBase(job)
+                
+                # Remove default stock created by Job.Create
+                if job.Stock:
+                    doc.removeObject(job.Stock.Name)
+                
+                # Create new box stock with exact dimensions
+                # CreateBox takes extent vector (length, width, height) and placement
+                extent = App.Vector(stock_dims["length"], stock_dims["width"], stock_dims["height"])
+                placement = App.Placement(App.Vector(0, 0, 0), App.Rotation())
+                job.Stock = PathStock.CreateBox(job, extent, placement)
+                
             except (ImportError, AttributeError):
-                # Fall back to 0.21 method
+                # Fall back to FreeCAD 0.21 method
+                if job.Stock:
+                    doc.removeObject(job.Stock.Name)
+                
                 job.Stock = Path.Stock.Create(job)
-            
-            # Override stock dimensions to match user input
-            if hasattr(job.Stock, "ExtXneg"):
-                # FreeCAD 1.x stock uses extent properties
-                job.Stock.ExtXneg = 0
-                job.Stock.ExtXpos = stock_dims["length"]
-                job.Stock.ExtYneg = 0
-                job.Stock.ExtYpos = stock_dims["width"]
-                job.Stock.ExtZneg = 0
-                job.Stock.ExtZpos = stock_dims["height"]
-            else:
-                # FreeCAD 0.21 stock uses Length/Width/Height
                 job.Stock.Length = stock_dims["length"]
                 job.Stock.Width = stock_dims["width"]
                 job.Stock.Height = stock_dims["height"]
