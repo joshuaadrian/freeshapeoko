@@ -411,10 +411,12 @@ class TestPostProcessor(unittest.TestCase):
         with open(output_file, 'r') as f:
             gcode_content = f.read()
         
+        self.assertGreater(len(gcode_content), 100, "G-code output too short")
+        
         # Check for essential G-code elements
         self.assertTrue(
             "G21" in gcode_content or "G20" in gcode_content,
-            "Missing units declaration (G21/G20)"
+            f"Missing units declaration (G21/G20). Content: {gcode_content[:500]}"
         )
         self.assertIn("G90", gcode_content, "Missing G90 (absolute positioning)")
         self.assertTrue(
@@ -422,11 +424,132 @@ class TestPostProcessor(unittest.TestCase):
             "Missing program end (M2/M30)"
         )
         
+        # Check for actual cutting moves
+        self.assertTrue(
+            " G1 " in gcode_content or " G01 " in gcode_content or "\nG1 " in gcode_content,
+            "Missing G1 feed moves (no actual cutting)"
+        )
+        
+        # Check for negative Z (actual depth)
+        self.assertIn("Z-", gcode_content, "Missing negative Z depth (no cutting depth)")
+        
+        # Check for tool and spindle commands
+        self.assertTrue(
+            " T1" in gcode_content or "T1 " in gcode_content,
+            "Missing tool number (T)"
+        )
+        self.assertTrue(
+            " S" in gcode_content and any(c.isdigit() for c in gcode_content.split("S")[1][:6]),
+            "Missing spindle speed (S)"
+        )
+        
         # Check for safe moves
         self.assertIn("G0", gcode_content, "Missing rapid moves (G0)")
         
         # Verify no unsupported commands for GRBL
         self.assertNotIn("G43", gcode_content, "Contains unsupported G43")
+
+
+@unittest.skipUnless(FREECAD_AVAILABLE, "FreeCAD not available")
+class TestImperialUnits(unittest.TestCase):
+    """Test imperial units output."""
+
+    def setUp(self):
+        """Create a test document with job and operation."""
+        self.doc = App.newDocument("TestDoc")
+        self.test_dir = tempfile.mkdtemp()
+        
+        try:
+            from Path.Main import Job as PathJob
+            from Path.Main import Stock as PathStock
+            from Path.Op.Profile import Create as ProfileCreate
+            from Path.Tool import Controller as PathToolController
+        except ImportError:
+            self.skipTest("Path modules not available")
+        
+        # Create job
+        placeholder = self.doc.addObject("Part::Box", "Placeholder")
+        placeholder.Length = 100
+        placeholder.Width = 100
+        placeholder.Height = 10
+        self.doc.recompute()
+        
+        self.job = PathJob.Create("TestJob", [placeholder])
+        extent = App.Vector(100, 100, 10)
+        placement = App.Placement(App.Vector(0, 0, 0), App.Rotation())
+        self.job.Stock = PathStock.CreateBox(self.job, extent, placement)
+        
+        # Set post-processor to IMPERIAL
+        self.job.PostProcessor = "freeshapeoko_grbl"
+        self.job.PostProcessorArgs = "--precision=4 --safe-z=0.5 --imperial"
+        
+        # Create tool controller FIRST (before operation)
+        tc = PathToolController.Create("TC: 1/4", tool=None, toolNumber=1)
+        tc.SpindleSpeed = 18000
+        self.job.Tools.Group = self.job.Tools.Group + [tc]
+        self.doc.recompute()
+        
+        # Create simple sketch
+        sketch = self.doc.addObject("Sketcher::SketchObject", "Sketch")
+        sketch.addGeometry(Part.LineSegment(
+            App.Vector(20, 20, 0),
+            App.Vector(80, 20, 0)
+        ))
+        self.doc.recompute()
+        
+        # Create profile operation (tool controller already exists in job)
+        profile_op = ProfileCreate("Profile", obj=None, parentJob=self.job)
+        profile_op.Base = [(sketch, tuple())]
+        profile_op.FinalDepth = -5.0
+        profile_op.ToolController = tc
+        
+        if hasattr(self.job, "Proxy") and hasattr(self.job.Proxy, "addOperation"):
+            self.job.Proxy.addOperation(profile_op, before=None)
+        else:
+            self.job.Operations.Group = self.job.Operations.Group + [profile_op]
+        
+        self.doc.recompute()
+
+    def tearDown(self):
+        """Clean up."""
+        App.closeDocument(self.doc.Name)
+        shutil.rmtree(self.test_dir, ignore_errors=True)
+
+    def test_imperial_units(self):
+        """Test that --imperial produces G20 with inch coordinates."""
+        try:
+            from Path.Post.Processor import PostProcessorFactory
+        except ImportError:
+            self.skipTest("Path.Post.Processor not available")
+
+        # Set output file
+        output_file = os.path.join(self.test_dir, "imperial_output.nc")
+        self.job.PostProcessorOutputFile = output_file
+        
+        # Get post-processor instance
+        post_processor = PostProcessorFactory.get_post_processor(self.job, self.job.PostProcessor)
+        self.assertIsNotNone(post_processor)
+        
+        # Export G-code
+        post_data = post_processor.export()
+        with open(output_file, 'w') as f:
+            for subpart, gcode in post_data:
+                f.write(gcode)
+        
+        # Read and verify
+        with open(output_file, 'r') as f:
+            gcode_content = f.read()
+        
+        # Check for G20 (imperial)
+        self.assertIn("G20", gcode_content, "Missing G20 for imperial units")
+        
+        # Check that coordinates are in inches (should be small values)
+        # 100mm = 3.937in, 5mm = 0.197in
+        # Look for decimal inch values
+        self.assertTrue(
+            any(coord in gcode_content for coord in ["X3.", "X0.", "Y3.", "Y0.", "Z-0."]),
+            "Coordinates don't appear to be converted to inches"
+        )
 
 
 def run_tests():
@@ -451,6 +574,7 @@ def run_tests():
     suite.addTests(loader.loadTestsFromTestCase(TestPocketOperation))
     suite.addTests(loader.loadTestsFromTestCase(TestToolController))
     suite.addTests(loader.loadTestsFromTestCase(TestPostProcessor))
+    suite.addTests(loader.loadTestsFromTestCase(TestImperialUnits))
     
     runner = unittest.TextTestRunner(verbosity=2)
     result = runner.run(suite)

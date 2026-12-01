@@ -113,7 +113,18 @@ class PocketWizardCommand:
 
             # Get selected objects
             selection = Gui.Selection.getSelection()
-            base_objects = [(obj, tuple()) for obj in selection]
+            
+            # For sketches and faces, use whole object
+            base_objects = []
+            for obj in selection:
+                if obj.isDerivedFrom("Sketcher::SketchObject"):
+                    # Use whole sketch
+                    base_objects.append((obj, tuple()))
+                elif obj.isDerivedFrom("Part::Feature"):
+                    # For Part objects, use the object itself
+                    base_objects.append((obj, tuple()))
+                else:
+                    base_objects.append((obj, tuple()))
 
             # Create the pocket operation with parentJob
             # FreeCAD 1.1 signature: Create(name, obj=None, parentJob=None)
@@ -167,7 +178,16 @@ class PocketWizardCommand:
                 if hasattr(job, "Operations"):
                     job.Operations.Group = job.Operations.Group + [pocket_op]
             
+            # Recompute to generate toolpath
             doc.recompute()
+            
+            # Verify operation generated path
+            if hasattr(pocket_op, "Path") and len(pocket_op.Path.Commands) == 0:
+                App.Console.PrintWarning(
+                    f"Pocket operation '{pocket_op.Label}' has no path commands. "
+                    "Check geometry selection.\n"
+                )
+            
             Gui.Selection.clearSelection()
             Gui.Selection.addSelection(pocket_op)
             

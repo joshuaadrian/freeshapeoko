@@ -111,7 +111,19 @@ class ContourWizardCommand:
 
             # Get selected objects
             selection = Gui.Selection.getSelection()
-            base_objects = [(obj, tuple()) for obj in selection]
+            
+            # For sketches, we may need to specify edges
+            # For other objects, use whole object
+            base_objects = []
+            for obj in selection:
+                if obj.isDerivedFrom("Sketcher::SketchObject"):
+                    # Use whole sketch - FreeCAD will find edges
+                    base_objects.append((obj, tuple()))
+                elif obj.isDerivedFrom("Part::Feature"):
+                    # For Part objects, use the object itself
+                    base_objects.append((obj, tuple()))
+                else:
+                    base_objects.append((obj, tuple()))
 
             # Create the profile operation with parentJob
             # FreeCAD 1.1 signature: Create(name, obj=None, parentJob=None)
@@ -169,7 +181,16 @@ class ContourWizardCommand:
                 if hasattr(job, "Operations"):
                     job.Operations.Group = job.Operations.Group + [profile_op]
             
+            # Recompute to generate toolpath
             doc.recompute()
+            
+            # Verify operation generated path
+            if hasattr(profile_op, "Path") and len(profile_op.Path.Commands) == 0:
+                App.Console.PrintWarning(
+                    f"Profile operation '{profile_op.Label}' has no path commands. "
+                    "Check geometry selection.\n"
+                )
+            
             Gui.Selection.clearSelection()
             Gui.Selection.addSelection(profile_op)
             
