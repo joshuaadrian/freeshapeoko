@@ -33,6 +33,31 @@ except ImportError:
     print("Install FreeCAD 1.1+ or run with: FreeCADCmd tests/test_integration_freecad.py")
 
 
+def set_tool_diameter(tc, diameter_mm):
+    """
+    Set tool diameter on a ToolController.
+    
+    FreeCAD 1.1 Path operations use ToolBit diameter for path compensation.
+    This ensures the diameter is properly set on the Tool/ToolBit object.
+    
+    Args:
+        tc: ToolController object
+        diameter_mm: Diameter in millimeters (e.g., 6.35 for 1/4")
+    """
+    if hasattr(tc, "Tool") and tc.Tool:
+        # Set diameter on the ToolBit
+        if hasattr(tc.Tool, "Diameter"):
+            tc.Tool.Diameter = diameter_mm
+        # Also try setting on Parameter dict if it exists
+        if hasattr(tc.Tool, "Parameter"):
+            try:
+                params = tc.Tool.Parameter
+                if hasattr(params, "__setitem__"):
+                    params["Diameter"] = diameter_mm
+            except:
+                pass
+
+
 def patch_user_input_for_tc(tc):
     """
     Context manager to patch PathUtils.UserInput during operation creation.
@@ -103,10 +128,12 @@ class TestJobCreation(unittest.TestCase):
             self.skipTest("Path.Main modules not available")
 
         # Create placeholder box
+        # Z ZERO CONVENTION: Stock top at Z=0, model from -height to 0
         placeholder = self.doc.addObject("Part::Box", "StockPlaceholder")
         placeholder.Length = 300
         placeholder.Width = 300
         placeholder.Height = 20
+        placeholder.Placement.Base = App.Vector(0, 0, -20)
         self.doc.recompute()
 
         # Create job
@@ -119,8 +146,9 @@ class TestJobCreation(unittest.TestCase):
             self.doc.removeObject(job.Stock.Name)
         
         # Create new stock with exact dimensions
+        # Stock from (0,0,-20) to (300,300,0) - top at Z=0
         extent = App.Vector(300, 300, 20)
-        placement = App.Placement(App.Vector(0, 0, 0), App.Rotation())
+        placement = App.Placement(App.Vector(0, 0, -20), App.Rotation())
         job.Stock = PathStock.CreateBox(job, extent, placement)
         
         self.assertIsNotNone(job.Stock, "Stock creation failed")
@@ -153,11 +181,14 @@ class TestProfileOperation(unittest.TestCase):
         placeholder.Length = 100
         placeholder.Width = 100
         placeholder.Height = 10
+        # Z ZERO CONVENTION: Stock top at Z=0, model from -height to 0
+        placeholder.Placement.Base = App.Vector(0, 0, -10)
         self.doc.recompute()
         
         self.job = PathJob.Create("TestJob", [placeholder])
         extent = App.Vector(100, 100, 10)
-        placement = App.Placement(App.Vector(0, 0, 0), App.Rotation())
+        # Stock from (0,0,-10) to (100,100,0) - top at Z=0
+        placement = App.Placement(App.Vector(0, 0, -10), App.Rotation())
         self.job.Stock = PathStock.CreateBox(self.job, extent, placement)
         self.doc.recompute()
 
@@ -180,11 +211,13 @@ class TestProfileOperation(unittest.TestCase):
         tc1.SpindleSpeed = 18000
         tc1.HorizFeed = 1000
         tc1.VertFeed = 300
+        set_tool_diameter(tc1, 3.175)  # 1/8" = 3.175mm
         
         tc2 = PathToolController.Create("TC: 1/4 EM", tool=None, toolNumber=2)
         tc2.SpindleSpeed = 18000
         tc2.HorizFeed = 1500
         tc2.VertFeed = 500
+        set_tool_diameter(tc2, 6.35)  # 1/4" = 6.35mm
         
         self.job.Tools.Group = self.job.Tools.Group + [tc1, tc2]
         self.doc.recompute()
@@ -226,6 +259,11 @@ class TestProfileOperation(unittest.TestCase):
         
         # Verify operation has path commands
         self.assertGreater(len(profile_op.Path.Commands), 0, "Profile has no path commands")
+        
+        # Verify tool diameter is correct (not default 5mm)
+        if hasattr(tc2, "Tool") and tc2.Tool and hasattr(tc2.Tool, "Diameter"):
+            self.assertAlmostEqual(tc2.Tool.Diameter, 6.35, places=2, 
+                                   msg="Tool diameter should be 6.35mm (1/4\"), not default 5mm")
 
 
 @unittest.skipUnless(FREECAD_AVAILABLE, "FreeCAD not available")
@@ -248,11 +286,14 @@ class TestPocketOperation(unittest.TestCase):
         placeholder.Length = 100
         placeholder.Width = 100
         placeholder.Height = 10
+        # Z ZERO CONVENTION: Stock top at Z=0, model from -height to 0
+        placeholder.Placement.Base = App.Vector(0, 0, -10)
         self.doc.recompute()
         
         self.job = PathJob.Create("TestJob", [placeholder])
         extent = App.Vector(100, 100, 10)
-        placement = App.Placement(App.Vector(0, 0, 0), App.Rotation())
+        # Stock from (0,0,-10) to (100,100,0) - top at Z=0
+        placement = App.Placement(App.Vector(0, 0, -10), App.Rotation())
         self.job.Stock = PathStock.CreateBox(self.job, extent, placement)
         self.doc.recompute()
 
@@ -274,22 +315,25 @@ class TestPocketOperation(unittest.TestCase):
         tc1.SpindleSpeed = 18000
         tc1.HorizFeed = 1000
         tc1.VertFeed = 300
+        set_tool_diameter(tc1, 3.175)  # 1/8" = 3.175mm
         
         tc2 = PathToolController.Create("TC: 1/4 EM", tool=None, toolNumber=2)
         tc2.SpindleSpeed = 18000
         tc2.HorizFeed = 1500
         tc2.VertFeed = 500
+        set_tool_diameter(tc2, 6.35)  # 1/4" = 6.35mm
         
         self.job.Tools.Group = self.job.Tools.Group + [tc1, tc2]
         self.doc.recompute()
 
-        # Create a simple sketch for pocket (circle)
+        # Create a simple sketch for pocket - use closed rectangle instead of circle
+        # Circle sketches can cause "Null shape" errors with Pocket in some FreeCAD versions
+        # Sketch is at Z=0 (stock top)
         sketch = self.doc.addObject("Sketcher::SketchObject", "Sketch")
-        sketch.addGeometry(Part.Circle(
-            App.Vector(50, 50, 0),
-            App.Vector(0, 0, 1),
-            20
-        ))
+        pts = [App.Vector(30, 30, 0), App.Vector(70, 30, 0),
+               App.Vector(70, 70, 0), App.Vector(30, 70, 0)]
+        for i in range(4):
+            sketch.addGeometry(Part.LineSegment(pts[i], pts[(i+1) % 4]))
         self.doc.recompute()
 
         # Use the second TC (1/4") for this operation
@@ -299,8 +343,8 @@ class TestPocketOperation(unittest.TestCase):
         
         self.assertIsNotNone(pocket_op, "Pocket operation creation failed")
         
-        # Set base with explicit edge (circle has Edge1)
-        pocket_op.Base = [(sketch, ("Edge1",))]
+        # Set base with explicit edges (rectangle has Edge1-4)
+        pocket_op.Base = [(sketch, ("Edge1", "Edge2", "Edge3", "Edge4"))]
         
         # Set depth, stepdown, stepover, and tool controller
         pocket_op.FinalDepth = -5.0
@@ -342,11 +386,14 @@ class TestToolController(unittest.TestCase):
         placeholder.Length = 100
         placeholder.Width = 100
         placeholder.Height = 10
+        # Z ZERO CONVENTION: Stock top at Z=0, model from -height to 0
+        placeholder.Placement.Base = App.Vector(0, 0, -10)
         self.doc.recompute()
         
         self.job = PathJob.Create("TestJob", [placeholder])
         extent = App.Vector(100, 100, 10)
-        placement = App.Placement(App.Vector(0, 0, 0), App.Rotation())
+        # Stock from (0,0,-10) to (100,100,0) - top at Z=0
+        placement = App.Placement(App.Vector(0, 0, -10), App.Rotation())
         self.job.Stock = PathStock.CreateBox(self.job, extent, placement)
         self.doc.recompute()
 
@@ -417,11 +464,14 @@ class TestPostProcessor(unittest.TestCase):
         placeholder.Length = 100
         placeholder.Width = 100
         placeholder.Height = 10
+        # Z ZERO CONVENTION: Stock top at Z=0, model from -height to 0
+        placeholder.Placement.Base = App.Vector(0, 0, -10)
         self.doc.recompute()
         
         self.job = PathJob.Create("TestJob", [placeholder])
         extent = App.Vector(100, 100, 10)
-        placement = App.Placement(App.Vector(0, 0, 0), App.Rotation())
+        # Stock from (0,0,-10) to (100,100,0) - top at Z=0
+        placement = App.Placement(App.Vector(0, 0, -10), App.Rotation())
         self.job.Stock = PathStock.CreateBox(self.job, extent, placement)
         
         # Set post-processor
@@ -433,11 +483,13 @@ class TestPostProcessor(unittest.TestCase):
         tc1.SpindleSpeed = 18000
         tc1.HorizFeed = 1000
         tc1.VertFeed = 300
+        set_tool_diameter(tc1, 3.175)  # 1/8" = 3.175mm
         
         tc2 = PathToolController.Create("TC: 1/4 EM", tool=None, toolNumber=2)
         tc2.SpindleSpeed = 18000
         tc2.HorizFeed = 1500
         tc2.VertFeed = 500
+        set_tool_diameter(tc2, 6.35)  # 1/4" = 6.35mm
         
         self.job.Tools.Group = self.job.Tools.Group + [tc1, tc2]
         self.doc.recompute()
@@ -573,11 +625,14 @@ class TestImperialUnits(unittest.TestCase):
         placeholder.Length = 100
         placeholder.Width = 100
         placeholder.Height = 10
+        # Z ZERO CONVENTION: Stock top at Z=0, model from -height to 0
+        placeholder.Placement.Base = App.Vector(0, 0, -10)
         self.doc.recompute()
         
         self.job = PathJob.Create("TestJob", [placeholder])
         extent = App.Vector(100, 100, 10)
-        placement = App.Placement(App.Vector(0, 0, 0), App.Rotation())
+        # Stock from (0,0,-10) to (100,100,0) - top at Z=0
+        placement = App.Placement(App.Vector(0, 0, -10), App.Rotation())
         self.job.Stock = PathStock.CreateBox(self.job, extent, placement)
         
         # Set post-processor to IMPERIAL
@@ -589,11 +644,13 @@ class TestImperialUnits(unittest.TestCase):
         tc1.SpindleSpeed = 18000
         tc1.HorizFeed = 1000
         tc1.VertFeed = 300
+        set_tool_diameter(tc1, 3.175)  # 1/8" = 3.175mm
         
         tc2 = PathToolController.Create("TC: 1/4", tool=None, toolNumber=2)
         tc2.SpindleSpeed = 18000
         tc2.HorizFeed = 1500
         tc2.VertFeed = 500
+        set_tool_diameter(tc2, 6.35)  # 1/4" = 6.35mm
         
         self.job.Tools.Group = self.job.Tools.Group + [tc1, tc2]
         self.doc.recompute()

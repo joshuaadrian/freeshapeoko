@@ -375,14 +375,22 @@ def format_generic_command(cmd, params):
 def format_coord(value):
     """
     Format a coordinate value with proper precision.
+    Converts to inches if UNITS is G20 (imperial).
     """
+    if UNITS == "G20":
+        # Convert mm to inches
+        value = value / 25.4
     return f"{value:.{PRECISION}f}".rstrip("0").rstrip(".")
 
 
 def format_speed(value):
     """
     Format a feed rate value.
+    Converts to in/min if UNITS is G20 (imperial).
     """
+    if UNITS == "G20":
+        # Convert mm/min to in/min
+        value = value / 25.4
     return f"{value:.1f}".rstrip("0").rstrip(".")
 
 

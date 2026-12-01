@@ -123,11 +123,14 @@ class NewProjectCommand:
             
             # Create a placeholder box as the base model (required for FreeCAD 1.1 job creation)
             # FreeCAD 1.1 Path Job requires at least one model in the base list
+            # Z ZERO CONVENTION: Stock top at Z=0 (like Carbide Create/Motion)
+            # Stock spans from -thickness to 0, lower-left corner at (0, 0, -thickness)
             placeholder = doc.addObject("Part::Box", "StockPlaceholder")
             placeholder.Length = stock_dims["length"]
             placeholder.Width = stock_dims["width"]
             placeholder.Height = stock_dims["height"]
-            placeholder.Placement.Base = App.Vector(0, 0, 0)
+            # Place model so its top is at Z=0
+            placeholder.Placement.Base = App.Vector(0, 0, -stock_dims["height"])
             
             # Hide the placeholder (user will create their own design)
             if hasattr(placeholder, "ViewObject") and placeholder.ViewObject:
@@ -154,8 +157,9 @@ class NewProjectCommand:
                 
                 # Create new box stock with exact dimensions
                 # CreateBox takes extent vector (length, width, height) and placement
+                # Z ZERO CONVENTION: Stock top at Z=0, lower-left at (0, 0, -thickness)
                 extent = App.Vector(stock_dims["length"], stock_dims["width"], stock_dims["height"])
-                placement = App.Placement(App.Vector(0, 0, 0), App.Rotation())
+                placement = App.Placement(App.Vector(0, 0, -stock_dims["height"]), App.Rotation())
                 job.Stock = PathStock.CreateBox(job, extent, placement)
                 
             except (ImportError, AttributeError):
@@ -179,8 +183,9 @@ class NewProjectCommand:
                     job.Tools.Group = [t for t in job.Tools.Group if t != tc]
                     doc.removeObject(tc.Name)
                 
-                # Create a single default TC with sensible values
+                # Create a single default TC with sensible values and proper tool diameter
                 # Use 1/4" (6.35mm) endmill - most common starter bit
+                # FreeCAD 1.1 creates a default 5mm tool, we need to set diameter properly
                 default_tc = PathToolController.Create(
                     name="TC: 1/4\" Endmill",
                     tool=None,
@@ -190,10 +195,21 @@ class NewProjectCommand:
                 default_tc.HorizFeed = 1500      # 1500 mm/min
                 default_tc.VertFeed = 500        # 500 mm/min plunge
                 
-                # Set tool diameter if available
+                # Set tool diameter properly - critical for path compensation
                 if hasattr(default_tc, "Tool") and default_tc.Tool:
+                    # Set diameter on the ToolBit
                     if hasattr(default_tc.Tool, "Diameter"):
-                        default_tc.Tool.Diameter = 6.35  # 1/4"
+                        default_tc.Tool.Diameter = 6.35  # 1/4" = 6.35mm
+                    # Also try setting on Shape parameter if it exists
+                    if hasattr(default_tc.Tool, "ShapeName") and default_tc.Tool.ShapeName:
+                        try:
+                            # Set parameters dict if available
+                            if hasattr(default_tc.Tool, "Parameter"):
+                                params = default_tc.Tool.Parameter
+                                if hasattr(params, "__setitem__"):
+                                    params["Diameter"] = 6.35
+                        except:
+                            pass
                 
                 job.Tools.Group = [default_tc]
                 App.Console.PrintLog(f"Created default tool controller: {default_tc.Label}\n")
