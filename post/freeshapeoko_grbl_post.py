@@ -180,11 +180,15 @@ def export(objectslist, filename, argstring):
     gcode.append("M2 ; Program end")
     gcode.append("")
 
-    # Write to file
-    with open(filename, "w") as f:
-        f.write("\n".join(gcode))
+    gcode_str = "\n".join(gcode)
 
-    return filename
+    # FreeCAD 1.x WrapperPost passes "-" and expects the G-code string back;
+    # older callers pass a real path and expect the file to be written.
+    if filename and filename != "-":
+        with open(filename, "w") as f:
+            f.write(gcode_str)
+
+    return gcode_str
 
 
 def process_command(command, current_tool, spindle_on):
