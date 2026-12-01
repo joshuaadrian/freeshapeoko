@@ -41,6 +41,7 @@ jobs:
       run: |
         python tests/test_post_processor.py -v
         python tests/test_machine_profiles.py -v
+        python tests/test_wizards.py -v
         echo "✓ All tests passed on Python ${{ matrix.python-version }}"
 
     - name: Verify sample G-code

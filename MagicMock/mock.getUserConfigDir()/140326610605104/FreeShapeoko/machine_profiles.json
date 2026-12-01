@@ -1,0 +1,51 @@
+{
+  "profiles": {
+    "Shapeoko 4 Standard": {
+      "name": "Shapeoko 4 Standard",
+      "work_area_x": 432.0,
+      "work_area_y": 432.0,
+      "work_area_z": 101.0,
+      "preset_id": "shapeoko4_standard",
+      "post_processor_args": "",
+      "notes": "17\" \u00d7 17\" \u00d7 4\" usable area"
+    },
+    "Test Machine": {
+      "name": "Test Machine",
+      "work_area_x": 500.0,
+      "work_area_y": 500.0,
+      "work_area_z": 100.0,
+      "preset_id": null,
+      "post_processor_args": "",
+      "notes": ""
+    },
+    "Persistent Machine": {
+      "name": "Persistent Machine",
+      "work_area_x": 432.0,
+      "work_area_y": 432.0,
+      "work_area_z": 101.0,
+      "preset_id": "shapeoko4_standard",
+      "post_processor_args": "",
+      "notes": ""
+    },
+    "Machine 1": {
+      "name": "Machine 1",
+      "work_area_x": 400.0,
+      "work_area_y": 400.0,
+      "work_area_z": 100.0,
+      "preset_id": null,
+      "post_processor_args": "",
+      "notes": ""
+    },
+    "Machine 2": {
+      "name": "Machine 2",
+      "work_area_x": 800.0,
+      "work_area_y": 800.0,
+      "work_area_z": 100.0,
+      "preset_id": null,
+      "post_processor_args": "",
+      "notes": ""
+    }
+  },
+  "active_profile": "Machine 2",
+  "last_stock_dimensions": null
+}
