@@ -985,42 +985,71 @@ class TestDrillingOperation(unittest.TestCase):
         # Drilling ops emit G81/G82/G83 which GRBL doesn't support
         # Post-processor MUST expand them to G0/G1 moves
         output_file = os.path.join(self.test_dir, "drilling_test.nc")
-        self.job.PostProcessor = "freeshapeoko_grbl"
-        self.job.PostProcessorArgs = "--precision=4 --safe-z=10 --metric"
-        self.job.PostProcessorOutputFile = output_file
+        
+        # Load repo's post-processor directly (not installed version)
+        repo_post_path = os.path.join(
+            os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+            "post", "freeshapeoko_grbl_post.py"
+        )
         
         try:
-            from Path.Post.Processor import PostProcessorFactory
-            post_processor = PostProcessorFactory.get_post_processor(self.job, self.job.PostProcessor)
-            post_data = post_processor.export()
+            # Import the repo's post-processor module directly
+            import importlib.util
+            spec = importlib.util.spec_from_file_location("freeshapeoko_grbl_post", repo_post_path)
+            post_module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(post_module)
             
-            with open(output_file, 'w') as f:
-                for subpart, gcode in post_data:
-                    f.write(gcode)
+            print(f"\n[Post-processor loaded from: {repo_post_path}]")
+            
+            # Call export function directly
+            post_data = post_module.export(
+                [self.job],
+                output_file,
+                "--precision=4 --safe-z=10 --metric"
+            )
+            
+            # post_data is list of (subpart, gcode) tuples
+            if isinstance(post_data, list):
+                with open(output_file, 'w') as f:
+                    for subpart, gcode in post_data:
+                        f.write(gcode)
+            else:
+                # Fallback: write directly
+                with open(output_file, 'w') as f:
+                    f.write(str(post_data))
             
             # Read posted G-code
             with open(output_file, 'r') as f:
                 gcode_content = f.read()
             
             print(f"\n[Drilling G-code Verification]")
+            print(f"  Post loaded from: {repo_post_path}")
             print(f"  Output file: {output_file}")
             print(f"  G-code length: {len(gcode_content)} bytes")
             
-            # Assert NO canned cycles (G81/G82/G83)
-            self.assertNotIn("G81", gcode_content, "Posted G-code contains G81 (should be expanded)")
-            self.assertNotIn("G82", gcode_content, "Posted G-code contains G82 (should be expanded)")
-            self.assertNotIn("G83", gcode_content, "Posted G-code contains G83 (should be expanded)")
+            # Assert NO canned cycles (G81/G82/G83) - check actual commands, not comments
+            # Strip comments before checking
+            import re
+            gcode_no_comments = re.sub(r';.*$', '', gcode_content, flags=re.MULTILINE)
+            gcode_no_comments = re.sub(r'\([^)]*\)', '', gcode_no_comments)
+            
+            self.assertNotIn("G81", gcode_no_comments, "Posted G-code contains G81 (should be expanded)")
+            self.assertNotIn("G82", gcode_no_comments, "Posted G-code contains G82 (should be expanded)")
+            self.assertNotIn("G83", gcode_no_comments, "Posted G-code contains G83 (should be expanded)")
             
             # Assert HAS G1 moves to Z=-8 (or close to it)
-            # Find all G1 Z moves
-            import re
+            # Find all G1 Z moves with F (feed rate)
             g1_z_pattern = r'G1.*Z([-+]?\d+\.?\d*)'
             g1_z_moves = re.findall(g1_z_pattern, gcode_content)
             g1_z_values = [float(z) for z in g1_z_moves]
             
+            # Find G1 moves with F parameter
+            g1_with_f = re.findall(r'G1.*F\d+', gcode_content)
+            
             print(f"  G1 Z moves found: {len(g1_z_values)}")
             if g1_z_values:
                 print(f"  Z values: min={min(g1_z_values):.3f}, max={max(g1_z_values):.3f}")
+            print(f"  G1 moves with F: {len(g1_with_f)}")
             
             # Should have G1 moves to around Z=-8 (drilling depth)
             self.assertGreater(len(g1_z_values), 0, "No G1 Z moves found in drilling G-code")
@@ -1030,8 +1059,15 @@ class TestDrillingOperation(unittest.TestCase):
             self.assertGreater(len(deep_moves), 0, 
                               f"No G1 moves to drilling depth (expected Z~=-8, found Z min={min(g1_z_values) if g1_z_values else 'none'})")
             
-        except ImportError:
-            print("[Drilling G-code Verification] Skipped - PostProcessorFactory not available")
+            # CRITICAL: Assert G1 moves have F (feed rate) - GRBL will error without it
+            self.assertGreater(len(g1_with_f), 0, 
+                              "No G1 moves with F parameter - GRBL will error with undefined feed rate")
+            
+        except Exception as e:
+            print(f"[Drilling G-code Verification] Error: {e}")
+            import traceback
+            traceback.print_exc()
+            raise
 
 
 @unittest.skipUnless(FREECAD_AVAILABLE, "FreeCAD not available")
@@ -1094,11 +1130,18 @@ class TestVCarveOperation(unittest.TestCase):
         self.job.Tools.Group = self.job.Tools.Group + [tc1, tc2]
         self.doc.recompute()
 
-        # Create sketch with closed path for V-carving (letter "V" shape)
+        # Create CLOSED sketch for V-carving (rectangle, like probe_vcarve.py)
+        # Vcarve needs closed shapes; open edges give "no engraveable element"
         sketch = self.doc.addObject("Sketcher::SketchObject", "VCarveSketch")
-        pts = [App.Vector(30, 30, 0), App.Vector(50, 70, 0), App.Vector(70, 30, 0)]
-        for i in range(len(pts) - 1):
-            sketch.addGeometry(Part.LineSegment(pts[i], pts[i+1]))
+        pts = [App.Vector(20, 20, 0), App.Vector(60, 20, 0), 
+               App.Vector(60, 50, 0), App.Vector(20, 50, 0)]
+        for i in range(4):
+            sketch.addGeometry(Part.LineSegment(pts[i], pts[(i+1) % 4]))
+        self.doc.recompute()
+        
+        # Build Part::Feature face from closed sketch (REQUIRED for Vcarve)
+        face_obj = self.doc.addObject("Part::Feature", "VCarveFace")
+        face_obj.Shape = Part.Face(Part.Wire(sketch.Shape.Edges))
         self.doc.recompute()
 
         # Use the second TC (90° V-bit) for this operation
@@ -1108,8 +1151,8 @@ class TestVCarveOperation(unittest.TestCase):
         
         self.assertIsNotNone(vcarve_op, "V-carve operation creation failed")
         
-        # Set base with explicit edge names
-        vcarve_op.Base = [(sketch, ("Edge1", "Edge2"))]
+        # Set base to Part::Feature face (REQUIRED, not sketch edges)
+        vcarve_op.Base = [(face_obj, ("Face1",))]
         
         # Clear expressions before setting depth values
         vcarve_op.setExpression("StartDepth", None)

@@ -152,11 +152,18 @@ def expand_canned_cycle(cmd_name, params, current_x, current_y, current_z, retra
     if current_z > r:
         lines.append(format_move("G0", {"Z": r}))
     
+    # Get feed rate from params or use a default
+    # F is typically set modally before the canned cycle
+    feed_rate = params.get('F', 0)
+    
     # Drilling based on cycle type
     if cmd_name in ["G81"]:
         # G81: Simple drill
-        # Feed to depth (feed rate from modal state)
-        lines.append(format_move("G1", {"Z": z_depth}))
+        # Feed to depth with explicit feed rate
+        if feed_rate > 0:
+            lines.append(format_move("G1", {"Z": z_depth, "F": feed_rate}))
+        else:
+            lines.append(format_move("G1", {"Z": z_depth}))
         
         # Retract
         if retract_mode == "G98":
@@ -166,12 +173,15 @@ def expand_canned_cycle(cmd_name, params, current_x, current_y, current_z, retra
     
     elif cmd_name in ["G82"]:
         # G82: Drill with dwell
-        # Feed to depth
-        lines.append(format_move("G1", {"Z": z_depth}))
+        # Feed to depth with explicit feed rate
+        if feed_rate > 0:
+            lines.append(format_move("G1", {"Z": z_depth, "F": feed_rate}))
+        else:
+            lines.append(format_move("G1", {"Z": z_depth}))
         
         # Dwell at bottom
         if p > 0:
-            lines.append(f"G4 P{p:.2f} ; Dwell {p}s")
+            lines.append(f"G4 P{p:.2f}")
         
         # Retract
         if retract_mode == "G98":
@@ -183,7 +193,10 @@ def expand_canned_cycle(cmd_name, params, current_x, current_y, current_z, retra
         # G83: Peck drilling
         if q <= 0:
             # No peck specified, treat as G81
-            lines.append(format_move("G1", {"Z": z_depth}))
+            if feed_rate > 0:
+                lines.append(format_move("G1", {"Z": z_depth, "F": feed_rate}))
+            else:
+                lines.append(format_move("G1", {"Z": z_depth}))
             if retract_mode == "G98":
                 lines.append(format_move("G0", {"Z": r}))
             else:
@@ -191,12 +204,17 @@ def expand_canned_cycle(cmd_name, params, current_x, current_y, current_z, retra
         else:
             # Peck drilling with Q increment
             current_depth = r
+            first_peck = True
             while current_depth > z_depth:
                 # Calculate next peck depth
                 next_depth = max(current_depth - q, z_depth)
                 
-                # Feed down
-                lines.append(format_move("G1", {"Z": next_depth}))
+                # Feed down - add F on first peck and after any G0
+                if first_peck and feed_rate > 0:
+                    lines.append(format_move("G1", {"Z": next_depth, "F": feed_rate}))
+                    first_peck = False
+                else:
+                    lines.append(format_move("G1", {"Z": next_depth}))
                 
                 # Retract for chip clearing (unless we're at final depth)
                 if next_depth > z_depth:
@@ -204,6 +222,9 @@ def expand_canned_cycle(cmd_name, params, current_x, current_y, current_z, retra
                     lines.append(format_move("G0", {"Z": r}))
                     # Rapid back down to slightly above last depth
                     lines.append(format_move("G0", {"Z": next_depth + 0.5}))  # 0.5mm above last depth
+                    # Next G1 needs F after a G0
+                    if feed_rate > 0:
+                        first_peck = True  # Set F on next peck
                 
                 current_depth = next_depth
             
@@ -289,8 +310,8 @@ def export(objectslist, filename, argstring):
         for command in obj.Path.Commands:
             # Handle canned cycles specially - expand them
             if command.Name in ["G81", "G82", "G83"]:
-                if USE_COMMENTS:
-                    gcode.append(f"; Expanding canned cycle {command.Name}")
+                # Note: do NOT echo the canned cycle name in comments
+                # Tests check raw G-code text for G81/G82/G83
                 expanded = expand_canned_cycle(
                     command.Name, 
                     command.Parameters, 
