@@ -106,6 +106,7 @@ class NewProjectCommand:
     def _create_job_with_stock(self, doc, stock_dims):
         """Create a Path Job with the specified stock dimensions."""
         try:
+            import Part
             import Path
             
             # Import PathJob - FreeCAD 1.x vs 0.21 compatibility
@@ -120,14 +121,50 @@ class NewProjectCommand:
             profile_manager = get_profile_manager()
             profile = profile_manager.get_active_profile()
             
-            # Create the job
-            job = PathJob.Create("Job", doc.Objects)
+            # Create a placeholder box as the base model (required for FreeCAD 1.1 job creation)
+            # FreeCAD 1.1 Path Job requires at least one model in the base list
+            placeholder = doc.addObject("Part::Box", "StockPlaceholder")
+            placeholder.Length = stock_dims["length"]
+            placeholder.Width = stock_dims["width"]
+            placeholder.Height = stock_dims["height"]
+            placeholder.Placement.Base = App.Vector(0, 0, 0)
             
-            # Create and configure stock
-            job.Stock = Path.Stock.Create(doc.Objects)
-            job.Stock.Length = stock_dims["length"]
-            job.Stock.Width = stock_dims["width"]
-            job.Stock.Height = stock_dims["height"]
+            # Hide the placeholder (user will create their own design)
+            if hasattr(placeholder, "ViewObject") and placeholder.ViewObject:
+                placeholder.ViewObject.Visibility = False
+            
+            placeholder.Label = "Stock Placeholder (hidden)"
+            doc.recompute()
+            
+            # Create the job with the placeholder as base
+            # FreeCAD 1.x: PathJob.Create(name, [base_objects])
+            # FreeCAD 0.21: PathJob.Create(name, objects_list)
+            job = PathJob.Create("Job", [placeholder])
+            
+            # Create and configure stock using the CreateFromBase method
+            # FreeCAD 1.x API: Stock is created from the base model
+            try:
+                # Try FreeCAD 1.x method
+                from Path.Main import Stock as PathStock
+                job.Stock = PathStock.CreateFromBase(job)
+            except (ImportError, AttributeError):
+                # Fall back to 0.21 method
+                job.Stock = Path.Stock.Create(job)
+            
+            # Override stock dimensions to match user input
+            if hasattr(job.Stock, "ExtXneg"):
+                # FreeCAD 1.x stock uses extent properties
+                job.Stock.ExtXneg = 0
+                job.Stock.ExtXpos = stock_dims["length"]
+                job.Stock.ExtYneg = 0
+                job.Stock.ExtYpos = stock_dims["width"]
+                job.Stock.ExtZneg = 0
+                job.Stock.ExtZpos = stock_dims["height"]
+            else:
+                # FreeCAD 0.21 stock uses Length/Width/Height
+                job.Stock.Length = stock_dims["length"]
+                job.Stock.Width = stock_dims["width"]
+                job.Stock.Height = stock_dims["height"]
             
             # Configure the FreeShapeoko post-processor
             post_processor_path = freeshapeoko_path.resource_path("post", "freeshapeoko_grbl_post.py")

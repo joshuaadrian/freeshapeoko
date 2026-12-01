@@ -80,6 +80,7 @@ class NewShapeokoJobCommand:
             profile: MachineProfile instance
         """
         try:
+            import Part
             import Path
             
             # Import PathJob - FreeCAD 1.x vs 0.21 compatibility
@@ -92,15 +93,53 @@ class NewShapeokoJobCommand:
                 import PathScripts.PathJob as PathJob
 
             doc = App.ActiveDocument
+            
+            # If document has no objects, create a placeholder
+            # FreeCAD 1.1 requires at least one base object for job creation
+            base_objects = [obj for obj in doc.Objects if hasattr(obj, "Shape")]
+            
+            if not base_objects:
+                # Create a placeholder box
+                placeholder = doc.addObject("Part::Box", "StockPlaceholder")
+                placeholder.Length = profile.work_area_x
+                placeholder.Width = profile.work_area_y
+                placeholder.Height = profile.work_area_z
+                placeholder.Placement.Base = App.Vector(0, 0, 0)
+                
+                # Hide the placeholder
+                if hasattr(placeholder, "ViewObject") and placeholder.ViewObject:
+                    placeholder.ViewObject.Visibility = False
+                
+                placeholder.Label = "Stock Placeholder (hidden)"
+                doc.recompute()
+                base_objects = [placeholder]
 
-            # Create the job object
-            job = PathJob.Create("Job", doc.Objects)
+            # Create the job object with base objects
+            job = PathJob.Create("Job", base_objects)
 
-            # Apply machine dimensions to stock
-            job.Stock = Path.Stock.Create(doc.Objects)
-            job.Stock.Length = profile.work_area_x
-            job.Stock.Width = profile.work_area_y
-            job.Stock.Height = profile.work_area_z
+            # Create and configure stock
+            try:
+                # Try FreeCAD 1.x method
+                from Path.Main import Stock as PathStock
+                job.Stock = PathStock.CreateFromBase(job)
+            except (ImportError, AttributeError):
+                # Fall back to 0.21 method
+                job.Stock = Path.Stock.Create(job)
+            
+            # Override stock dimensions to match profile
+            if hasattr(job.Stock, "ExtXneg"):
+                # FreeCAD 1.x stock uses extent properties
+                job.Stock.ExtXneg = 0
+                job.Stock.ExtXpos = profile.work_area_x
+                job.Stock.ExtYneg = 0
+                job.Stock.ExtYpos = profile.work_area_y
+                job.Stock.ExtZneg = 0
+                job.Stock.ExtZpos = profile.work_area_z
+            else:
+                # FreeCAD 0.21 stock uses Length/Width/Height
+                job.Stock.Length = profile.work_area_x
+                job.Stock.Width = profile.work_area_y
+                job.Stock.Height = profile.work_area_z
 
             # Set the FreeShapeoko GRBL post-processor
             import freeshapeoko_path

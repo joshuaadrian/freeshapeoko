@@ -12,6 +12,10 @@ import FreeCAD as App
 import FreeCADGui as Gui
 from PySide import QtGui
 
+# Module-level activation guard to prevent double activation
+# (FreeCAD sometimes creates multiple workbench instances or calls Activated twice)
+_workbench_is_activated = False
+
 
 class FreeShapeokoWorkbench(Gui.Workbench):
     """
@@ -75,10 +79,13 @@ class FreeShapeokoWorkbench(Gui.Workbench):
         """
         Called when the workbench is activated (switched to).
         """
-        # Prevent double activation (FreeCAD sometimes calls this twice)
-        if self._is_activated:
+        # Prevent double activation using module-level guard
+        # (FreeCAD sometimes creates multiple workbench instances or calls this twice)
+        global _workbench_is_activated
+        if _workbench_is_activated:
             return
         
+        _workbench_is_activated = True
         self._is_activated = True
         App.Console.PrintMessage("FreeShapeoko workbench activated\n")
         
@@ -122,7 +129,9 @@ class FreeShapeokoWorkbench(Gui.Workbench):
         """
         Called when the workbench is deactivated (switched away from).
         """
-        # Reset activation flag
+        # Reset activation flags (both instance and module level)
+        global _workbench_is_activated
+        _workbench_is_activated = False
         self._is_activated = False
         
         # Restore default Std_New behavior when leaving the workbench
