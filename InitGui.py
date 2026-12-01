@@ -81,8 +81,13 @@ class FreeShapeokoWorkbench(Gui.Workbench):
             from preferences_manager import get_preferences_manager
             prefs = get_preferences_manager()
             prefs.setup_autoload()
+            
+            # Set up light theme if enabled
+            theme_status = prefs.setup_light_theme()
+            if "applied" in theme_status.lower():
+                App.Console.PrintMessage(f"FreeShapeoko: {theme_status}\n")
         except Exception as e:
-            App.Console.PrintLog(f"Could not set up autoload: {e}\n")
+            App.Console.PrintLog(f"Could not set up autoload or theme: {e}\n")
         
         # Show simplified workflow panel if enabled
         try:
@@ -107,6 +112,16 @@ class FreeShapeokoWorkbench(Gui.Workbench):
             self._restore_new_command_override()
         except Exception as e:
             App.Console.PrintError(f"Error restoring Std_New: {e}\n")
+        
+        # Restore previous theme when leaving the workbench (if preference is set)
+        try:
+            from preferences_manager import get_preferences_manager
+            prefs = get_preferences_manager()
+            if prefs.get_use_light_theme() and prefs.get_previous_stylesheet() is not None:
+                theme_status = prefs.restore_theme()
+                App.Console.PrintLog(f"FreeShapeoko: {theme_status}\n")
+        except Exception as e:
+            App.Console.PrintLog(f"Could not restore theme: {e}\n")
 
     def ContextMenu(self, recipient):
         """

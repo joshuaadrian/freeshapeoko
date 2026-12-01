@@ -39,6 +39,9 @@ class TestPreferencesManager(unittest.TestCase):
         self.assertTrue(self.manager.get_autoload_enabled())
         self.assertIsNone(self.manager.get_previous_autoload_module())
         self.assertTrue(self.manager.get_simplified_mode())
+        self.assertTrue(self.manager.get_use_light_theme())
+        self.assertIsNone(self.manager.get_previous_stylesheet())
+        self.assertIsNone(self.manager.get_previous_theme_colors())
 
     def test_set_autoload_enabled(self):
         """Test setting autoload enabled state."""
@@ -64,12 +67,41 @@ class TestPreferencesManager(unittest.TestCase):
         self.manager.set_simplified_mode(True)
         self.assertTrue(self.manager.get_simplified_mode())
 
+    def test_set_use_light_theme(self):
+        """Test setting light theme preference."""
+        self.manager.set_use_light_theme(False)
+        self.assertFalse(self.manager.get_use_light_theme())
+        
+        self.manager.set_use_light_theme(True)
+        self.assertTrue(self.manager.get_use_light_theme())
+
+    def test_set_previous_stylesheet(self):
+        """Test storing previous stylesheet value."""
+        self.manager.set_previous_stylesheet("Dark.qss")
+        self.assertEqual(self.manager.get_previous_stylesheet(), "Dark.qss")
+        
+        self.manager.set_previous_stylesheet("")
+        self.assertEqual(self.manager.get_previous_stylesheet(), "")
+
+    def test_set_previous_theme_colors(self):
+        """Test storing previous 3D view colors."""
+        colors = {
+            "BackgroundColor": 0x00000000,
+            "BackgroundColor2": 0x00000000,
+            "Simple": False,
+            "Gradient": True,
+        }
+        self.manager.set_previous_theme_colors(colors)
+        self.assertEqual(self.manager.get_previous_theme_colors(), colors)
+
     def test_preference_persistence(self):
         """Test that preferences are saved and loaded correctly."""
         # Set preferences
         self.manager.set_autoload_enabled(False)
         self.manager.set_previous_autoload_module("PartDesignWorkbench")
         self.manager.set_simplified_mode(False)
+        self.manager.set_use_light_theme(False)
+        self.manager.set_previous_stylesheet("Dark.qss")
         
         # Create a new manager instance with the same preference file
         manager2 = PreferencesManager()
@@ -80,6 +112,8 @@ class TestPreferencesManager(unittest.TestCase):
         self.assertFalse(manager2.get_autoload_enabled())
         self.assertEqual(manager2.get_previous_autoload_module(), "PartDesignWorkbench")
         self.assertFalse(manager2.get_simplified_mode())
+        self.assertFalse(manager2.get_use_light_theme())
+        self.assertEqual(manager2.get_previous_stylesheet(), "Dark.qss")
 
     def test_preference_file_creation(self):
         """Test that preference file is created on save."""
@@ -134,6 +168,32 @@ class TestPreferencesManager(unittest.TestCase):
         self.manager.set_autoload_enabled(True)
         self.assertTrue(self.manager.get_autoload_enabled())
 
+    def test_light_theme_workflow(self):
+        """Test the full light theme enable/disable workflow."""
+        # Start with default (enabled)
+        self.assertTrue(self.manager.get_use_light_theme())
+        self.assertIsNone(self.manager.get_previous_stylesheet())
+        
+        # Simulate storing previous values when setting up theme
+        self.manager.set_previous_stylesheet("Dark.qss")
+        colors = {"BackgroundColor": 0x00000000, "Gradient": False}
+        self.manager.set_previous_theme_colors(colors)
+        
+        self.assertEqual(self.manager.get_previous_stylesheet(), "Dark.qss")
+        self.assertEqual(self.manager.get_previous_theme_colors(), colors)
+        
+        # Disable light theme
+        self.manager.set_use_light_theme(False)
+        self.assertFalse(self.manager.get_use_light_theme())
+        
+        # Previous values should still be stored
+        self.assertEqual(self.manager.get_previous_stylesheet(), "Dark.qss")
+        self.assertEqual(self.manager.get_previous_theme_colors(), colors)
+        
+        # Re-enable
+        self.manager.set_use_light_theme(True)
+        self.assertTrue(self.manager.get_use_light_theme())
+
 
 class TestPreferencesIntegration(unittest.TestCase):
     """Test preferences integration scenarios."""
@@ -185,6 +245,42 @@ class TestPreferencesIntegration(unittest.TestCase):
             
             # Previous value still preserved
             self.assertEqual(manager.get_previous_autoload_module(), "PartDesignWorkbench")
+            
+        finally:
+            if os.path.exists(temp_pref.name):
+                os.unlink(temp_pref.name)
+
+    def test_theme_preference_workflow(self):
+        """Test enabling light theme and storing previous theme."""
+        manager = PreferencesManager()
+        temp_pref = tempfile.NamedTemporaryFile(mode='w', delete=False, suffix='.json')
+        temp_pref.close()
+        manager._preference_file = temp_pref.name
+        
+        try:
+            # First activation: light theme enabled by default
+            self.assertTrue(manager.get_use_light_theme())
+            
+            # Previous stylesheet should be None (not set yet)
+            self.assertIsNone(manager.get_previous_stylesheet())
+            
+            # Simulate storing the current stylesheet and colors
+            manager.set_previous_stylesheet("SomeDarkTheme.qss")
+            manager.set_previous_theme_colors({
+                "BackgroundColor": 0x333333FF,
+                "Gradient": True,
+            })
+            
+            # Previous values should be stored
+            self.assertEqual(manager.get_previous_stylesheet(), "SomeDarkTheme.qss")
+            self.assertIsNotNone(manager.get_previous_theme_colors())
+            
+            # User disables light theme
+            manager.set_use_light_theme(False)
+            self.assertFalse(manager.get_use_light_theme())
+            
+            # Previous values should still be stored for potential re-enable
+            self.assertEqual(manager.get_previous_stylesheet(), "SomeDarkTheme.qss")
             
         finally:
             if os.path.exists(temp_pref.name):
