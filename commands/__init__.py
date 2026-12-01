@@ -9,6 +9,7 @@ This module provides all the commands available in the FreeShapeoko workbench.
 # Import all command modules to register them with FreeCAD
 # These imports must succeed for the workbench to function
 try:
+    import commands.new_project
     import commands.new_shapeoko_job
     import commands.stub_commands
     import commands.machine_settings
@@ -23,6 +24,7 @@ def get_toolbar_commands():
     Return list of command names for the toolbar.
     """
     return [
+        "FreeShapeoko_NewProject",
         "FreeShapeoko_NewJob",
         "Separator",
         "FreeShapeoko_VCarveWizard",
@@ -39,6 +41,7 @@ def get_menu_commands():
     Return list of command names for the menu.
     """
     return [
+        "FreeShapeoko_NewProject",
         "FreeShapeoko_NewJob",
         "FreeShapeoko_ManageProfiles",
         "Separator",

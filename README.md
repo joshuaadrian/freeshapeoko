@@ -65,7 +65,7 @@ FreeShapeoko extends FreeCAD's powerful CAM capabilities with Shapeoko-specific 
 - Define any work area dimensions manually
 
 #### ✅ Comprehensive Tool Library
-**19 Carbide 3D imperial tools** with verified geometry and recommended feeds/speeds:
+**20 Carbide 3D imperial tools** with verified geometry and recommended feeds/speeds:
 
 **Square End Mills:**
 - #061 - 1/16" (fine detail)
@@ -75,6 +75,7 @@ FreeShapeoko extends FreeCAD's powerful CAM capabilities with Shapeoko-specific 
 
 **Ball End Mills:**
 - #101 - 1/8" ball nose (fine 3D finishing)
+- #111 - 1/16" ball nose (very fine detail)
 - #202 - 1/4" ball nose (3D contours)
 - #202Z - 1/4" ZrN coated (extended life)
 
@@ -112,6 +113,7 @@ All tools include complete geometry, ball radius for 3D operations, and FreeCAD 
 - **Integrated Workflow**: Complete guidance from design to G-code
 
 #### ✅ Commands
+- **New Shapeoko Project**: Create a new project with common starting points (2D carving, 3D carving, V-carve)
 - **New Shapeoko Job**: Creates a Path Job with machine profile and post-processor configured
 - **Manage Machine Profiles**: Create and edit machine configurations
 - **Future wizards** (stubbed): V-carve, Pocket, 3D Rough/Finish, Machine Control
@@ -162,18 +164,20 @@ After installation, restart FreeCAD. The FreeShapeoko workbench will appear in t
 
 ## 🚀 Quick Start
 
-### Creating Your First Shapeoko Job
+### Creating Your First Shapeoko Project
 
-1. **Open or create a FreeCAD document** with your model
-2. **Switch to FreeShapeoko workbench** from the workbench selector
-3. **Click "New Shapeoko Job"** or select from menu
-4. **Select your machine profile** (or create a new one):
-   - Choose from preset Shapeoko models
-   - Enter custom dimensions if needed
-   - Configure post-processor settings
-   - Save profile for future use
-5. **Configure your operations** in the Path workbench as usual
-6. **Post-process** - the FreeShapeoko GRBL post-processor is already selected!
+1. **Switch to FreeShapeoko workbench** from the workbench selector
+2. **Click "New Shapeoko Project"** (first toolbar button) or select from menu
+3. **Choose your project type**:
+   - **2D Carving Project**: For sketch-based designs, profile cuts, and pockets
+   - **3D Carving Project**: For imported 3D models and surfacing operations
+   - **V-Carve/Sign Project**: For text engraving and decorative V-bit carving
+4. **Configure stock dimensions**: Set your material size (defaults to fit your machine)
+5. **Begin your workflow**: The dialog guides you to the next step (sketch, import, etc.)
+6. **Configure your operations** in the Path workbench as usual
+7. **Post-process** - the FreeShapeoko GRBL post-processor is already configured!
+
+Alternatively, use **"New Shapeoko Job"** to create a job without the guided workflow.
 
 ### Managing Machine Profiles
 

@@ -10,6 +10,7 @@ import os
 import sys
 import FreeCAD as App
 import FreeCADGui as Gui
+from PySide import QtGui
 
 
 class FreeShapeokoWorkbench(Gui.Workbench):
@@ -82,6 +83,10 @@ class FreeShapeokoWorkbench(Gui.Workbench):
                 # Note: In a full implementation, this would dock the panel
                 # For now, we just log that it would be shown
                 App.Console.PrintMessage("Simplified mode is enabled\n")
+                
+                # Optionally intercept Std_New (Cmd+N) to show our project dialog
+                # This only happens in simplified mode
+                self._setup_new_command_override()
         except Exception as e:
             App.Console.PrintError(f"Error activating Shapeoko mode: {e}\n")
 
@@ -89,7 +94,11 @@ class FreeShapeokoWorkbench(Gui.Workbench):
         """
         Called when the workbench is deactivated (switched away from).
         """
-        pass
+        # Restore default Std_New behavior when leaving the workbench
+        try:
+            self._restore_new_command_override()
+        except Exception as e:
+            App.Console.PrintError(f"Error restoring Std_New: {e}\n")
 
     def ContextMenu(self, recipient):
         """
@@ -102,6 +111,78 @@ class FreeShapeokoWorkbench(Gui.Workbench):
         Return the C++ class name.
         """
         return "Gui::PythonWorkbench"
+    
+    def _setup_new_command_override(self):
+        """
+        Set up Cmd+N / Std_New interception to show FreeShapeoko project dialog.
+        Only active while this workbench is active and simplified mode is on.
+        """
+        try:
+            import shapeoko_mode
+            if not shapeoko_mode.is_simplified_mode():
+                return
+            
+            # Try to find and override the Std_New action
+            # This is experimental and may not work on all FreeCAD versions
+            mw = Gui.getMainWindow()
+            if mw:
+                # Find the Std_New action by name
+                for action in mw.findChildren(QtGui.QAction):
+                    if action.objectName() == "Std_New" or "New" in action.text():
+                        if not hasattr(self, "_original_new_handler"):
+                            # Store original connections
+                            self._original_new_handler = action
+                            self._original_new_enabled = action.isEnabled()
+                            
+                            # Disconnect original and connect ours
+                            try:
+                                action.triggered.disconnect()
+                            except:
+                                pass  # May not have been connected
+                            
+                            action.triggered.connect(self._on_new_triggered)
+                            App.Console.PrintLog("FreeShapeoko: Std_New override installed\n")
+                        break
+        except Exception as e:
+            # This is optional functionality, so don't fail if it doesn't work
+            App.Console.PrintLog(f"Could not override Std_New (optional): {e}\n")
+    
+    def _restore_new_command_override(self):
+        """
+        Restore the original Std_New behavior when leaving the workbench.
+        """
+        try:
+            if hasattr(self, "_original_new_handler"):
+                action = self._original_new_handler
+                try:
+                    action.triggered.disconnect()
+                except:
+                    pass
+                
+                # Re-trigger original command
+                # Note: We can't fully restore the original connection,
+                # but FreeCAD will handle Std_New normally after disconnect
+                delattr(self, "_original_new_handler")
+                App.Console.PrintLog("FreeShapeoko: Std_New override removed\n")
+        except Exception as e:
+            App.Console.PrintLog(f"Could not restore Std_New: {e}\n")
+    
+    def _on_new_triggered(self):
+        """
+        Called when Cmd+N is pressed in simplified mode.
+        Shows the FreeShapeoko project dialog instead of default File > New.
+        """
+        try:
+            import shapeoko_mode
+            if shapeoko_mode.is_simplified_mode():
+                Gui.runCommand("FreeShapeoko_NewProject")
+            else:
+                # If simplified mode is off, use default behavior
+                Gui.runCommand("Std_New")
+        except Exception as e:
+            App.Console.PrintError(f"Error in new command override: {e}\n")
+            # Fall back to default
+            Gui.runCommand("Std_New")
 
 
 # Register the workbench

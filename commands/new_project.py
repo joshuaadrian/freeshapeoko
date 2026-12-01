@@ -1,0 +1,333 @@
+"""
+New Project command
+
+Creates a new Shapeoko project with common starting points:
+- 2D Carving (sketch or import SVG/DXF)
+- 3D Carving (import STL/STEP/model)
+- V-Carve/Sign Project (text/vector engraving)
+
+Each creates a document with stock from the active machine profile.
+"""
+
+# SPDX-License-Identifier: LGPL-2.1-or-later
+
+import os
+import FreeCAD as App
+import FreeCADGui as Gui
+from PySide import QtGui, QtCore
+
+# Use absolute imports for FreeCAD compatibility
+import sys
+import freeshapeoko_path
+sys.path.insert(0, freeshapeoko_path.mod_path())
+
+from machine_profiles import get_profile_manager
+
+
+class NewProjectCommand:
+    """
+    Command to create a new Shapeoko project with preset templates.
+    """
+
+    def GetResources(self):
+        """Return command resources."""
+        import freeshapeoko_path
+        return {
+            "Pixmap": freeshapeoko_path.resource_path("Resources", "icons", "FreeShapeoko.svg"),
+            "MenuText": "New Shapeoko Project",
+            "ToolTip": "Create a new Shapeoko project (2D carving, 3D carving, or V-carve)",
+        }
+
+    def Activated(self):
+        """Called when the command is executed."""
+        dialog = NewProjectDialog()
+        if dialog.exec_():
+            project_type = dialog.get_project_type()
+            stock_dims = dialog.get_stock_dimensions()
+            if project_type and stock_dims:
+                self.create_project(project_type, stock_dims)
+
+    def IsActive(self):
+        """Return True if the command should be active."""
+        return True  # Always active, creates new document if needed
+
+    def create_project(self, project_type, stock_dims):
+        """
+        Create a new project with the specified type and stock dimensions.
+        
+        Args:
+            project_type: "2d_carving", "3d_carving", or "vcarve"
+            stock_dims: dict with "length", "width", "height" in mm
+        """
+        try:
+            # Create new document
+            doc_name = self._get_project_doc_name(project_type)
+            doc = App.newDocument(doc_name)
+            
+            # Create the job with stock
+            job = self._create_job_with_stock(doc, stock_dims)
+            
+            # Open the appropriate next step based on project type
+            if project_type == "2d_carving":
+                self._open_2d_workflow(doc)
+            elif project_type == "3d_carving":
+                self._open_3d_workflow(doc)
+            elif project_type == "vcarve":
+                self._open_vcarve_workflow(doc)
+            
+            doc.recompute()
+            Gui.SendMsgToActiveView("ViewFit")
+            
+            App.Console.PrintMessage(f"Created new {project_type.replace('_', ' ')} project\n")
+            App.Console.PrintMessage(f"Stock: {stock_dims['length']}×{stock_dims['width']}×{stock_dims['height']} mm\n")
+            
+        except Exception as e:
+            App.Console.PrintError(f"Error creating project: {str(e)}\n")
+            QtGui.QMessageBox.critical(
+                None,
+                "Error",
+                f"Could not create project:\n{str(e)}",
+            )
+
+    def _get_project_doc_name(self, project_type):
+        """Generate document name based on project type."""
+        names = {
+            "2d_carving": "Shapeoko_2D_Project",
+            "3d_carving": "Shapeoko_3D_Project",
+            "vcarve": "Shapeoko_VCarve_Project",
+        }
+        return names.get(project_type, "Shapeoko_Project")
+
+    def _create_job_with_stock(self, doc, stock_dims):
+        """Create a Path Job with the specified stock dimensions."""
+        try:
+            import Path
+            import PathScripts.PathJob as PathJob
+            
+            # Get active profile
+            profile_manager = get_profile_manager()
+            profile = profile_manager.get_active_profile()
+            
+            # Create the job
+            job = PathJob.Create("Job", doc.Objects)
+            
+            # Create and configure stock
+            job.Stock = Path.Stock.Create(doc.Objects)
+            job.Stock.Length = stock_dims["length"]
+            job.Stock.Width = stock_dims["width"]
+            job.Stock.Height = stock_dims["height"]
+            
+            # Configure the FreeShapeoko post-processor
+            post_processor_path = freeshapeoko_path.resource_path("post", "freeshapeoko_grbl_post.py")
+            if os.path.exists(post_processor_path):
+                job.PostProcessor = "freeshapeoko_grbl"
+                
+                # Use profile's post-processor args or defaults
+                if profile:
+                    args = profile.post_processor_args or "--precision=4 --safe-z=10"
+                    job.PostProcessorArgs = args
+                    job.Label = f"Job ({profile.name})"
+                else:
+                    job.PostProcessorArgs = "--precision=4 --safe-z=10"
+                
+                job.PostProcessorOutputFile = os.path.join(
+                    os.path.expanduser("~"), f"{doc.Name}.nc"
+                )
+            
+            return job
+            
+        except Exception as e:
+            App.Console.PrintError(f"Error creating job: {str(e)}\n")
+            raise
+
+    def _open_2d_workflow(self, doc):
+        """Open the 2D carving workflow (sketch or import)."""
+        # Show dialog asking if user wants to sketch or import
+        reply = QtGui.QMessageBox.question(
+            None,
+            "2D Carving Setup",
+            "How would you like to create your 2D design?",
+            QtGui.QMessageBox.StandardButton(
+                QtGui.QMessageBox.Open | QtGui.QMessageBox.Cancel
+            ),
+            QtGui.QMessageBox.Open
+        )
+        
+        reply.setButtonText(QtGui.QMessageBox.Open, "Create Sketch")
+        reply.setButtonText(QtGui.QMessageBox.Cancel, "Import SVG/DXF (Manual)")
+        
+        # For now, offer to create a sketch
+        # Import functionality would need additional work
+        try:
+            Gui.runCommand("Sketcher_NewSketch")
+        except:
+            App.Console.PrintMessage("Create a sketch to begin your 2D design\n")
+
+    def _open_3d_workflow(self, doc):
+        """Open the 3D carving workflow (import model)."""
+        QtGui.QMessageBox.information(
+            None,
+            "3D Carving Setup",
+            "<h3>Import Your 3D Model</h3>"
+            "<p>To begin 3D carving:</p>"
+            "<ol>"
+            "<li>Use <b>File → Import</b> to load your 3D model (STL, STEP, etc.)</li>"
+            "<li>Then create toolpath operations in the Path workbench</li>"
+            "</ol>"
+        )
+
+    def _open_vcarve_workflow(self, doc):
+        """Open the V-carve workflow (text/vector)."""
+        QtGui.QMessageBox.information(
+            None,
+            "V-Carve Setup",
+            "<h3>V-Carve Project</h3>"
+            "<p>To create V-carved text or designs:</p>"
+            "<ol>"
+            "<li>Create a sketch with text (Draft → ShapeString) or import vectors</li>"
+            "<li>Use Path → Engrave or Deburr operations with a V-bit</li>"
+            "</ol>"
+            "<p><i>A simplified V-carve wizard is planned for v0.3.0</i></p>"
+        )
+
+
+class NewProjectDialog(QtGui.QDialog):
+    """
+    Dialog for selecting project type and configuring stock.
+    """
+
+    def __init__(self, parent=None):
+        super(NewProjectDialog, self).__init__(parent)
+        self.setWindowTitle("New Shapeoko Project")
+        self.profile_manager = get_profile_manager()
+        self.selected_type = None
+        self.setup_ui()
+
+    def setup_ui(self):
+        """Set up the dialog UI."""
+        layout = QtGui.QVBoxLayout()
+        layout.setSpacing(15)
+
+        # Header
+        header = QtGui.QLabel("<h2>New Shapeoko Project</h2>")
+        header.setStyleSheet("QLabel { color: #2c5aa0; font-weight: bold; }")
+        layout.addWidget(header)
+
+        intro = QtGui.QLabel(
+            "Choose a project type to get started with the right workflow:"
+        )
+        intro.setWordWrap(True)
+        layout.addWidget(intro)
+
+        # Project type selection
+        type_group = QtGui.QGroupBox("Project Type")
+        type_layout = QtGui.QVBoxLayout()
+
+        # 2D Carving option
+        self.radio_2d = QtGui.QRadioButton("2D Carving Project")
+        self.radio_2d.setChecked(True)
+        type_layout.addWidget(self.radio_2d)
+        desc_2d = QtGui.QLabel("    Create or import 2D artwork (sketch, SVG, DXF) for profile cuts and pockets")
+        desc_2d.setStyleSheet("QLabel { color: #666; font-size: 11px; }")
+        desc_2d.setWordWrap(True)
+        type_layout.addWidget(desc_2d)
+
+        type_layout.addSpacing(8)
+
+        # 3D Carving option
+        self.radio_3d = QtGui.QRadioButton("3D Carving Project")
+        type_layout.addWidget(self.radio_3d)
+        desc_3d = QtGui.QLabel("    Import 3D models (STL, STEP) for surfacing and 3D toolpaths")
+        desc_3d.setStyleSheet("QLabel { color: #666; font-size: 11px; }")
+        desc_3d.setWordWrap(True)
+        type_layout.addWidget(desc_3d)
+
+        type_layout.addSpacing(8)
+
+        # V-Carve option
+        self.radio_vcarve = QtGui.QRadioButton("V-Carve / Sign Project")
+        type_layout.addWidget(self.radio_vcarve)
+        desc_vcarve = QtGui.QLabel("    Text engraving and decorative V-bit carving")
+        desc_vcarve.setStyleSheet("QLabel { color: #666; font-size: 11px; }")
+        desc_vcarve.setWordWrap(True)
+        type_layout.addWidget(desc_vcarve)
+
+        type_group.setLayout(type_layout)
+        layout.addWidget(type_group)
+
+        # Stock configuration
+        stock_group = QtGui.QGroupBox("Stock Dimensions")
+        stock_layout = QtGui.QFormLayout()
+
+        # Get default dimensions from active profile
+        profile = self.profile_manager.get_active_profile()
+        default_thickness = 19.0  # 3/4" plywood default
+        default_length = min(300.0, profile.work_area_x * 0.7) if profile else 300.0
+        default_width = min(200.0, profile.work_area_y * 0.7) if profile else 200.0
+
+        self.length_spin = QtGui.QDoubleSpinBox()
+        self.length_spin.setRange(1.0, 10000.0)
+        self.length_spin.setValue(default_length)
+        self.length_spin.setSuffix(" mm")
+        self.length_spin.setDecimals(1)
+        stock_layout.addRow("Length (X):", self.length_spin)
+
+        self.width_spin = QtGui.QDoubleSpinBox()
+        self.width_spin.setRange(1.0, 10000.0)
+        self.width_spin.setValue(default_width)
+        self.width_spin.setSuffix(" mm")
+        self.width_spin.setDecimals(1)
+        stock_layout.addRow("Width (Y):", self.width_spin)
+
+        self.height_spin = QtGui.QDoubleSpinBox()
+        self.height_spin.setRange(0.1, 1000.0)
+        self.height_spin.setValue(default_thickness)
+        self.height_spin.setSuffix(" mm")
+        self.height_spin.setDecimals(1)
+        stock_layout.addRow("Thickness (Z):", self.height_spin)
+
+        stock_group.setLayout(stock_layout)
+        layout.addWidget(stock_group)
+
+        # Machine info
+        if profile:
+            machine_info = QtGui.QLabel(
+                f"<i>Using profile: <b>{profile.name}</b> "
+                f"(work area: {profile.work_area_x}×{profile.work_area_y}×{profile.work_area_z} mm)</i>"
+            )
+            machine_info.setWordWrap(True)
+            machine_info.setStyleSheet("QLabel { color: #666; font-size: 10px; }")
+            layout.addWidget(machine_info)
+
+        # Buttons
+        button_box = QtGui.QDialogButtonBox(
+            QtGui.QDialogButtonBox.Ok | QtGui.QDialogButtonBox.Cancel
+        )
+        button_box.accepted.connect(self.accept)
+        button_box.rejected.connect(self.reject)
+        layout.addWidget(button_box)
+
+        self.setLayout(layout)
+        self.resize(500, 480)
+
+    def get_project_type(self):
+        """Return the selected project type."""
+        if self.radio_2d.isChecked():
+            return "2d_carving"
+        elif self.radio_3d.isChecked():
+            return "3d_carving"
+        elif self.radio_vcarve.isChecked():
+            return "vcarve"
+        return None
+
+    def get_stock_dimensions(self):
+        """Return the stock dimensions as a dict."""
+        return {
+            "length": self.length_spin.value(),
+            "width": self.width_spin.value(),
+            "height": self.height_spin.value(),
+        }
+
+
+# Register the command
+Gui.addCommand("FreeShapeoko_NewProject", NewProjectCommand())
