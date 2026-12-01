@@ -214,6 +214,13 @@ class PocketWizardCommand:
             # Recompute to generate toolpath
             doc.recompute()
             
+            # DIAGNOSTIC: Print depth values after recompute
+            App.Console.PrintLog(f"Pocket op '{pocket_op.Label}' after recompute:\n")
+            App.Console.PrintLog(f"  StartDepth: {pocket_op.StartDepth}\n")
+            App.Console.PrintLog(f"  FinalDepth: {pocket_op.FinalDepth}\n")
+            App.Console.PrintLog(f"  StepDown: {pocket_op.StepDown}\n")
+            App.Console.PrintLog(f"  Path commands: {len(pocket_op.Path.Commands) if hasattr(pocket_op, 'Path') else 'No Path'}\n")
+            
             # Verify operation generated path
             if hasattr(pocket_op, "Path") and len(pocket_op.Path.Commands) == 0:
                 App.Console.PrintWarning(

@@ -216,6 +216,13 @@ class ContourWizardCommand:
             # Recompute to generate toolpath
             doc.recompute()
             
+            # DIAGNOSTIC: Print depth values after recompute
+            App.Console.PrintLog(f"Profile op '{profile_op.Label}' after recompute:\n")
+            App.Console.PrintLog(f"  StartDepth: {profile_op.StartDepth}\n")
+            App.Console.PrintLog(f"  FinalDepth: {profile_op.FinalDepth}\n")
+            App.Console.PrintLog(f"  StepDown: {profile_op.StepDown}\n")
+            App.Console.PrintLog(f"  Path commands: {len(profile_op.Path.Commands) if hasattr(profile_op, 'Path') else 'No Path'}\n")
+            
             # Verify operation generated path
             if hasattr(profile_op, "Path") and len(profile_op.Path.Commands) == 0:
                 App.Console.PrintWarning(

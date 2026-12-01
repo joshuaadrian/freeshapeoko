@@ -240,9 +240,11 @@ class TestProfileOperation(unittest.TestCase):
         # Set base with explicit edge names
         profile_op.Base = [(sketch, ("Edge1", "Edge2", "Edge3", "Edge4"))]
         
-        # Set depth, stepdown, side, and tool controller
-        profile_op.FinalDepth = -5.0
-        profile_op.StepDown = 2.5
+        # Set depth parameters BEFORE adding to job
+        # Stock top is Z=0, cut down to Z=-5
+        profile_op.StartDepth = 0.0  # Start at stock top
+        profile_op.FinalDepth = -5.0  # Cut 5mm deep (negative = below stock top)
+        profile_op.StepDown = 2.5     # 2.5mm per pass (expect 2 passes)
         profile_op.Side = "Outside"
         profile_op.ToolController = tc2  # Use the 1/4" endmill
         
@@ -254,11 +256,27 @@ class TestProfileOperation(unittest.TestCase):
         
         self.doc.recompute()
         
+        # DIAGNOSTIC: Print depth values after recompute
+        print(f"\n[Profile Op Diagnostics]")
+        print(f"  StartDepth: {profile_op.StartDepth}")
+        print(f"  FinalDepth: {profile_op.FinalDepth}")
+        print(f"  StepDown: {profile_op.StepDown}")
+        print(f"  Path.Commands: {len(profile_op.Path.Commands)}")
+        if len(profile_op.Path.Commands) > 0:
+            # Show first few commands
+            print(f"  First 5 commands: {[(cmd.Name, cmd.Parameters) for cmd in profile_op.Path.Commands[:5]]}")
+        
         # Verify operation was added
         self.assertIn(profile_op, self.job.Operations.Group)
         
         # Verify operation has path commands
         self.assertGreater(len(profile_op.Path.Commands), 0, "Profile has no path commands")
+        
+        # Verify depth parameters are correct after recompute
+        self.assertAlmostEqual(profile_op.StartDepth, 0.0, places=2, 
+                               msg="StartDepth should be 0 (stock top)")
+        self.assertAlmostEqual(profile_op.FinalDepth, -5.0, places=2,
+                               msg="FinalDepth should be -5.0 (5mm below stock top)")
         
         # Verify tool diameter is correct (not default 5mm)
         if hasattr(tc2, "Tool") and tc2.Tool and hasattr(tc2.Tool, "Diameter"):
@@ -326,14 +344,19 @@ class TestPocketOperation(unittest.TestCase):
         self.job.Tools.Group = self.job.Tools.Group + [tc1, tc2]
         self.doc.recompute()
 
-        # Create a simple sketch for pocket - use closed rectangle instead of circle
-        # Circle sketches can cause "Null shape" errors with Pocket in some FreeCAD versions
-        # Sketch is at Z=0 (stock top)
-        sketch = self.doc.addObject("Sketcher::SketchObject", "Sketch")
-        pts = [App.Vector(30, 30, 0), App.Vector(70, 30, 0),
-               App.Vector(70, 70, 0), App.Vector(30, 70, 0)]
-        for i in range(4):
-            sketch.addGeometry(Part.LineSegment(pts[i], pts[(i+1) % 4]))
+        # Create a face for pocket - more reliable than sketch edges
+        # Pocket works best with a face object
+        # Face at Z=0 (stock top)
+        face_obj = self.doc.addObject("Part::Feature", "PocketFace")
+        # Create a rectangular face 40x40mm at (30,30)
+        import Part as FreeCADPart
+        wire = FreeCADPart.makePolygon([
+            App.Vector(30, 30, 0), App.Vector(70, 30, 0),
+            App.Vector(70, 70, 0), App.Vector(30, 70, 0),
+            App.Vector(30, 30, 0)  # Close the wire
+        ])
+        face = FreeCADPart.Face(wire)
+        face_obj.Shape = face
         self.doc.recompute()
 
         # Use the second TC (1/4") for this operation
@@ -343,13 +366,15 @@ class TestPocketOperation(unittest.TestCase):
         
         self.assertIsNotNone(pocket_op, "Pocket operation creation failed")
         
-        # Set base with explicit edges (rectangle has Edge1-4)
-        pocket_op.Base = [(sketch, ("Edge1", "Edge2", "Edge3", "Edge4"))]
+        # Set base to the face object
+        pocket_op.Base = [(face_obj, "Face1")]
         
-        # Set depth, stepdown, stepover, and tool controller
-        pocket_op.FinalDepth = -5.0
-        pocket_op.StepDown = 2.5
-        pocket_op.StepOver = 40  # 40% of tool diameter
+        # Set depth parameters BEFORE adding to job
+        # Stock top is Z=0, pocket down to Z=-5
+        pocket_op.StartDepth = 0.0  # Start at stock top
+        pocket_op.FinalDepth = -5.0  # Pocket 5mm deep (negative = below stock top)
+        pocket_op.StepDown = 2.5     # 2.5mm per pass
+        pocket_op.StepOver = 40      # 40% of tool diameter
         pocket_op.ToolController = tc2  # Use the 1/4" endmill
         
         # Add to job explicitly via Proxy
@@ -360,11 +385,27 @@ class TestPocketOperation(unittest.TestCase):
         
         self.doc.recompute()
         
+        # DIAGNOSTIC: Print depth values after recompute
+        print(f"\n[Pocket Op Diagnostics]")
+        print(f"  StartDepth: {pocket_op.StartDepth}")
+        print(f"  FinalDepth: {pocket_op.FinalDepth}")
+        print(f"  StepDown: {pocket_op.StepDown}")
+        print(f"  StepOver: {pocket_op.StepOver}")
+        print(f"  Path.Commands: {len(pocket_op.Path.Commands)}")
+        if len(pocket_op.Path.Commands) > 0:
+            print(f"  First 5 commands: {[(cmd.Name, cmd.Parameters) for cmd in pocket_op.Path.Commands[:5]]}")
+        
         # Verify operation was added
         self.assertIn(pocket_op, self.job.Operations.Group)
         
         # Verify operation has path commands
         self.assertGreater(len(pocket_op.Path.Commands), 0, "Pocket has no path commands")
+        
+        # Verify depth parameters are correct after recompute
+        self.assertAlmostEqual(pocket_op.StartDepth, 0.0, places=2,
+                               msg="StartDepth should be 0 (stock top)")
+        self.assertAlmostEqual(pocket_op.FinalDepth, -5.0, places=2,
+                               msg="FinalDepth should be -5.0 (5mm below stock top)")
 
 
 @unittest.skipUnless(FREECAD_AVAILABLE, "FreeCAD not available")
@@ -508,8 +549,9 @@ class TestPostProcessor(unittest.TestCase):
             profile_op = ProfileCreate("Profile", obj=None, parentJob=self.job)
         
         profile_op.Base = [(sketch, ("Edge1", "Edge2", "Edge3", "Edge4"))]
-        profile_op.FinalDepth = -5.0
-        profile_op.StepDown = 2.5
+        profile_op.StartDepth = 0.0  # Start at stock top
+        profile_op.FinalDepth = -5.0  # Cut 5mm deep
+        profile_op.StepDown = 2.5     # 2.5mm per pass
         profile_op.ToolController = tc2
         
         # Add to job
@@ -517,6 +559,13 @@ class TestPostProcessor(unittest.TestCase):
             self.job.Proxy.addOperation(profile_op, before=None)
         
         self.doc.recompute()
+        
+        # DIAGNOSTIC: Print post-processor test op values
+        print(f"\n[PostProcessor Test Op Diagnostics]")
+        print(f"  StartDepth: {profile_op.StartDepth}")
+        print(f"  FinalDepth: {profile_op.FinalDepth}")
+        print(f"  StepDown: {profile_op.StepDown}")
+        print(f"  Path.Commands: {len(profile_op.Path.Commands)}")
 
     def tearDown(self):
         """Clean up."""
@@ -669,8 +718,9 @@ class TestImperialUnits(unittest.TestCase):
             profile_op = ProfileCreate("Profile", obj=None, parentJob=self.job)
         
         profile_op.Base = [(sketch, ("Edge1", "Edge2", "Edge3", "Edge4"))]
-        profile_op.FinalDepth = -5.0
-        profile_op.StepDown = 2.5
+        profile_op.StartDepth = 0.0  # Start at stock top
+        profile_op.FinalDepth = -5.0  # Cut 5mm deep
+        profile_op.StepDown = 2.5     # 2.5mm per pass
         profile_op.ToolController = tc2
         
         if hasattr(self.job, "Proxy") and hasattr(self.job.Proxy, "addOperation"):
@@ -679,6 +729,13 @@ class TestImperialUnits(unittest.TestCase):
             self.job.Operations.Group = self.job.Operations.Group + [profile_op]
         
         self.doc.recompute()
+        
+        # DIAGNOSTIC: Print imperial op depth values
+        print(f"\n[Imperial Profile Op Diagnostics]")
+        print(f"  StartDepth: {profile_op.StartDepth}")
+        print(f"  FinalDepth: {profile_op.FinalDepth}")
+        print(f"  StepDown: {profile_op.StepDown}")
+        print(f"  Path.Commands: {len(profile_op.Path.Commands)}")
 
     def tearDown(self):
         """Clean up."""
@@ -721,10 +778,18 @@ class TestImperialUnits(unittest.TestCase):
             "Coordinates don't appear to be converted to inches"
         )
         
-        # Check for proper tool change and spindle commands (same as metric test)
-        self.assertIn("M6 T1", gcode_content, "Missing M6 T1 tool change")
-        self.assertNotIn("T1.", gcode_content, "Tool number should be integer")
+        # Check for proper tool change and spindle commands (uses TC2)
+        self.assertIn("M6 T2", gcode_content, "Missing M6 T2 tool change (uses tc2)")
+        self.assertNotIn("T2.", gcode_content, "Tool number should be integer")
         self.assertIn("M3 S", gcode_content, "Missing M3 S (spindle on)")
+        
+        # Check imperial safe Z (should be ~0.3937" for 10mm)
+        # With --safe-z=0.5, SAFE_Z is 0.5*25.4=12.7mm, displays as 0.5"
+        # Look for safe Z move in header
+        self.assertTrue(
+            any(("G0 Z0.5" in line or "G0 Z0.3937" in line) for line in gcode_content.splitlines()),
+            "Imperial safe Z should be ~0.5\" (from --safe-z=0.5) or 0.3937\" (10mm default)"
+        )
         
         # Check for feed rate on G1 moves
         g1_lines = [l for l in gcode_content.splitlines() if l.strip().startswith("G1 ")]

@@ -90,11 +90,18 @@ def parse_arguments(args):
         UNITS = "G20"
         UNIT_SPEED_FORMAT = "in/min"
         UNIT_FORMAT = "in"
-        SAFE_Z = opts.safe_z if opts.safe_z is not None else 0.4
+        # SAFE_Z is ALWAYS stored in mm (FreeCAD internal units)
+        # If user specifies --safe-z with --imperial, it's in inches, convert to mm
+        # Default is 10mm (will display as ~0.3937" in output)
+        if opts.safe_z is not None:
+            SAFE_Z = opts.safe_z * 25.4  # Convert user's inches to mm
+        else:
+            SAFE_Z = 10.0  # 10mm default (displays as 0.3937")
     else:
         UNITS = "G21"
         UNIT_SPEED_FORMAT = "mm/min"
         UNIT_FORMAT = "mm"
+        # Metric: SAFE_Z in mm
         SAFE_Z = opts.safe_z if opts.safe_z is not None else 10.0
 
     SPINDLE_WAIT = opts.spindle_wait
