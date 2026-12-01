@@ -47,6 +47,8 @@ TOOLTIP_ARGS = """
 --spindle-wait=N: Spindle startup dwell time in seconds (default: 1.0)
 --no-comments: Suppress operation comments
 --no-line-numbers: Suppress line numbers
+--bitsetter: BitSetter-friendly M6 (adds M0 for user confirmation)
+--no-tool-change: Omit M6 commands (for machines without BitSetter)
 """
 
 # Default configuration
@@ -58,6 +60,8 @@ SAFE_Z = 10.0  # Safe Z height in current units
 SPINDLE_WAIT = 1.0  # Seconds to wait after spindle start
 USE_COMMENTS = True
 USE_LINE_NUMBERS = False
+USE_BITSETTER = False  # BitSetter-friendly M6 with M0
+OMIT_TOOL_CHANGE = False  # Omit M6 for machines without tool changer
 
 # GRBL machine limits (Shapeoko typical)
 RAPID_SPEED = 5000  # mm/min typical GRBL rapid speed
@@ -72,6 +76,7 @@ def parse_arguments(args):
     """
     global UNITS, UNIT_SPEED_FORMAT, UNIT_FORMAT, PRECISION
     global SAFE_Z, SPINDLE_WAIT, USE_COMMENTS, USE_LINE_NUMBERS
+    global USE_BITSETTER, OMIT_TOOL_CHANGE
 
     parser = argparse.ArgumentParser(prog="freeshapeoko_grbl", add_help=False)
     parser.add_argument("--precision", type=int, default=4)
@@ -81,6 +86,8 @@ def parse_arguments(args):
     parser.add_argument("--spindle-wait", type=float, default=1.0)
     parser.add_argument("--no-comments", action="store_true", default=False)
     parser.add_argument("--no-line-numbers", action="store_true", default=True)
+    parser.add_argument("--bitsetter", action="store_true", default=False)
+    parser.add_argument("--no-tool-change", action="store_true", default=False)
 
     opts = parser.parse_args(args.split())
 
@@ -107,6 +114,8 @@ def parse_arguments(args):
     SPINDLE_WAIT = opts.spindle_wait
     USE_COMMENTS = not opts.no_comments
     USE_LINE_NUMBERS = not opts.no_line_numbers
+    USE_BITSETTER = opts.bitsetter
+    OMIT_TOOL_CHANGE = opts.no_tool_change
 
 
 def export(objectslist, filename, argstring):
@@ -180,11 +189,18 @@ def export(objectslist, filename, argstring):
                 if command.Name == "M6":
                     current_tool = command.Parameters.get("T", current_tool)
                     
-                    # Emit M3 S after tool change with ToolController spindle speed
-                    if current_tc:
+                    # Handle tool change based on flags
+                    if OMIT_TOOL_CHANGE:
+                        # Skip M6 entirely for machines without tool changer
+                        cmd_string = None
+                    elif current_tc:
                         spindle_speed = getattr(current_tc, "SpindleSpeed", 0)
                         if spindle_speed > 0:
                             gcode.append(cmd_string)
+                            # Add M0 for BitSetter workflow
+                            if USE_BITSETTER:
+                                gcode.append("M0 ; Pause for BitSetter tool length measurement")
+                            # Emit M3 S after tool change with ToolController spindle speed
                             gcode.append(f"M3 S{int(spindle_speed)}")
                             if SPINDLE_WAIT > 0:
                                 gcode.append(f"G4 P{SPINDLE_WAIT} ; Spindle startup dwell")
