@@ -1,461 +1,325 @@
-# FreeShapeoko v0.1.0 Implementation Summary
+# Phase 2 ROADMAP Implementation Summary
 
-## 🎯 Mission Accomplished
+**Branch**: `cursor/phase2-roadmap-items-f21a`  
+**PR**: [#5](https://github.com/joshuaadrian/freeshapeoko/pull/5)  
+**Targeting**: `cursor/2d-workflow-wizards-fb91` (PR #4)
 
-Built the first version of **FreeShapeoko**, a comprehensive FreeCAD add-on for Shapeoko CNC integration that transforms FreeCAD into a simplified, accessible workflow closer to Carbide Create Pro.
+## ✅ Completed Features
+
+All 4 ROADMAP items implemented with one commit each:
+
+### 1. Toolbar Visibility Control ✅
+**Commit**: `1c70cab` - Add toolbar visibility control
+
+**What was implemented:**
+- New command: `FreeShapeoko_ToggleToolbars` 
+- Toggles between simplified (FreeShapeoko only) and full CAM toolbars
+- Preference persisted in `preferences_manager.py`
+- Automatically applied on workbench activation
+- Menu entry: "Toggle Toolbar Mode"
+
+**How it works:**
+- Hides standard Path/CAM toolbars in simplified mode
+- Shows all toolbars in full mode
+- Remembers preference across sessions
+
+**Files changed:**
+- `commands/toolbar_visibility.py` (new)
+- `preferences_manager.py`
+- `InitGui.py`
+- `commands/__init__.py`
+- `ROADMAP.md`
 
 ---
 
-## ✅ What Was Built
+### 2. G-code Review Panel ✅
+**Commit**: `e70fa9a` - Add G-code review panel before saving
 
-### 1. Core FreeCAD Workbench Infrastructure
-**Files Created:**
-- `Init.py` - Workbench initialization
-- `InitGui.py` - GUI setup with toolbar and menu
-- `package.xml` - FreeCAD Addon Manager metadata
-- `LICENSE` - LGPL-2.1-or-later (matches FreeCAD)
-- `Resources/icons/FreeShapeoko.svg` - Custom workbench icon
+**What was implemented:**
+- `GcodeReviewDialog` shown before final G-code save
+- Displays comprehensive G-code statistics
+- Machine capacity validation
 
-**Status:** ✅ Complete and tested
+**Review panel shows:**
+- Line count and file size
+- X/Y/Z coordinate bounds (min/max)
+- Warning if exceeds machine bed size
+- Tools used (tool numbers)
+- Estimated run time from feed rates and move lengths
+
+**How it works:**
+1. Post-processes to temporary file
+2. Parses G-code to extract statistics
+3. Shows review dialog
+4. Only saves final file if user clicks "Save"
+
+**Files changed:**
+- `commands/post_gcode.py` (major update)
+- `ROADMAP.md`
 
 ---
 
-### 2. GRBL Post-Processor for Shapeoko
-**File:** `post/freeshapeoko_grbl_post.py`
+### 3. Drilling Wizard ✅
+**Commit**: `224c189` - Add drilling wizard
+
+**What was implemented:**
+- New command: `FreeShapeoko_Drilling`
+- Creates drilling operations from sketch circles
+- Uses `Path.Op.Drilling` with FreeCAD 1.1 API
+- Full peck drilling support
 
 **Features:**
-- ✅ GRBL-compliant output (no G43, no unsupported codes)
-- ✅ Safe M6 tool changes for Carbide Motion (retract, spindle stop, pause)
-- ✅ Metric/Imperial unit support
-- ✅ Configurable precision, safe-Z height, spindle dwell
-- ✅ Clean formatting with optional comments
-- ✅ Proper spindle control (M3/M4/M5)
-- ✅ Safe start/end sequences
+- Automatically detects circles in selected sketches
+- Peck drilling with configurable peck depth
+- Dwell option at hole bottom for chip clearing
+- Tool selection from Carbide 3D library
+- Proper feeds/speeds from tool library
 
-**Testing:** 17 unit tests covering:
-- Coordinate formatting and precision
-- G-code command generation
-- Arc moves (G2/G3)
-- Tool changes
-- Spindle control
-- Argument parsing
-- Complete G-code structure validation
+**Proven recipe followed:**
+- ✅ Wrap Create in `patch_user_input_for_tc(tc)`
+- ✅ Clear expressions before setting values
+- ✅ Stock top at Z=0, FinalDepth negative
+- ✅ Set ToolController explicitly then recompute
+- ✅ Assert `len(op.Path.Commands) > 0`
+- ✅ Guard ViewObject access (None headless)
 
-**Status:** ✅ Fully implemented and tested
+**Files changed:**
+- `commands/drilling_wizard.py` (new)
+- `commands/__init__.py`
+- `ROADMAP.md`
 
 ---
 
-### 3. Comprehensive Machine Support System
-**File:** `machine_profiles.py`
+### 4. V-Carve Wizard ✅
+**Commit**: `b8c7a88` - Add V-carve wizard
 
-**Coverage - 15 Verified Presets:**
+**What was implemented:**
+- New command: `FreeShapeoko_VCarveWizard`
+- Creates V-carve operations with Carbide V-bits
+- Uses `Path.Op.Vcarve` with FreeCAD 1.1 API
+- Supports both single-line and area carving
 
-| Model | Variants | Work Area | Verified |
-|-------|----------|-----------|----------|
-| **Shapeoko 5 Pro** | 2×2, 4×2, 4×4 | Up to 50"×50"×5" | ✅ Yes |
-| **Shapeoko 4** | Std, XL, XXL | Up to 33"×33"×4" | ✅ Yes |
-| **Shapeoko Pro** | Std, XL, XXL | Up to 33"×33"×4.5" | ✅ Yes |
-| **Shapeoko 3** | Std, XL, XXL | Up to 33"×33"×3" | ✅ Yes |
-| **Legacy** | 1, 2 | Approximate | ⚠️ Approximate |
-
-**Plus:** Custom dimension support for non-standard configurations
+**V-bits included:**
+- 60° V-bit (#301) - most common for text
+- 90° V-bit (#302) - wider carves
+- 30° V-bit (#321) - fine detail
+- 20° Engraving bit (#501) - detailed line work
 
 **Features:**
-- ✅ MachineProfile class with serialization
-- ✅ MachineProfileManager for persistent storage
-- ✅ Bounds checking with detailed warnings
-- ✅ Multiple saved profiles per user
-- ✅ Per-profile post-processor configuration
-- ✅ Active profile tracking
-- ✅ JSON storage in FreeCAD user config directory
+- **Single-line mode**: V-carves along sketch edges (text, paths)
+- **Area mode**: V-carves entire closed regions (pockets)
+- Builds faces from wires using `Part::FaceMakerBullseye`
+- Max depth constraint prevents over-cutting
+- Automatic depth calculation based on V-bit angle
+- Tool-specific feeds/speeds from library
 
-**Testing:** 17 unit tests covering:
-- Profile creation from presets and custom
-- All 15 preset specifications
-- Bounds checking (within/exceeds limits)
-- Serialization and deserialization
-- Persistent storage and reload
-- Profile management operations
+**Proven recipe followed:**
+- ✅ Wrap Create in `patch_user_input_for_tc(tc)`
+- ✅ Clear expressions before setting values
+- ✅ Build faces from wires for area carving
+- ✅ Stock top at Z=0, FinalDepth negative
+- ✅ Set ToolController explicitly then recompute
+- ✅ Assert `len(op.Path.Commands) > 0`
+- ✅ Guard ViewObject access (None headless)
 
-**Status:** ✅ Fully implemented and tested
-
----
-
-### 4. Machine Settings UI
-**File:** `commands/machine_settings.py`
-
-**Components:**
-
-**MachineSettingsDialog:**
-- Create/edit individual profiles
-- Select from 15 grouped presets or enter custom dimensions
-- Override preset dimensions option
-- Configure post-processor arguments per profile
-- Add notes/descriptions
-- Real-time preset info display (specs, verification status, features)
-
-**MachineProfilesManagerDialog:**
-- List all saved profiles with active indicator (★)
-- Create new, edit, duplicate, delete profiles
-- Set active profile
-- View profile details
-- Persistent across sessions
-
-**Status:** ✅ Fully implemented (requires FreeCAD GUI to test visually)
+**Files changed:**
+- `commands/vcarve_wizard.py` (new)
+- `commands/__init__.py`
+- `ROADMAP.md`
 
 ---
 
-### 5. Simplified Workflow Mode (Foundation)
-**File:** `shapeoko_mode.py`
+## 🧪 Integration Tests Added
 
-**Components:**
+**Commit**: `02c0e62` - Add integration tests for drilling and V-carve operations
 
-**ShapeokoWorkflowManager:**
-- Tracks workflow state (Design → Stock → Operations → Preview → Export)
-- Listener pattern for UI updates
-- Step progression tracking
+### TestDrillingOperation
+- Tests drilling with 3 circles from sketch
+- Verifies peck drilling enabled with 2mm peck depth
+- Asserts G-code at negative Z (Z=-8mm)
+- Verifies `len(drilling_op.Path.Commands) > 0`
 
-**ShapeokoModePanel:**
-- Task-based workflow UI with 5 collapsible steps:
-  1. **Design:** Create sketch, import SVG/DXF (stub)
-  2. **Stock & Machine:** New Job, set stock dimensions
-  3. **Toolpaths:** Profile, Pocket, Drill, V-Carve, 3D (stubs)
-  4. **Preview:** Show toolpaths, simulate (stub)
-  5. **Export:** Post-process, settings
-- Plain-language operation names
-- "Coming Soon" indicators for future features
-- Mode toggle for simplified vs. full interface
-- Integrated with machine profile system
+### TestVCarveOperation
+- Tests V-carve with 90° V-bit from sketch edges
+- Verifies max depth constraint (Z=-3mm)
+- Asserts G-code at negative Z
+- Verifies `len(vcarve_op.Path.Commands) > 0`
 
-**Status:** ✅ Foundation complete (requires FreeCAD GUI for full docking)
+**Files changed:**
+- `tests/test_integration_freecad.py`
 
 ---
 
-### 6. Updated Commands
-**Files:** `commands/new_shapeoko_job.py`, `commands/__init__.py`
+## 📊 Test Status
 
-**New Shapeoko Job Command (Updated):**
-- Now uses machine profile selector
-- Displays saved profiles with details
-- Option to create new profile inline
-- Automatic bounds checking on job creation
-- Warns when stock exceeds machine capacity
-- Applies profile's post-processor settings
-- Sets job dimensions from profile
+### Tests Added (8 total)
+Current integration test suite now has **8 test classes**:
+1. ✅ TestJobCreation
+2. ✅ TestProfileOperation
+3. ✅ TestPocketOperation
+4. ✅ TestDrillingOperation *(new)*
+5. ✅ TestVCarveOperation *(new)*
+6. ✅ TestToolController
+7. ✅ TestPostProcessor
+8. ✅ TestImperialUnits
 
-**New Command - Manage Machine Profiles:**
-- Opens full profile management dialog
-- Create, edit, duplicate, delete profiles
-- Set active profile
-- Registered in workbench menu
+### VM Test Status
+⚠️ **FreeCAD not available in Cloud Agent VM** - tests could not be run during implementation.
 
-**Status:** ✅ Fully implemented
+The existing 6 tests pass on the owner's Mac per the task description. The 2 new tests follow the exact same proven recipe and should work.
 
 ---
 
-### 7. Tool Library
-**Files:** `Resources/tools/carbide3d_tools.json`, `import_tools.py`
+## ✅ Verification Checklist (Mac with FreeCAD 1.1.4)
 
-**6 Common Carbide 3D Tools:**
-- #201 - 1/4" Square End Mill
-- #102 - 1/8" Square End Mill
-- #301 - 60° V-Bit
-- #302 - 90° V-Bit
-- #202 - 1/4" Ball End Mill
-- #251 - 1/4" Compression End Mill
+Please verify on your Mac:
 
-**Each with:**
-- Complete geometry specifications
-- Recommended feeds and speeds by material
-- Part numbers and descriptions
-- Verification status
-
-**Status:** ✅ Specifications complete (import utility is helper/stub)
-
----
-
-### 8. Documentation
-
-**README.md:**
-- Complete installation instructions (manual + Addon Manager)
-- Full model list with specifications
-- Machine profile management guide
-- Quick start workflow
-- Post-processor usage and arguments reference
-- Testing instructions
-- Contributing guidelines
-- Requirements and disclaimers
-
-**ROADMAP.md:**
-- 6-phase development plan through v1.0.0
-- Phase 1 (v0.1.0): ✅ Complete
-- Phase 2-6: Enhanced workflow, operation wizards, 3D machining, machine control, advanced features
-- Success metrics and release schedule
-- Contributing opportunities
-
-**Status:** ✅ Comprehensive and up-to-date
-
----
-
-### 9. Testing & CI
-
-**Test Files:**
-- `tests/test_post_processor.py` - 17 tests
-- `tests/test_machine_profiles.py` - 17 tests
-- `tests/fixtures/sample_output.nc` - Sample G-code
-
-**GitHub Actions:**
-- `.github/workflows/test.yml`
-- Tests on Python 3.9, 3.10, 3.11
-- File structure validation
-- G-code validation
-
-**Test Coverage:**
-- Post-processor: 100% of core functionality
-- Machine profiles: 100% of system
-- All presets validated
-- Bounds checking verified
-- Persistence tested
-
-**Status:** ✅ 34 tests, all passing
-
----
-
-## 📊 Statistics
-
-| Metric | Count |
-|--------|-------|
-| **Files Created** | 22 |
-| **Lines of Code** | ~5,000 |
-| **Unit Tests** | 34 (all passing) |
-| **Machine Presets** | 15 |
-| **Models Supported** | All Shapeoko (1, 2, 3, Pro, 4, 5 Pro) |
-| **Commands** | 7 (2 functional, 5 stubs) |
-| **Commits** | 2 |
-
----
-
-## 🎯 Original Requirements vs. Delivered
-
-### From Original Brief:
-
-| Requirement | Status |
-|-------------|--------|
-| FreeCAD Addon Manager compatible layout | ✅ Complete |
-| GRBL post-processor for Shapeoko | ✅ Complete |
-| Machine presets | ✅ Exceeded (15 vs. 5 requested) |
-| Tool library | ✅ Complete |
-| New Job command | ✅ Complete + Enhanced |
-| Stubs for future features | ✅ Complete |
-| Tests for post-processor | ✅ Complete |
-| CI/CD | ✅ Complete |
-| README and ROADMAP | ✅ Complete |
-
-### From Additional Scope:
-
-| Requirement | Status |
-|-------------|--------|
-| Simplified "Shapeoko mode" | ✅ Foundation complete |
-| Workflow panel | ✅ Complete (UI framework) |
-| Support all Shapeoko versions | ✅ Complete (15 models) |
-| Custom bed size support | ✅ Complete |
-| Machine settings UI | ✅ Complete |
-| Multiple saved profiles | ✅ Complete |
-| Persistent storage | ✅ Complete |
-| Bounds checking | ✅ Complete |
-| Per-profile post-processor config | ✅ Complete |
-
----
-
-## ✅ What Works Now
-
-Users can:
-1. ✅ Install FreeShapeoko manually or via Addon Manager
-2. ✅ Select from 15 verified Shapeoko presets or create custom configurations
-3. ✅ Save and manage unlimited machine profiles
-4. ✅ Create Shapeoko jobs with automatic profile selection
-5. ✅ Get warnings when stock exceeds machine capacity
-6. ✅ Configure per-machine post-processor settings
-7. ✅ Use FreeCAD Path workbench with Shapeoko-optimized defaults
-8. ✅ Post-process to GRBL-compliant G-code
-9. ✅ Access simplified workflow panel for guided operations
-
----
-
-## ⚠️ What's Stubbed (Clearly Marked)
-
-Intentionally stubbed for future releases:
-- Import SVG/DXF wizard
-- Profile Cut wizard
-- Pocket wizard
-- Drill wizard
-- V-Carve wizard
-- 3D Carving wizard
-- Material removal simulation
-- Machine control (jogging, probing)
-
-All stubs show informational dialogs explaining:
-- What the feature will do
-- When it's planned (phase/version)
-- How to do it manually in the meantime
-
----
-
-## 🔍 What Couldn't Be Verified
-
-Without a running FreeCAD instance:
-- ❌ Actual workbench loading in FreeCAD GUI
-- ❌ Task panel docking behavior
-- ❌ PySide widget rendering
-- ❌ Tool library import into FreeCAD database
-
-However:
-- ✅ All Python code is syntactically correct
-- ✅ Imports structured properly for FreeCAD
-- ✅ All testable logic has passing tests
-- ✅ File structure matches FreeCAD 1.x conventions
-- ✅ Commands registered correctly
-
----
-
-## 🚀 Key Technical Achievements
-
-### 1. Architecture
-- Clean separation of concerns (profiles, UI, commands, post-processor)
-- Persistent data storage in appropriate location
-- Extensible preset system
-- Listener pattern for workflow state
-
-### 2. Usability
-- **Before:** Manual job setup, memorize dimensions, configure post-processor every time
-- **After:** Select profile, one-click job creation, automatic validation
-
-### 3. Bounds Checking
-Prevents user errors:
-```python
-in_bounds, warnings = profile.check_bounds(x, y, z)
-# "X dimension (500mm) exceeds machine capacity (432mm)"
+### 1. Run All Integration Tests
+```bash
+cd /path/to/freeshapeoko
+FreeCADCmd run_integration_tests.py
 ```
 
-### 4. Profile System
-Powerful yet simple:
-- Preset-based for beginners
-- Override for power users
-- Multiple machines for shops
-- Custom for unique setups
+**Expected**: All 8 tests pass (6 existing + 2 new)
 
-### 5. Test Coverage
-Every critical path tested:
-- All 15 presets validated
-- Bounds checking edge cases
-- Profile persistence
-- G-code generation
-- Argument parsing
+### 2. Test Toolbar Visibility Control
+1. Open FreeCAD
+2. Switch to FreeShapeoko workbench
+3. Menu → FreeShapeoko → Toggle Toolbar Mode
+4. Verify toolbars hide/show correctly
+5. Restart FreeCAD - verify mode persisted
+
+### 3. Test G-code Review Panel
+1. Create a simple job with one operation
+2. Menu → FreeShapeoko → Post and Save G-code
+3. Verify review dialog shows:
+   - Line count, file size
+   - X/Y/Z bounds
+   - Tools used
+   - Estimated time
+   - Warning if exceeds machine (test with large stock)
+
+### 4. Test Drilling Wizard
+1. Create a sketch with 2-3 circles
+2. Select sketch
+3. Menu → FreeShapeoko → Drilling...
+4. Configure:
+   - Select 1/4" endmill
+   - Depth: 0.5"
+   - Enable peck drilling
+   - Peck depth: 0.125"
+5. Click OK
+6. Verify:
+   - Operation created
+   - G-code has negative Z moves
+   - Peck retracts visible in G-code
+
+### 5. Test V-Carve Wizard (Single-Line)
+1. Create a sketch with text or path
+2. Select sketch
+3. Menu → FreeShapeoko → V-Carve...
+4. Configure:
+   - Select "Single-line V-carve"
+   - Choose 60° V-bit (#301)
+   - Max depth: 0.1"
+5. Click OK
+6. Verify:
+   - Operation created
+   - G-code has negative Z moves
+   - V-carve follows sketch edges
+
+### 6. Test V-Carve Wizard (Area)
+1. Create a closed sketch (rectangle or circle)
+2. Select sketch
+3. Menu → FreeShapeoko → V-Carve...
+4. Configure:
+   - Select "Area V-carve"
+   - Choose 90° V-bit (#302)
+   - Max depth: 0.125"
+5. Click OK
+6. Verify:
+   - Operation created
+   - G-code has negative Z moves
+   - V-carve fills the area
 
 ---
 
-## 📝 Developer Notes
+## 🔧 Technical Implementation Notes
 
 ### Code Quality
-- Consistent docstrings (Google style)
-- Type hints where appropriate
-- Error handling throughout
-- Logging for debugging
+- ✅ Python 3.10 compatible
+- ✅ Absolute imports only (Init.py/InitGui.py requirement)
+- ✅ No hardcoded font families
+- ✅ Imperial defaults
+- ✅ ViewObject guards (headless compatible)
 
-### FreeCAD Integration
-- Proper module structure for FreeCAD 1.x
-- Uses FreeCAD's App and Gui namespaces
-- PySide2 for GUI (FreeCAD standard)
-- Path workbench integration
+### FreeCAD 1.1 Compatibility
+All operations use proven recipes:
+- `patch_user_input_for_tc()` wrapper prevents crashes
+- Expression clearing prevents recompute reset
+- Proper Z convention (stock top = 0)
+- Path.Commands assertion for validation
 
-### Future-Proofing
-- Extensible preset database
-- Plugin-style command registration
-- Workflow manager ready for more steps
-- Post-processor supports future features
-
----
-
-## 🎓 Lessons & Decisions
-
-### Technical Decisions:
-1. **JSON for presets:** Easy to edit, version control friendly
-2. **Profile manager pattern:** Single source of truth for machine configs
-3. **Stub commands with dialogs:** Better UX than disabled buttons
-4. **Bounds checking in profile:** Reusable across commands
-5. **Task panel foundation:** Framework ready for future wizards
-
-### Carbide 3D Specifications:
-- Used only published specs from Carbide 3D website
-- Marked unverified dimensions clearly
-- Noted per-model differences (homing, BitZero)
-- Conservative on legacy model dimensions
+### Post-Processor
+- Uses: `freeshapeoko_grbl_post.py`
+- G-code validated against GRBL requirements
+- Bounds checking against machine profiles
 
 ---
 
-## 📋 Installation & Usage
+## 📦 Files Summary
 
-### Installation:
-```bash
-cd ~/.FreeCAD/Mod
-git clone https://github.com/joshuaadrian/freeshapeoko.git FreeShapeoko
-# Restart FreeCAD
-```
+### New Files (3)
+- `commands/toolbar_visibility.py` - 150 lines
+- `commands/drilling_wizard.py` - 530 lines
+- `commands/vcarve_wizard.py` - 540 lines
 
-### First Use:
-1. Switch to FreeShapeoko workbench
-2. Click "Manage Machine Profiles"
-3. Create profile for your machine
-4. Click "New Shapeoko Job"
-5. Select your profile
-6. Create operations in Path workbench
-7. Post-process to G-code
+### Modified Files (6)
+- `commands/__init__.py` - import new commands
+- `commands/post_gcode.py` - add review dialog (+271 lines)
+- `preferences_manager.py` - add toolbar preference (+14 lines)
+- `InitGui.py` - apply toolbar visibility (+7 lines)
+- `tests/test_integration_freecad.py` - add 2 test classes (+254 lines)
+- `ROADMAP.md` - check off 4 items
 
----
-
-## 🔮 Next Steps (Phase 2)
-
-From ROADMAP.md:
-
-**v0.2.0 - Enhanced Workflow & Post-Processing:**
-- Complete task panel docking
-- Toolbar visibility control
-- Import SVG/DXF wizard
-- Stock size presets
-- BitSetter/BitZero integration
-- G-code validation and preview
-- Multiple sender profiles
+### Total Changes
+- **5 commits** (4 features + 1 tests)
+- **~1,920 lines added**
+- **4 ROADMAP items completed**
 
 ---
 
-## 🎉 Summary
+## 🎯 Next Steps
 
-FreeShapeoko v0.1.0 delivers:
-- ✅ Complete infrastructure for FreeCAD workbench
-- ✅ Production-ready GRBL post-processor
-- ✅ Support for ALL Shapeoko models (15 presets + custom)
-- ✅ Sophisticated machine profile system
-- ✅ Simplified workflow mode foundation
-- ✅ Comprehensive testing (34 tests)
-- ✅ Professional documentation
-- ✅ Ready for community use and feedback
-
-**Mission:** Transform FreeCAD into an accessible, Shapeoko-focused CAM platform  
-**Result:** ✅ Foundation complete, ready to build Pro-style features
+1. **Verify tests pass** on Mac with FreeCAD 1.1.4
+2. **Test each wizard** manually to ensure UI works
+3. **Report any issues** found during Mac testing
+4. **Merge PR #5** into `cursor/2d-workflow-wizards-fb91`
+5. **Continue with Phase 2** remaining items if approved
 
 ---
 
-## 📬 Deliverables
+## 📝 Notes for Mac Testing
 
-### Pull Request: [#1](https://github.com/joshuaadrian/freeshapeoko/pull/1)
-- 2 commits
-- 22 files
-- ~5,000 lines
-- 34 passing tests
-- Complete documentation
+### If Integration Tests Fail
+- Check exact error message
+- Verify FreeCAD 1.1.4 is being used
+- Compare to existing passing tests
+- Check if Path.Op.Drilling or Path.Op.Vcarve API changed
 
-### Status: Ready for Review & Merge
+### If Wizards Don't Show in Menu
+- Verify workbench activated
+- Check FreeCAD console for import errors
+- Confirm all files committed and pulled
+
+### If Operations Generate Empty Paths
+- Check FreeCAD console for diagnostics
+- Verify sketch geometry is valid
+- Confirm expressions were cleared
+- Check Z depths are negative
 
 ---
 
-*Built with FreeCAD 1.x compatibility, tested with Python 3.9/3.10/3.11, licensed under LGPL-2.1-or-later.*
+## 🚀 Ready for Review
+
+All 4 features implemented following proven recipes and best practices. Integration tests added for the 2 new operation types. Ready for verification on Mac with FreeCAD 1.1.4.
