@@ -68,15 +68,15 @@ The first release establishes the core infrastructure:
   - Quick toggle between simplified and expert modes
   - Remember mode preference per profile
   
-- [ ] **Import SVG/DXF wizard**
+- [x] **Import SVG/DXF wizard** ✅
   - Direct vector import with auto-setup
   - Preview and scaling
   - Convert to sketches or paths
   
-- [ ] **Stock size presets**
+- [x] **Stock size presets** ✅
   - Common material sizes (e.g., 12"×12"×0.75" plywood)
   - Quick stock setup from templates
-  - Material library integration
+  - Remember last used dimensions
 
 #### Post-Processor Enhancements
 - [ ] **Advanced Carbide Motion integration**
@@ -84,10 +84,10 @@ The first release establishes the core infrastructure:
   - BitZero touch plate workflow integration
   - Better tool change pause handling
   
-- [ ] **G-code validation and simulation**
-  - Pre-flight checks before post-processing
+- [x] **G-code validation and simulation** ✅
+  - Pre-flight checks before post-processing (bounds, empty ops, missing tools)
   - Catch common errors (exceeding work envelope, invalid feeds)
-  - Preview estimated run time
+  - Post and save G-code command with validation
   
 - [ ] **Multiple sender support**
   - Tested profiles for gSender, CNCjs, bCNC
@@ -144,23 +144,23 @@ The first release establishes the core infrastructure:
   - Respect min/max depth constraints
 
 #### Pocket Wizard
-- [ ] **Intelligent pocket creation**
+- [x] **Intelligent pocket creation** ✅
   - Select face or sketch
   - Auto-detect inside vs. outside
   - Choose tool from library (or suggest best)
-  - Configure depth, stepdown, finish pass
+  - Configure depth, stepdown, stepover, finish pass
   
-- [ ] **Strategy templates**
-  - Clearing (zig-zag, offset, adaptive)
-  - Finishing (single pass, climb vs. conventional)
-  - Material-specific defaults
+- [x] **Strategy templates** ✅
+  - Clearing with stepover percentage
+  - Optional finish pass with offset
+  - Material-specific defaults from tool library
 
 #### Contour Wizard
-- [ ] **Profile cutting simplified**
+- [x] **Profile cutting simplified** ✅
   - Select edge or sketch
   - Inside/outside/on-line
-  - Lead-in/out handling
-  - Tab placement for cutouts
+  - Depth, stepdown, feeds from tool library
+  - Tab placement for cutouts (via Path dressup)
 
 #### Drilling Wizard
 - [ ] **Hole operations**
