@@ -1,1 +1,305 @@
-# freeshapeoko
+# FreeShapeoko
+
+A FreeCAD workbench for enhanced Carbide 3D Shapeoko CNC integration, bringing a workflow closer to Carbide Create Pro directly into FreeCAD.
+
+![FreeShapeoko Version](https://img.shields.io/badge/version-0.1.0-blue)
+![FreeCAD Compatibility](https://img.shields.io/badge/FreeCAD-1.0%2B-orange)
+![License](https://img.shields.io/badge/license-LGPL--2.1--or--later-green)
+
+## 🎯 Overview
+
+FreeShapeoko extends FreeCAD's powerful CAM capabilities with Shapeoko-specific features:
+
+- **Optimized GRBL Post-Processor**: Generates G-code that Carbide Motion and GRBL senders understand
+- **Machine Presets**: Pre-configured work areas for Shapeoko 4, 5 Pro, and legacy models
+- **Tool Library**: Common Carbide 3D end mills and V-bits with verified feeds and speeds
+- **Streamlined Workflow**: Create properly configured jobs with one click
+- **Future Pro Features**: Roadmap includes V-carve wizard, 3D toolpaths, and direct machine control
+
+## ✨ Features
+
+### Current (v0.1.0)
+
+#### ✅ FreeCAD Workbench
+- Fully compatible with FreeCAD Addon Manager
+- Dedicated toolbar and menu
+- Clean integration with existing Path workbench
+
+#### ✅ GRBL Post-Processor
+- **GRBL-compliant output**: No unsupported G-codes (G43, canned cycles)
+- **Carbide Motion compatible**: Proper M6 tool change handling with pause points
+- **Metric/Imperial support**: Configurable units
+- **Safe operation**: Automatic safe-Z moves at start/end
+- **Spindle control**: On/off with configurable startup dwell
+- **Clean formatting**: Configurable precision, optional comments and line numbers
+
+#### ✅ Machine Presets
+Pre-configured work areas for:
+- Shapeoko 5 Pro (25" × 25" / 635mm × 635mm)
+- Shapeoko 4 Standard (17" × 17" / 432mm × 432mm)  
+- Shapeoko 4 XL (33" × 17" / 838mm × 432mm)
+- Shapeoko 4 XXL (33" × 33" / 838mm × 838mm)
+- Shapeoko 3 / XXL (Legacy)
+
+#### ✅ Tool Library
+Common Carbide 3D tools with geometry and recommended feeds/speeds:
+- #201 - 1/4" Square End Mill
+- #102 - 1/8" Square End Mill
+- #301 - 60° V-Bit
+- #302 - 90° V-Bit
+- #202 - 1/4" Ball End Mill
+- #251 - 1/4" Compression End Mill
+
+#### ✅ Commands
+- **New Shapeoko Job**: Creates a Path Job with machine preset and post-processor configured
+- **Future wizards** (stubbed): V-carve, Pocket, 3D Rough/Finish, Machine Control
+
+### Coming Soon
+
+See [ROADMAP.md](ROADMAP.md) for planned features including:
+- Pro-style operation wizards
+- Advanced V-carving workflows
+- Direct machine control (jogging, probing, tool changes)
+- And more...
+
+## 📦 Installation
+
+### Method 1: FreeCAD Addon Manager (Recommended when available)
+
+1. Open FreeCAD
+2. Go to **Tools → Addon Manager**
+3. Click **Configure** (gear icon)
+4. Add custom repository: `https://github.com/joshuaadrian/freeshapeoko`
+5. Search for "FreeShapeoko"
+6. Click **Install**
+7. Restart FreeCAD
+
+### Method 2: Manual Installation
+
+#### Windows
+```bash
+cd %APPDATA%\FreeCAD\Mod
+git clone https://github.com/joshuaadrian/freeshapeoko.git FreeShapeoko
+```
+
+#### macOS
+```bash
+cd ~/Library/Application\ Support/FreeCAD/Mod
+git clone https://github.com/joshuaadrian/freeshapeoko.git FreeShapeoko
+```
+
+#### Linux
+```bash
+cd ~/.local/share/FreeCAD/Mod
+# or
+cd ~/.FreeCAD/Mod
+git clone https://github.com/joshuaadrian/freeshapeoko.git FreeShapeoko
+```
+
+After installation, restart FreeCAD. The FreeShapeoko workbench will appear in the workbench selector.
+
+## 🚀 Quick Start
+
+### Creating Your First Shapeoko Job
+
+1. **Open or create a FreeCAD document** with your model
+2. **Switch to FreeShapeoko workbench** from the workbench selector
+3. **Click "New Shapeoko Job"** or select from menu
+4. **Choose your machine model** from the dialog
+5. **Configure your operations** in the Path workbench as usual
+6. **Post-process** - the FreeShapeoko GRBL post-processor is already selected!
+
+### Generating G-code
+
+The post-processor is automatically configured when you create a Shapeoko job, but you can also set it manually:
+
+1. Select your Path Job
+2. In the properties panel, set:
+   - **PostProcessor**: `freeshapeoko_grbl`
+   - **PostProcessorArgs**: Configure options (see below)
+   - **PostProcessorOutputFile**: Where to save the .nc file
+3. Click **Post Process** in the Path toolbar
+
+### Post-Processor Arguments
+
+Configure the post-processor with these arguments:
+
+```
+--precision=4              Coordinate precision (default: 4 decimal places)
+--metric                   Use metric units (mm) - default
+--imperial                 Use imperial units (inches)
+--safe-z=10                Safe Z height for rapid moves (default: 10mm or 0.4")
+--spindle-wait=1.0         Spindle startup dwell time in seconds (default: 1.0)
+--no-comments              Suppress operation comments
+--no-line-numbers          Suppress line numbers (default)
+```
+
+**Example:**
+```
+--precision=3 --imperial --safe-z=0.5 --spindle-wait=2.0
+```
+
+## 📖 Usage Guide
+
+### Understanding the Post-Processor
+
+The FreeShapeoko GRBL post-processor is designed specifically for GRBL-based controllers:
+
+#### ✅ What It Does
+- Outputs clean, GRBL-compliant G-code
+- Handles tool changes safely for manual change workflows
+- Adds appropriate safety moves and spindle control
+- Respects GRBL limitations (no G43, expanded canned cycles)
+
+#### ⚠️ Important Notes
+- **Tool changes (M6)**: The post-processor inserts safe retract moves and spindle stop. Carbide Motion will pause for manual tool change.
+- **Canned cycles**: If your operations use canned cycles (G81-G89), ensure FreeCAD expands them before post-processing. The post-processor will warn if it encounters them.
+- **Tool length**: GRBL doesn't support G43 tool length compensation. Set your Z-zero relative to your tool for each job.
+- **Origin**: G-code assumes you've zeroed X, Y, Z appropriately on your machine.
+
+### Using Machine Presets
+
+Machine presets define the work area for your Shapeoko model. When you create a new Shapeoko job:
+
+1. The correct work envelope is automatically set
+2. Stock dimensions are initialized to fit your machine
+3. The FreeShapeoko post-processor is selected
+
+You can manually load presets by opening the JSON files in `Resources/presets/` and copying dimensions to your Job's stock settings.
+
+### Importing Tools
+
+The tool library JSON (`Resources/tools/carbide3d_tools.json`) contains specifications for common Carbide 3D tools.
+
+**To use in FreeCAD:**
+1. Open FreeCAD's Tool Library editor (Path → Tool Library Manager)
+2. Create tools manually using the specs in the JSON file
+3. Or use the import utility (from Python console):
+   ```python
+   import sys
+   sys.path.append('/path/to/FreeShapeoko')
+   from Resources.tools import import_tools
+   import_tools.list_available_tools()
+   ```
+
+**Note**: Full automatic import requires FreeCAD's Tool Library API and will be enhanced in future versions.
+
+## 🧪 Testing
+
+The post-processor includes comprehensive unit tests:
+
+```bash
+# Run tests
+python -m pytest tests/test_post_processor.py -v
+
+# With coverage
+python -m pytest tests/test_post_processor.py -v --cov=post
+```
+
+Tests verify:
+- Coordinate formatting and precision
+- G-code command generation
+- Argument parsing
+- Safe tool change sequences
+- GRBL compliance
+
+## 🛠️ Development
+
+### Project Structure
+```
+FreeShapeoko/
+├── Init.py                     # Workbench initialization
+├── InitGui.py                  # GUI setup
+├── package.xml                 # Addon Manager metadata
+├── LICENSE                     # LGPL-2.1-or-later
+├── README.md                   # This file
+├── ROADMAP.md                  # Future plans
+├── commands/                   # Workbench commands
+│   ├── __init__.py
+│   ├── new_shapeoko_job.py     # New Job command
+│   └── stub_commands.py        # Future feature stubs
+├── post/                       # Post-processors
+│   └── freeshapeoko_grbl_post.py
+├── Resources/
+│   ├── icons/                  # Workbench icon
+│   │   └── FreeShapeoko.svg
+│   ├── presets/                # Machine presets
+│   │   ├── shapeoko5pro.json
+│   │   ├── shapeoko4.json
+│   │   └── ...
+│   └── tools/                  # Tool library
+│       ├── carbide3d_tools.json
+│       └── import_tools.py
+├── tests/                      # Unit tests
+│   ├── test_post_processor.py
+│   └── fixtures/
+│       └── sample_output.nc
+└── .github/
+    └── workflows/
+        └── test.yml            # CI configuration
+```
+
+### Contributing
+
+Contributions are welcome! Areas where help is needed:
+
+1. **Testing**: Try the add-on with your Shapeoko and report issues
+2. **Documentation**: Improve guides, add examples
+3. **Tool Library**: Verify and expand Carbide 3D tool specs
+4. **Post-Processor**: Test with different operations and G-code senders
+5. **Features**: Implement items from the roadmap
+
+## 📋 Requirements
+
+- **FreeCAD**: 1.0 or later (tested with Path workbench)
+- **Python**: 3.9+ (included with FreeCAD)
+- **Shapeoko CNC**: Any GRBL-based Carbide 3D Shapeoko or Nomad
+- **G-code Sender**: Carbide Motion, gSender, CNCjs, or any GRBL-compatible sender
+
+## ⚠️ Disclaimer
+
+This software is provided as-is for educational and personal use. Always:
+- **Verify G-code** before running on your machine
+- **Test with air cuts** (Z raised) first
+- **Use proper safety equipment** and follow CNC safety practices
+- **Check tool paths** in simulation before cutting material
+- **Understand your machine's limitations**
+
+The authors are not responsible for any damage to equipment, material, or injury resulting from the use of this software.
+
+## 📄 License
+
+FreeShapeoko is licensed under **LGPL-2.1-or-later** to match FreeCAD's license.
+
+This allows you to:
+- Use the software for any purpose
+- Study and modify the source code
+- Distribute the software and your modifications
+- Use it in proprietary software (with LGPL compliance)
+
+See [LICENSE](LICENSE) for full terms.
+
+## 🙏 Acknowledgments
+
+- **FreeCAD Community**: For the excellent open-source CAD/CAM platform
+- **Carbide 3D**: For publishing specifications and documentation for their machines
+- **GRBL Project**: For the robust open-source CNC controller firmware
+- **Path Workbench Contributors**: For FreeCAD's powerful CAM capabilities
+
+## 🔗 Resources
+
+- **FreeCAD**: https://www.freecad.org/
+- **Carbide 3D**: https://carbide3d.com/
+- **Carbide Motion**: https://carbide3d.com/carbidemotion/
+- **GRBL**: https://github.com/grbl/grbl
+- **FreeCAD Path Workbench**: https://wiki.freecad.org/Path_Workbench
+
+## 📞 Support
+
+- **Issues**: Report bugs and request features on [GitHub Issues](https://github.com/joshuaadrian/freeshapeoko/issues)
+- **Discussions**: Ask questions on [GitHub Discussions](https://github.com/joshuaadrian/freeshapeoko/discussions)
+- **FreeCAD Forum**: Visit the [FreeCAD Forum Path section](https://forum.freecad.org/viewforum.php?f=15)
+
+---
+
+**Happy CNC machining! 🎉**

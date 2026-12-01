@@ -1,0 +1,425 @@
+# FreeShapeoko Development Roadmap
+
+This document outlines the planned features and development phases for FreeShapeoko, a FreeCAD workbench for enhanced Carbide 3D Shapeoko integration.
+
+## 🎯 Vision
+
+Bring the streamlined, Pro-level workflow of Carbide Create Pro to FreeCAD users, while leveraging FreeCAD's powerful parametric modeling and advanced CAM capabilities. All without forking FreeCAD.
+
+## 🏁 Phase 1: Foundation (v0.1.0) ✅ CURRENT
+
+**Status**: ✅ Complete
+
+The first release establishes the core infrastructure:
+
+### Completed Features
+- ✅ FreeCAD Addon Manager compatible structure
+- ✅ Workbench with toolbar and menu
+- ✅ GRBL post-processor optimized for Carbide Motion
+- ✅ Machine presets for Shapeoko 4, 5 Pro, and legacy models
+- ✅ Tool library with common Carbide 3D bits
+- ✅ "New Shapeoko Job" command
+- ✅ Unit tests for post-processor
+- ✅ GitHub Actions CI
+- ✅ Comprehensive documentation
+
+### Key Deliverables
+- Users can create properly configured Shapeoko jobs in FreeCAD
+- G-code output is GRBL-compliant and Carbide Motion compatible
+- Installation via manual or Addon Manager
+- Tested codebase with CI
+
+---
+
+## 🔧 Phase 2: Enhanced Post-Processing (v0.2.0)
+
+**Target**: Q1 2027  
+**Focus**: Bulletproof G-code generation with advanced options
+
+### Goals
+- Real-world testing and feedback integration
+- Enhanced post-processor features
+- Better tool change workflows
+- Improved error handling and validation
+
+### Planned Features
+
+#### Post-Processor Enhancements
+- [ ] **Advanced Carbide Motion integration**
+  - BitSetter support (automatic tool length measurement)
+  - BitZero touch plate workflow integration
+  - Better tool change pause handling
+  
+- [ ] **G-code validation and simulation**
+  - Pre-flight checks before post-processing
+  - Catch common errors (exceeding work envelope, invalid feeds)
+  - Preview estimated run time
+  
+- [ ] **Multiple sender support**
+  - Tested profiles for gSender, CNCjs, bCNC
+  - Sender-specific optimizations
+  - Configuration templates
+  
+- [ ] **Advanced formatting options**
+  - Conditional code blocks (e.g., only for certain tools)
+  - Custom header/footer templates
+  - Machine-specific initialization sequences
+
+#### User Experience
+- [ ] **Post-processor configuration UI**
+  - GUI dialog for setting arguments (instead of text string)
+  - Save/load preset configurations
+  - Per-machine profiles
+  
+- [ ] **G-code review panel**
+  - Preview G-code before saving
+  - Highlight potential issues
+  - Side-by-side with 3D preview
+
+### Success Criteria
+- G-code tested on real Shapeoko machines with common operations
+- Zero reported issues with Carbide Motion compatibility
+- Positive feedback from early adopters
+- Support for at least 2 additional senders
+
+---
+
+## 🎨 Phase 3: Pro-Style Operation Wizards (v0.3.0)
+
+**Target**: Q2 2027  
+**Focus**: Simplified operation creation inspired by Carbide Create Pro
+
+### Goals
+- Reduce complexity for common operations
+- Match Carbide Create Pro's ease of use
+- Leverage FreeCAD's existing Path operations underneath
+
+### Planned Features
+
+#### V-Carve Wizard
+- [ ] **Single-line V-carve**
+  - Select sketch or vector paths
+  - Auto-configure V-bit tool
+  - Calculate optimal depth
+  - Generate V-carve path operation
+  
+- [ ] **Area V-carve**
+  - Select pocket or face
+  - Support for text V-carving
+  - Preview carving appearance
+  - Respect min/max depth constraints
+
+#### Pocket Wizard
+- [ ] **Intelligent pocket creation**
+  - Select face or sketch
+  - Auto-detect inside vs. outside
+  - Choose tool from library (or suggest best)
+  - Configure depth, stepdown, finish pass
+  
+- [ ] **Strategy templates**
+  - Clearing (zig-zag, offset, adaptive)
+  - Finishing (single pass, climb vs. conventional)
+  - Material-specific defaults
+
+#### Contour Wizard
+- [ ] **Profile cutting simplified**
+  - Select edge or sketch
+  - Inside/outside/on-line
+  - Lead-in/out handling
+  - Tab placement for cutouts
+
+#### Drilling Wizard
+- [ ] **Hole operations**
+  - Select holes from model
+  - Peck drilling for deep holes
+  - Center drilling option
+  - Tool selection from library
+
+### Implementation Strategy
+- Wizards create standard FreeCAD Path operations under the hood
+- Operations remain editable using native Path tools
+- No proprietary operation types
+- Save wizard parameters as operation metadata for re-editing
+
+### Success Criteria
+- Create a simple V-carve job in < 1 minute
+- Pocket operation in < 30 seconds
+- User testing shows 50%+ time savings vs. manual operation creation
+- Generated operations match Carbide Create Pro quality
+
+---
+
+## 🌐 Phase 4: 3D Surfacing Operations (v0.4.0)
+
+**Target**: Q3 2027  
+**Focus**: Advanced 3D machining with Shapeoko-optimized strategies
+
+### Goals
+- High-quality 3D surfacing on Shapeoko
+- Leverage FreeCAD's 3D Path operations
+- Optimize for hobby CNC capabilities
+- Material-specific strategies
+
+### Planned Features
+
+#### 3D Rough Wizard
+- [ ] **Adaptive roughing**
+  - Analyze 3D model geometry
+  - Select roughing tool from library
+  - Calculate optimal stepover/stepdown
+  - Leave stock for finishing
+  - Avoid air cutting
+  
+- [ ] **Strategy selection**
+  - Adaptive (Shapeoko's strength)
+  - Waterline (for certain geometries)
+  - Raster (simple but effective)
+  - Material-specific defaults
+
+#### 3D Finish Wizard
+- [ ] **High-quality finishing**
+  - Select ball end mill
+  - Calculate stepover for desired surface quality
+  - Multi-axis strategies (3+2, full 3D)
+  - Optimize for Shapeoko's rigidity
+  
+- [ ] **Quality presets**
+  - Fast/Normal/Fine/Ultra (time vs. quality tradeoff)
+  - Preview expected surface finish
+  - Scallop height calculation
+
+#### Material Library Integration
+- [ ] **Material-specific parameters**
+  - Wood species (hardwood, softwood, plywood, MDF)
+  - Plastics (acrylic, HDPE, etc.)
+  - Soft metals (aluminum, brass)
+  - Recommended tools, feeds, speeds per material
+
+### Advanced Features
+- [ ] **Rest machining**
+  - Automatically avoid already-cleared areas
+  - Multi-tool strategies (large roughing, small detail)
+  
+- [ ] **Undercut detection**
+  - Warn about unreachable geometry
+  - Suggest tool changes or reorientation
+
+### Success Criteria
+- Successfully machine test 3D models on Shapeoko
+- Surface finish comparable to Carbide Create Pro
+- Reasonable machining times (not over-conservative)
+- No machine stalling or excessive deflection
+
+---
+
+## 🕹️ Phase 5: Machine Control (v0.5.0)
+
+**Target**: Q4 2027  
+**Focus**: Direct machine control from FreeCAD
+
+⚠️ **Important**: This phase requires careful planning around licensing and architecture. Direct machine control functionality will borrow ideas from open-source projects like gSender and CNCjs, with strict respect for their licenses.
+
+### Goals
+- Control Shapeoko directly from FreeCAD
+- Eliminate need to export G-code and open separate sender
+- Integrated probing and tool management
+- Safe, tested machine control
+
+### Planned Features
+
+#### Basic Machine Control
+- [ ] **Connection management**
+  - Serial/USB connection to GRBL controller
+  - Auto-detect Shapeoko
+  - Connection status and health monitoring
+  
+- [ ] **Manual jogging**
+  - X, Y, Z axis controls
+  - Configurable jog distances
+  - Keyboard shortcuts
+  - Continuous vs. incremental jogging
+
+#### Probing and Zeroing
+- [ ] **Touch probe workflows**
+  - BitZero integration (XYZ corner probe)
+  - Surface probing (Z-only)
+  - Edge finding
+  - Center finding (for round stock)
+  
+- [ ] **Work coordinate systems**
+  - Set G54-G59 offsets
+  - Save/load zero positions
+  - Preview work envelope relative to machine
+
+#### Tool Management
+- [ ] **Tool change sequences**
+  - Safe retract and pause
+  - Tool length measurement (manual or BitSetter)
+  - Tool offset management
+  - Tool touch-off wizard
+
+#### Job Running
+- [ ] **G-code execution**
+  - Load job from FreeCAD Path
+  - Run/Pause/Stop controls
+  - Real-time position display
+  - Progress tracking
+  
+- [ ] **Safety features**
+  - Feed rate override
+  - Spindle speed override
+  - Emergency stop
+  - Soft limit warnings
+
+#### Monitoring
+- [ ] **Live job status**
+  - Current position (machine and work coordinates)
+  - Feed rate and spindle speed
+  - Estimated time remaining
+  - 3D toolpath preview with current position
+  
+- [ ] **State display**
+  - GRBL state (Idle, Run, Hold, Alarm)
+  - Buffer fill
+  - Modal G-code state
+
+### Implementation Notes
+- **Licensing**: Will use MIT or BSD-licensed communication libraries
+- **Inspiration sources**: gSender (GPL-3.0), CNCjs (MIT), bCNC (GPL-2.0)
+- **Strategy**: Implement from scratch with clean-room design, or contribute to/integrate existing MIT-licensed libraries
+- **Safety first**: Extensive testing before release, clear warnings about alpha/beta status
+
+### Success Criteria
+- Successfully jog machine on all axes
+- Complete probe cycle with BitZero
+- Run simple 2D job end-to-end from FreeCAD
+- No machine crashes or unexpected movements
+- Community testing on multiple Shapeoko models
+
+---
+
+## 🔮 Phase 6: Advanced Features (v1.0.0+)
+
+**Target**: 2028  
+**Focus**: Polish, optimization, and advanced users
+
+### Ideas for Future Development
+
+#### Simulation and Verification
+- [ ] Material removal simulation
+- [ ] Collision detection
+- [ ] Real-time feed rate optimization
+
+#### Cloud and Collaboration
+- [ ] Share machine profiles and tool libraries
+- [ ] Cloud-based job management
+- [ ] Community tool library with verified feeds/speeds
+
+#### Advanced CAM
+- [ ] 4th axis support (rotary)
+- [ ] Tiled machining (larger-than-bed projects)
+- [ ] Vectric V-carve import/compatibility
+
+#### Integration
+- [ ] Carbide Create file import
+- [ ] DXF/SVG import with auto-setup
+- [ ] Integration with other FreeCAD workbenches
+
+#### Machine Optimization
+- [ ] Vibration analysis and feed optimization
+- [ ] Adaptive feed rates based on load
+- [ ] Tool wear tracking
+
+---
+
+## 🧭 Guiding Principles
+
+Throughout all phases, FreeShapeoko development follows these principles:
+
+### 1. **No FreeCAD Fork**
+- Always a workbench/add-on, never a fork
+- Use FreeCAD's native Path operations
+- Contribute improvements upstream when possible
+
+### 2. **Shapeoko-Focused**
+- Optimize for Carbide 3D machines first
+- Support Nomad where it makes sense
+- Generic GRBL as a secondary goal
+
+### 3. **Open Source**
+- LGPL-2.1-or-later to match FreeCAD
+- Respect licenses of inspirational projects
+- Encourage community contributions
+
+### 4. **User-Friendly**
+- Simplify common operations
+- Match Carbide Create Pro's ease of use
+- Don't sacrifice FreeCAD's power
+
+### 5. **Safety First**
+- Validate G-code thoroughly
+- Clear warnings and documentation
+- Conservative defaults, expert overrides
+
+### 6. **Testing and Quality**
+- Comprehensive test coverage
+- Real-world machine testing
+- CI/CD for every commit
+
+---
+
+## 🤝 Contributing
+
+Want to help build the future of FreeShapeoko?
+
+### High-Priority Needs
+1. **Testing**: Try v0.1.0 on your Shapeoko and report results
+2. **Tool Library**: Verify and expand Carbide 3D tool specifications
+3. **Documentation**: Write tutorials, create example projects
+4. **Code Review**: Review post-processor and wizard code
+5. **Feature Development**: Pick an item from Phase 2 or 3
+
+### How to Contribute
+- Open issues for bugs or feature requests
+- Submit pull requests with improvements
+- Share your machined projects and results
+- Participate in design discussions
+
+---
+
+## 📊 Success Metrics
+
+How we'll measure FreeShapeoko's success:
+
+- **Adoption**: Active users, downloads, GitHub stars
+- **Quality**: Issues/bugs reported and resolved
+- **Community**: Contributors, forum activity, shared projects
+- **Real-world use**: Projects machined successfully with FreeShapeoko
+- **Comparison**: Time savings vs. manual Path setup, quality vs. Carbide Create Pro
+
+---
+
+## 📅 Release Schedule (Tentative)
+
+| Version | Target Date | Focus |
+|---------|------------|-------|
+| v0.1.0 | Dec 2026 | Foundation ✅ |
+| v0.2.0 | Q1 2027 | Enhanced post-processing |
+| v0.3.0 | Q2 2027 | Operation wizards |
+| v0.4.0 | Q3 2027 | 3D surfacing |
+| v0.5.0 | Q4 2027 | Machine control |
+| v1.0.0 | 2028 | Stable release |
+
+**Note**: Dates are estimates and subject to change based on community feedback, development resources, and testing results.
+
+---
+
+## 💬 Feedback
+
+This roadmap is a living document. Your input shapes FreeShapeoko's future!
+
+- **Disagree with priorities?** Open an issue
+- **Have a killer feature idea?** Start a discussion
+- **Want to influence direction?** Contribute code or testing
+
+Together we can build the best open-source CAM workflow for Shapeoko users! 🚀

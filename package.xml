@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no" ?>
+<package format="1" xmlns="https://wiki.freecad.org/Package_Metadata">
+  <name>FreeShapeoko</name>
+  <description>Shapeoko CNC integration workbench for FreeCAD - machine presets, optimized GRBL post-processor, and Pro-style workflow tools for Carbide 3D Shapeoko and Nomad machines</description>
+  <version>0.1.0</version>
+  <date>2026-12-01</date>
+  <maintainer email="maintainer@example.com">FreeShapeoko Contributors</maintainer>
+  <license file="LICENSE">LGPL-2.1-or-later</license>
+  <url type="repository">https://github.com/joshuaadrian/freeshapeoko</url>
+  <url type="readme">https://github.com/joshuaadrian/freeshapeoko/blob/main/README.md</url>
+  <icon>Resources/icons/FreeShapeoko.svg</icon>
+  
+  <content>
+    <workbench>
+      <classname>FreeShapeokoWorkbench</classname>
+      <subdirectory>./</subdirectory>
+      <icon>Resources/icons/FreeShapeoko.svg</icon>
+    </workbench>
+  </content>
+  
+  <depend>Path</depend>
+  <tag>CNC</tag>
+  <tag>CAM</tag>
+  <tag>Shapeoko</tag>
+  <tag>GRBL</tag>
+  <tag>Post Processor</tag>
+</package>
