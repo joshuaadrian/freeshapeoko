@@ -11,15 +11,13 @@ import FreeCAD as App
 import FreeCADGui as Gui
 from PySide import QtGui, QtCore
 
-# Import machine profile system
-try:
-    from ..machine_profiles import get_profile_manager, MachineProfile, MACHINE_PRESETS
-    from .machine_settings import MachineSettingsDialog
-except (ImportError, ValueError):
-    import sys
-    sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
-    from machine_profiles import get_profile_manager, MachineProfile, MACHINE_PRESETS
-    from commands.machine_settings import MachineSettingsDialog
+# Import machine profile system (use absolute imports for FreeCAD compatibility)
+import sys
+import freeshapeoko_path
+sys.path.insert(0, freeshapeoko_path.mod_path())
+
+from machine_profiles import get_profile_manager, MachineProfile, MACHINE_PRESETS
+from commands.machine_settings import MachineSettingsDialog
 
 
 class NewShapeokoJobCommand:
@@ -31,13 +29,9 @@ class NewShapeokoJobCommand:
         """
         Return command resources (icon, menu text, tooltip, etc.)
         """
+        import freeshapeoko_path
         return {
-            "Pixmap": os.path.join(
-                os.path.dirname(os.path.dirname(__file__)),
-                "Resources",
-                "icons",
-                "FreeShapeoko.svg",
-            ),
+            "Pixmap": freeshapeoko_path.resource_path("Resources", "icons", "FreeShapeoko.svg"),
             "MenuText": "New Shapeoko Job",
             "ToolTip": "Create a new Path Job configured for Shapeoko CNC machines",
         }
@@ -98,11 +92,8 @@ class NewShapeokoJobCommand:
             job.Stock.Height = profile.work_area_z
 
             # Set the FreeShapeoko GRBL post-processor
-            post_processor_path = os.path.join(
-                os.path.dirname(os.path.dirname(__file__)),
-                "post",
-                "freeshapeoko_grbl_post.py",
-            )
+            import freeshapeoko_path
+            post_processor_path = freeshapeoko_path.resource_path("post", "freeshapeoko_grbl_post.py")
 
             if os.path.exists(post_processor_path):
                 job.PostProcessor = "freeshapeoko_grbl"

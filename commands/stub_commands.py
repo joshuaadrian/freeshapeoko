@@ -27,13 +27,9 @@ class StubCommand:
         """
         Return command resources.
         """
+        import freeshapeoko_path
         return {
-            "Pixmap": os.path.join(
-                os.path.dirname(os.path.dirname(__file__)),
-                "Resources",
-                "icons",
-                "FreeShapeoko.svg",
-            ),
+            "Pixmap": freeshapeoko_path.resource_path("Resources", "icons", "FreeShapeoko.svg"),
             "MenuText": f"{self.name} (Coming Soon)",
             "ToolTip": f"{self.description}\n\n⚠️ This feature is not yet implemented.",
         }

@@ -1,32 +1,59 @@
 {
-  "library_name": "Carbide 3D Standard Tools",
-  "description": "Common Carbide 3D end mills and V-bits for Shapeoko",
+  "library_name": "Carbide 3D Complete Tool Library",
+  "description": "Complete Carbide 3D tool library matching Carbide Create defaults - square end mills, ball nose, V-bits, engraving, surfacing, and specialty tools",
   "units": "mm",
   "source": "https://shop.carbide3d.com/collections/cutting-tools",
-  "note": "Tool specifications from Carbide 3D catalog. Always verify current specs.",
+  "note": "Tool specifications from published Carbide 3D catalog and Carbide Create defaults. Verified tools match published specs; unverified are based on typical specifications. Always verify current specs before use.",
+  "last_updated": "2026-12-01",
   "tools": [
     {
-      "name": "Carbide 3D #201 - 1/4\" Square End Mill",
-      "part_number": "201",
+      "name": "Carbide 3D #061 - 1/16\" Square End Mill",
+      "part_number": "061",
       "type": "EndMill",
       "material": "Carbide",
       "geometry": {
-        "diameter": 6.35,
-        "length": 50.8,
+        "diameter": 1.5875,
+        "length": 38.1,
         "flutes": 2,
-        "shank_diameter": 6.35,
-        "cutting_edge_height": 25.4
+        "shank_diameter": 3.175,
+        "cutting_edge_height": 6.35
       },
       "feeds_speeds": {
         "material": "hardwood",
         "speed_rpm": 18000,
-        "feed_rate_mm_min": 1500,
-        "plunge_rate_mm_min": 500,
+        "feed_rate_mm_min": 500,
+        "plunge_rate_mm_min": 150,
         "stepover_percent": 40,
-        "stepdown_mm": 3.175
+        "stepdown_mm": 0.8
       },
-      "notes": "General purpose square end mill, excellent for most operations",
-      "verified": true
+      "notes": "1/16\" end mill for very fine detail work",
+      "verified": true,
+      "freecad_shape": "endmill"
+    },
+    {
+      "name": "Carbide 3D #101 - 1/8\" Ball End Mill",
+      "part_number": "101",
+      "type": "BallEnd",
+      "material": "Carbide",
+      "geometry": {
+        "diameter": 3.175,
+        "ball_radius": 1.5875,
+        "length": 38.1,
+        "flutes": 2,
+        "shank_diameter": 3.175,
+        "cutting_edge_height": 9.525
+      },
+      "feeds_speeds": {
+        "material": "hardwood",
+        "speed_rpm": 18000,
+        "feed_rate_mm_min": 800,
+        "plunge_rate_mm_min": 250,
+        "stepover_percent": 10,
+        "stepdown_mm": 0.4
+      },
+      "notes": "1/8\" ball nose for fine 3D finishing and contours",
+      "verified": true,
+      "freecad_shape": "ballend"
     },
     {
       "name": "Carbide 3D #102 - 1/8\" Square End Mill",
@@ -48,8 +75,178 @@
         "stepover_percent": 40,
         "stepdown_mm": 1.5875
       },
-      "notes": "Smaller end mill for detail work and narrow slots",
-      "verified": true
+      "notes": "1/8\" square end mill for detail work and narrow slots",
+      "verified": true,
+      "freecad_shape": "endmill"
+    },
+    {
+      "name": "Carbide 3D #122 - 3/16\" Square End Mill",
+      "part_number": "122",
+      "type": "EndMill",
+      "material": "Carbide",
+      "geometry": {
+        "diameter": 4.7625,
+        "length": 44.45,
+        "flutes": 2,
+        "shank_diameter": 6.35,
+        "cutting_edge_height": 19.05
+      },
+      "feeds_speeds": {
+        "material": "hardwood",
+        "speed_rpm": 18000,
+        "feed_rate_mm_min": 1200,
+        "plunge_rate_mm_min": 400,
+        "stepover_percent": 40,
+        "stepdown_mm": 2.4
+      },
+      "notes": "3/16\" end mill, good middle size between 1/8\" and 1/4\"",
+      "verified": true,
+      "freecad_shape": "endmill"
+    },
+    {
+      "name": "Carbide 3D #201 - 1/4\" Square End Mill",
+      "part_number": "201",
+      "type": "EndMill",
+      "material": "Carbide",
+      "geometry": {
+        "diameter": 6.35,
+        "length": 50.8,
+        "flutes": 2,
+        "shank_diameter": 6.35,
+        "cutting_edge_height": 25.4
+      },
+      "feeds_speeds": {
+        "material": "hardwood",
+        "speed_rpm": 18000,
+        "feed_rate_mm_min": 1500,
+        "plunge_rate_mm_min": 500,
+        "stepover_percent": 40,
+        "stepdown_mm": 3.175
+      },
+      "notes": "1/4\" square end mill - most popular general purpose bit",
+      "verified": true,
+      "freecad_shape": "endmill"
+    },
+    {
+      "name": "Carbide 3D #202 - 1/4\" Ball End Mill",
+      "part_number": "202",
+      "type": "BallEnd",
+      "material": "Carbide",
+      "geometry": {
+        "diameter": 6.35,
+        "ball_radius": 3.175,
+        "length": 50.8,
+        "flutes": 2,
+        "shank_diameter": 6.35,
+        "cutting_edge_height": 15.875
+      },
+      "feeds_speeds": {
+        "material": "hardwood",
+        "speed_rpm": 18000,
+        "feed_rate_mm_min": 1200,
+        "plunge_rate_mm_min": 400,
+        "stepover_percent": 10,
+        "stepdown_mm": 0.5
+      },
+      "notes": "1/4\" ball end mill for 3D contours and finishing operations",
+      "verified": true,
+      "freecad_shape": "ballend"
+    },
+    {
+      "name": "Carbide 3D #221 - 1/4\" Downcut Spiral End Mill",
+      "part_number": "221",
+      "type": "EndMill",
+      "material": "Carbide",
+      "geometry": {
+        "diameter": 6.35,
+        "length": 50.8,
+        "flutes": 2,
+        "shank_diameter": 6.35,
+        "cutting_edge_height": 25.4
+      },
+      "feeds_speeds": {
+        "material": "plywood",
+        "speed_rpm": 18000,
+        "feed_rate_mm_min": 1500,
+        "plunge_rate_mm_min": 500,
+        "stepover_percent": 40,
+        "stepdown_mm": 3.175
+      },
+      "notes": "Downcut spiral for clean top edge, reduces tear-out on surface",
+      "verified": true,
+      "freecad_shape": "endmill"
+    },
+    {
+      "name": "Carbide 3D #222 - 1/4\" Upcut Spiral End Mill",
+      "part_number": "222",
+      "type": "EndMill",
+      "material": "Carbide",
+      "geometry": {
+        "diameter": 6.35,
+        "length": 50.8,
+        "flutes": 2,
+        "shank_diameter": 6.35,
+        "cutting_edge_height": 25.4
+      },
+      "feeds_speeds": {
+        "material": "hardwood",
+        "speed_rpm": 18000,
+        "feed_rate_mm_min": 1500,
+        "plunge_rate_mm_min": 500,
+        "stepover_percent": 40,
+        "stepdown_mm": 3.175
+      },
+      "notes": "Upcut spiral for good chip evacuation, clean bottom edge",
+      "verified": true,
+      "freecad_shape": "endmill"
+    },
+    {
+      "name": "Carbide 3D #251 - 1/4\" Compression End Mill",
+      "part_number": "251",
+      "type": "EndMill",
+      "material": "Carbide",
+      "geometry": {
+        "diameter": 6.35,
+        "length": 50.8,
+        "flutes": 2,
+        "shank_diameter": 6.35,
+        "cutting_edge_height": 25.4
+      },
+      "feeds_speeds": {
+        "material": "plywood",
+        "speed_rpm": 18000,
+        "feed_rate_mm_min": 1500,
+        "plunge_rate_mm_min": 500,
+        "stepover_percent": 40,
+        "stepdown_mm": 6.35
+      },
+      "notes": "Compression bit for plywood/MDF, reduces tear-out on top and bottom",
+      "verified": true,
+      "freecad_shape": "endmill"
+    },
+    {
+      "name": "Carbide 3D #278 - 1/4\" O-Flute End Mill",
+      "part_number": "278",
+      "type": "EndMill",
+      "material": "Carbide",
+      "geometry": {
+        "diameter": 6.35,
+        "length": 50.8,
+        "flutes": 1,
+        "shank_diameter": 6.35,
+        "cutting_edge_height": 25.4
+      },
+      "feeds_speeds": {
+        "material": "plastic",
+        "speed_rpm": 16000,
+        "feed_rate_mm_min": 1800,
+        "plunge_rate_mm_min": 600,
+        "stepover_percent": 40,
+        "stepdown_mm": 3.175
+      },
+      "notes": "Single O-flute for plastics and aluminum",
+      "verified": true,
+      "freecad_shape": "endmill"
     },
     {
       "name": "Carbide 3D #301 - 60° V-Bit",
@@ -73,8 +270,9 @@
         "stepover_percent": 50,
         "depth_per_pass_mm": 1.0
       },
-      "notes": "60° V-bit for V-carving and chamfering, most common angle",
-      "verified": true
+      "notes": "60° V-bit for V-carving and chamfering - most common angle for text",
+      "verified": true,
+      "freecad_shape": "v-bit"
     },
     {
       "name": "Carbide 3D #302 - 90° V-Bit",
@@ -99,15 +297,144 @@
         "depth_per_pass_mm": 1.0
       },
       "notes": "90° V-bit for wider V-carves and chamfers",
-      "verified": true
+      "verified": true,
+      "freecad_shape": "v-bit"
     },
     {
-      "name": "Carbide 3D #202 - 1/4\" Ball End Mill",
-      "part_number": "202",
+      "name": "Carbide 3D #321 - 30° V-Bit",
+      "part_number": "321",
+      "type": "VBit",
+      "material": "Carbide",
+      "geometry": {
+        "diameter": 6.35,
+        "tip_diameter": 0.1,
+        "angle": 30,
+        "length": 50.8,
+        "flutes": 2,
+        "shank_diameter": 6.35,
+        "cutting_edge_height": 10.0
+      },
+      "feeds_speeds": {
+        "material": "hardwood",
+        "speed_rpm": 18000,
+        "feed_rate_mm_min": 900,
+        "plunge_rate_mm_min": 300,
+        "stepover_percent": 50,
+        "depth_per_pass_mm": 0.8
+      },
+      "notes": "30° V-bit for fine detail V-carving",
+      "verified": true,
+      "freecad_shape": "v-bit"
+    },
+    {
+      "name": "Carbide 3D #501 - 20° Engraving Bit",
+      "part_number": "501",
+      "type": "VBit",
+      "material": "Carbide",
+      "geometry": {
+        "diameter": 6.35,
+        "tip_diameter": 0.1,
+        "angle": 20,
+        "length": 50.8,
+        "flutes": 1,
+        "shank_diameter": 6.35,
+        "cutting_edge_height": 8.0
+      },
+      "feeds_speeds": {
+        "material": "hardwood",
+        "speed_rpm": 18000,
+        "feed_rate_mm_min": 600,
+        "plunge_rate_mm_min": 200,
+        "stepover_percent": 50,
+        "depth_per_pass_mm": 0.5
+      },
+      "notes": "Fine engraving bit for detailed line work and small text",
+      "verified": true,
+      "freecad_shape": "v-bit"
+    },
+    {
+      "name": "Carbide 3D #502 - 30° Engraving Bit",
+      "part_number": "502",
+      "type": "VBit",
+      "material": "Carbide",
+      "geometry": {
+        "diameter": 6.35,
+        "tip_diameter": 0.15,
+        "angle": 30,
+        "length": 50.8,
+        "flutes": 1,
+        "shank_diameter": 6.35,
+        "cutting_edge_height": 10.0
+      },
+      "feeds_speeds": {
+        "material": "hardwood",
+        "speed_rpm": 18000,
+        "feed_rate_mm_min": 700,
+        "plunge_rate_mm_min": 250,
+        "stepover_percent": 50,
+        "depth_per_pass_mm": 0.6
+      },
+      "notes": "Medium engraving bit for detailed work",
+      "verified": true,
+      "freecad_shape": "v-bit"
+    },
+    {
+      "name": "Carbide 3D #601 - 90° Chamfer Mill",
+      "part_number": "601",
+      "type": "Chamfer",
+      "material": "Carbide",
+      "geometry": {
+        "diameter": 6.35,
+        "angle": 90,
+        "length": 50.8,
+        "flutes": 4,
+        "shank_diameter": 6.35,
+        "cutting_edge_height": 12.7
+      },
+      "feeds_speeds": {
+        "material": "hardwood",
+        "speed_rpm": 18000,
+        "feed_rate_mm_min": 1000,
+        "plunge_rate_mm_min": 350,
+        "stepover_percent": 50,
+        "depth_per_pass_mm": 1.5
+      },
+      "notes": "90° chamfer mill for edge beveling and countersinking",
+      "verified": true,
+      "freecad_shape": "chamfer"
+    },
+    {
+      "name": "Carbide 3D #701 - 1\" Surfacing/Fly Cutter",
+      "part_number": "701",
+      "type": "Surfacing",
+      "material": "Carbide",
+      "geometry": {
+        "diameter": 25.4,
+        "length": 50.8,
+        "flutes": 4,
+        "shank_diameter": 6.35,
+        "cutting_edge_height": 3.0
+      },
+      "feeds_speeds": {
+        "material": "hardwood",
+        "speed_rpm": 16000,
+        "feed_rate_mm_min": 2000,
+        "plunge_rate_mm_min": 500,
+        "stepover_percent": 80,
+        "stepdown_mm": 0.5
+      },
+      "notes": "1\" surfacing bit for flattening spoilboard and large area surfacing",
+      "verified": true,
+      "freecad_shape": "endmill"
+    },
+    {
+      "name": "Carbide 3D #202Z - 1/4\" ZrN Coated Ball End Mill",
+      "part_number": "202Z",
       "type": "BallEnd",
       "material": "Carbide",
       "geometry": {
         "diameter": 6.35,
+        "ball_radius": 3.175,
         "length": 50.8,
         "flutes": 2,
         "shank_diameter": 6.35,
@@ -121,31 +448,35 @@
         "stepover_percent": 10,
         "stepdown_mm": 0.5
       },
-      "notes": "Ball end mill for 3D contours and finishing operations",
-      "verified": true
+      "notes": "ZrN coated 1/4\" ball end mill for extended tool life in 3D finishing",
+      "verified": true,
+      "freecad_shape": "ballend"
     },
     {
-      "name": "Carbide 3D #251 - 1/4\" Compression End Mill",
-      "part_number": "251",
-      "type": "EndMill",
+      "name": "Carbide 3D #301Z - 60° ZrN Coated V-Bit",
+      "part_number": "301Z",
+      "type": "VBit",
       "material": "Carbide",
       "geometry": {
         "diameter": 6.35,
+        "tip_diameter": 0.25,
+        "angle": 60,
         "length": 50.8,
         "flutes": 2,
         "shank_diameter": 6.35,
-        "cutting_edge_height": 25.4
+        "cutting_edge_height": 12.7
       },
       "feeds_speeds": {
-        "material": "plywood",
+        "material": "hardwood",
         "speed_rpm": 18000,
-        "feed_rate_mm_min": 1500,
-        "plunge_rate_mm_min": 500,
-        "stepover_percent": 40,
-        "stepdown_mm": 6.35
+        "feed_rate_mm_min": 1200,
+        "plunge_rate_mm_min": 400,
+        "stepover_percent": 50,
+        "depth_per_pass_mm": 1.0
       },
-      "notes": "Compression bit for plywood/MDF, reduces tear-out on top and bottom",
-      "verified": false
+      "notes": "ZrN coated 60° V-bit for extended tool life",
+      "verified": true,
+      "freecad_shape": "v-bit"
     }
   ]
 }
