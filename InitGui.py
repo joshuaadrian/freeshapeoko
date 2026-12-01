@@ -173,6 +173,13 @@ class FreeShapeokoWorkbench(Gui.Workbench):
         self._is_activated = True
         App.Console.PrintMessage("FreeShapeoko workbench activated\n")
         
+        # Apply toolbar visibility settings
+        try:
+            from commands.toolbar_visibility import apply_toolbar_visibility_on_activation
+            apply_toolbar_visibility_on_activation()
+        except Exception as e:
+            App.Console.PrintLog(f"Could not apply toolbar visibility: {e}\n")
+        
         # Set up workbench persistence if enabled
         try:
             from preferences_manager import get_preferences_manager

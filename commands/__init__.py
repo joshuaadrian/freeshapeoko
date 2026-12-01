@@ -17,6 +17,7 @@ try:
     import commands.contour_wizard
     import commands.pocket_wizard
     import commands.post_gcode
+    import commands.toolbar_visibility
 except Exception as e:
     import FreeCAD as App
     App.Console.PrintError(f"Failed to import FreeShapeoko commands: {e}\n")
@@ -63,6 +64,8 @@ def get_menu_commands():
         ["3D Finish Wizard (Coming Soon)", "FreeShapeoko_3DFinishWizard"],
         "Separator",
         "FreeShapeoko_PostGcode",
+        "Separator",
+        "FreeShapeoko_ToggleToolbars",
         "Separator",
         ["Machine Control (Coming Soon)", "FreeShapeoko_MachineControl"],
     ]

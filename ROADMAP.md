@@ -63,7 +63,7 @@ The first release establishes the core infrastructure:
   - Step highlighting and progress tracking
   - Context-sensitive help
   
-- [ ] **Toolbar visibility control**
+- [x] **Toolbar visibility control** ✅
   - Hide/show non-Shapeoko toolbars in simplified mode
   - Quick toggle between simplified and expert modes
   - Remember mode preference per profile

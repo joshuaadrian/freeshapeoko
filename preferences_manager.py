@@ -25,6 +25,7 @@ class PreferencesManager:
             "use_light_theme": True,  # Default: light theme on
             "previous_stylesheet": None,  # Store previous StyleSheet value
             "previous_theme_colors": None,  # Store previous 3D view colors
+            "simplified_toolbars": True,  # Default: show only FreeShapeoko toolbars
         }
         self._loaded = False
         self._previous_palette = None  # Store previous QPalette for restoration
@@ -395,6 +396,17 @@ class PreferencesManager:
                 App.Console.PrintLog(f"FreeShapeoko: Could not restore AutoloadModule: {e}\n")
             except:
                 pass
+    
+    def get_simplified_toolbars(self):
+        """Check if simplified toolbar mode is enabled."""
+        self.load()
+        return self._preferences.get("simplified_toolbars", True)
+    
+    def set_simplified_toolbars(self, enabled):
+        """Enable or disable simplified toolbar mode."""
+        self.load()
+        self._preferences["simplified_toolbars"] = enabled
+        self.save()
 
 
 # Global instance
