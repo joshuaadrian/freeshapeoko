@@ -291,6 +291,7 @@ class MachineProfileManager:
     def __init__(self):
         self.profiles = {}
         self.active_profile_name = None
+        self._last_stock_dimensions = None
         self.config_path = self._get_config_path()
         self.load()
 
@@ -314,6 +315,7 @@ class MachineProfileManager:
                     for name, profile_data in data.get("profiles", {}).items()
                 }
                 self.active_profile_name = data.get("active_profile")
+                self._last_stock_dimensions = data.get("last_stock_dimensions")
 
                 App.Console.PrintLog(
                     f"Loaded {len(self.profiles)} machine profile(s)\n"
@@ -321,6 +323,7 @@ class MachineProfileManager:
             except Exception as e:
                 App.Console.PrintError(f"Error loading machine profiles: {e}\n")
                 self.profiles = {}
+                self._last_stock_dimensions = None
 
         # Ensure at least one profile exists
         if not self.profiles:
@@ -335,6 +338,7 @@ class MachineProfileManager:
                     for name, profile in self.profiles.items()
                 },
                 "active_profile": self.active_profile_name,
+                "last_stock_dimensions": getattr(self, "_last_stock_dimensions", None),
             }
 
             with open(self.config_path, "w") as f:
@@ -404,6 +408,25 @@ class MachineProfileManager:
     def get_preset_info(self, preset_id):
         """Get information about a preset."""
         return MACHINE_PRESETS.get(preset_id)
+
+    def save_last_stock_dimensions(self, dimensions):
+        """
+        Save the last used stock dimensions.
+        
+        Args:
+            dimensions: dict with "length", "width", "height" in mm
+        """
+        self._last_stock_dimensions = dimensions
+        self.save()
+
+    def get_last_stock_dimensions(self):
+        """
+        Get the last used stock dimensions.
+        
+        Returns:
+            dict with "length", "width", "height" in mm, or None
+        """
+        return getattr(self, "_last_stock_dimensions", None)
 
 
 # Global profile manager instance

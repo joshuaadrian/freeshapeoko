@@ -244,7 +244,7 @@ class NewProjectCommand:
             if clicked == sketch_btn:
                 Gui.runCommand("Sketcher_NewSketch")
             elif clicked == import_btn:
-                Gui.runCommand("Std_Import")
+                Gui.runCommand("FreeShapeoko_ImportArtwork")
         except Exception:
             App.Console.PrintMessage("Create a sketch or import artwork to begin your 2D design\n")
 
@@ -368,11 +368,43 @@ class NewProjectDialog(QtGui.QDialog):
 
         # Stock configuration
         stock_group = QtGui.QGroupBox("Stock Dimensions")
-        stock_layout = QtGui.QFormLayout()
+        stock_layout = QtGui.QVBoxLayout()
 
+        # Stock presets
+        preset_layout = QtGui.QHBoxLayout()
+        preset_label = QtGui.QLabel("Preset:")
+        preset_layout.addWidget(preset_label)
+        
+        self.preset_combo = QtGui.QComboBox()
+        self.preset_combo.addItem("Custom", None)
+        self.preset_combo.addItem("12\" × 12\" × 3/4\" Plywood", (304.8, 304.8, 19.05))
+        self.preset_combo.addItem("12\" × 12\" × 1/2\" Plywood", (304.8, 304.8, 12.7))
+        self.preset_combo.addItem("24\" × 24\" × 3/4\" Plywood", (609.6, 609.6, 19.05))
+        self.preset_combo.addItem("12\" × 8\" × 3/4\" Board", (304.8, 203.2, 19.05))
+        self.preset_combo.addItem("12\" × 12\" × 3/4\" MDF", (304.8, 304.8, 19.05))
+        self.preset_combo.addItem("12\" × 12\" × 1/2\" MDF", (304.8, 304.8, 12.7))
+        self.preset_combo.addItem("24\" × 48\" × 3/4\" Sheet", (609.6, 1219.2, 19.05))
+        self.preset_combo.addItem("24\" × 48\" × 1/2\" Sheet", (609.6, 1219.2, 12.7))
+        self.preset_combo.addItem("6\" × 48\" × 3/4\" Board", (152.4, 1219.2, 19.05))
+        self.preset_combo.addItem("Last Used", "last_used")
+        self.preset_combo.currentIndexChanged.connect(self.on_preset_changed)
+        preset_layout.addWidget(self.preset_combo, 1)
+        stock_layout.addLayout(preset_layout)
+
+        # Dimension inputs
+        dims_layout = QtGui.QFormLayout()
+        
         # Get default dimensions in mm (internal)
         profile = self.profile_manager.get_active_profile()
-        defaults_mm = self.units_manager.get_default_stock_dimensions(profile)
+        
+        # Try to load last used dimensions
+        last_used = self.profile_manager.get_last_stock_dimensions()
+        if last_used:
+            defaults_mm = last_used
+            # Select "Last Used" preset
+            self.preset_combo.setCurrentIndex(self.preset_combo.findData("last_used"))
+        else:
+            defaults_mm = self.units_manager.get_default_stock_dimensions(profile)
         
         # Convert to display units
         default_length = self.units_manager.mm_to_display(defaults_mm["length"])
@@ -387,21 +419,26 @@ class NewProjectDialog(QtGui.QDialog):
         self.length_spin.setValue(default_length)
         self.length_spin.setSuffix(unit_suffix)
         self.length_spin.setDecimals(decimals)
-        stock_layout.addRow("Length (X):", self.length_spin)
+        self.length_spin.valueChanged.connect(self.on_dimension_changed)
+        dims_layout.addRow("Length (X):", self.length_spin)
 
         self.width_spin = QtGui.QDoubleSpinBox()
         self.width_spin.setRange(0.001, 10000.0)
         self.width_spin.setValue(default_width)
         self.width_spin.setSuffix(unit_suffix)
         self.width_spin.setDecimals(decimals)
-        stock_layout.addRow("Width (Y):", self.width_spin)
+        self.width_spin.valueChanged.connect(self.on_dimension_changed)
+        dims_layout.addRow("Width (Y):", self.width_spin)
 
         self.height_spin = QtGui.QDoubleSpinBox()
         self.height_spin.setRange(0.001, 1000.0)
         self.height_spin.setValue(default_thickness)
         self.height_spin.setSuffix(unit_suffix)
         self.height_spin.setDecimals(decimals)
-        stock_layout.addRow("Thickness (Z):", self.height_spin)
+        self.height_spin.valueChanged.connect(self.on_dimension_changed)
+        dims_layout.addRow("Thickness (Z):", self.height_spin)
+
+        stock_layout.addLayout(dims_layout)
 
         stock_group.setLayout(stock_layout)
         layout.addWidget(stock_group)
@@ -426,6 +463,43 @@ class NewProjectDialog(QtGui.QDialog):
 
         self.setLayout(layout)
         self.resize(500, 520)
+
+    def on_preset_changed(self, index):
+        """Handle stock preset selection."""
+        if self._updating_units:
+            return
+        
+        preset_data = self.preset_combo.itemData(index)
+        
+        if preset_data == "last_used":
+            # Load last used dimensions
+            last_used = self.profile_manager.get_last_stock_dimensions()
+            if last_used:
+                self._updating_units = True
+                try:
+                    self.length_spin.setValue(self.units_manager.mm_to_display(last_used["length"]))
+                    self.width_spin.setValue(self.units_manager.mm_to_display(last_used["width"]))
+                    self.height_spin.setValue(self.units_manager.mm_to_display(last_used["height"]))
+                finally:
+                    self._updating_units = False
+        elif preset_data is not None:
+            # Apply preset dimensions (already in mm)
+            length_mm, width_mm, height_mm = preset_data
+            self._updating_units = True
+            try:
+                self.length_spin.setValue(self.units_manager.mm_to_display(length_mm))
+                self.width_spin.setValue(self.units_manager.mm_to_display(width_mm))
+                self.height_spin.setValue(self.units_manager.mm_to_display(height_mm))
+            finally:
+                self._updating_units = False
+
+    def on_dimension_changed(self):
+        """Handle manual dimension change - switch to Custom preset."""
+        if not self._updating_units:
+            # User manually changed dimensions, switch to Custom
+            self.preset_combo.blockSignals(True)
+            self.preset_combo.setCurrentIndex(0)  # Custom
+            self.preset_combo.blockSignals(False)
 
     def on_units_changed(self, checked):
         """Handle units toggle - convert existing values."""
@@ -486,11 +560,16 @@ class NewProjectDialog(QtGui.QDialog):
 
     def get_stock_dimensions(self):
         """Return the stock dimensions as a dict in mm (internal units)."""
-        return {
+        dims = {
             "length": self.units_manager.display_to_mm(self.length_spin.value()),
             "width": self.units_manager.display_to_mm(self.width_spin.value()),
             "height": self.units_manager.display_to_mm(self.height_spin.value()),
         }
+        
+        # Save as last used
+        self.profile_manager.save_last_stock_dimensions(dims)
+        
+        return dims
 
 
 # Register the command
