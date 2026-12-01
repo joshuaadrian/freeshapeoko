@@ -284,64 +284,72 @@ class VCarveWizardCommand:
             )
 
     def _get_or_create_tool_controller(self, job, tool_number, tool_data):
-        """Get existing tool controller or create a new one."""
+        """Get existing tool controller or create a new one using ToolBit.from_dict."""
         # Check if tool controller already exists
         for tc in job.Tools.Group:
             if hasattr(tc, "ToolNumber") and tc.ToolNumber == tool_number:
                 return tc
 
-        # Create new tool controller
+        # Create new tool controller using ToolBit.from_dict (FreeCAD 1.1 proven recipe)
         try:
+            from Path.Tool.toolbit.models.base import ToolBit
             from Path.Tool import Controller as PathToolController
             
+            doc = App.ActiveDocument
             tool_name = tool_data.get("name", f"Tool {tool_number}")
+            
+            # Map Carbide tool types to FreeCAD shape files
+            tool_type = tool_data.get("type", "EndMill")
+            shape_map = {
+                "EndMill": "endmill.fcstd",
+                "BallEnd": "ballend.fcstd",
+                "VBit": "v-bit.fcstd",  # Note: hyphen, not underscore
+            }
+            shape_file = shape_map.get(tool_type, "endmill.fcstd")
+            
+            # Build parameter dict with UNIT STRINGS (required by ToolBit.from_dict)
+            diameter_mm = tool_data.get("diameter", 6.35)
+            params = {
+                "Diameter": f"{diameter_mm} mm",
+                "Flutes": tool_data.get("flutes", 2),  # Integer, no unit
+            }
+            
+            # Add shape-specific parameters
+            if tool_type == "VBit":
+                params["CuttingEdgeAngle"] = f"{tool_data.get('angle', 90)} °"  # Note: degree symbol
+                params["TipDiameter"] = f"{tool_data.get('tip_diameter', 0.1)} mm"
+            elif tool_type == "BallEnd":
+                # Ball nose specific
+                pass  # Diameter is enough for ball end
+            
+            # Create ToolBit from dict
+            tb = ToolBit.from_dict({
+                "name": tool_name,
+                "shape": shape_file,
+                "parameter": params,
+                "attribute": {}
+            })
+            
+            # Attach to document
+            tool = tb.attach_to_doc(doc=doc)
+            
+            # Create tool controller with the tool
             tc = PathToolController.Create(
                 name=f"TC: {tool_name}",
-                tool=None,
+                tool=tool,
                 toolNumber=tool_number
             )
             
             if not tc:
                 raise RuntimeError("ToolController.Create returned None")
             
-            # Set tool properties from tool_data
-            if tool_data and hasattr(tc, "Tool") and tc.Tool:
-                tool = tc.Tool
-                
-                # V-bit MUST have Shape set to "v-bit" for Vcarve operation to work
-                if hasattr(tool, "Shape"):
-                    tool.Shape = "v-bit"
-                
-                # V-bit specific geometry - CRITICAL for V-carve path generation
-                if hasattr(tool, "Diameter") and "diameter" in tool_data:
-                    tool.Diameter = tool_data["diameter"]
-                
-                # CuttingEdgeAngle is REQUIRED for V-carve operations
-                if hasattr(tool, "CuttingEdgeAngle") and "angle" in tool_data:
-                    tool.CuttingEdgeAngle = tool_data["angle"]
-                elif "angle" in tool_data:
-                    # Try setting it even if hasattr fails (might be a property)
-                    try:
-                        tool.CuttingEdgeAngle = tool_data["angle"]
-                    except:
-                        App.Console.PrintWarning(f"Could not set CuttingEdgeAngle on tool\n")
-                
-                if hasattr(tool, "TipDiameter") and "tip_diameter" in tool_data:
-                    tool.TipDiameter = tool_data["tip_diameter"]
-                if hasattr(tool, "Flutes") and "flutes" in tool_data:
-                    tool.Flutes = tool_data["flutes"]
-                if hasattr(tool, "CuttingEdgeHeight") and "cutting_edge_height" in tool_data:
-                    tool.CuttingEdgeHeight = tool_data["cutting_edge_height"]
-                if hasattr(tool, "Material") and "material" in tool_data:
-                    tool.Material = tool_data["material"]
-                
-                # Set feeds and speeds on the controller
-                if "speed_rpm" in tool_data:
-                    tc.SpindleSpeed = tool_data["speed_rpm"]
-                if "feed_rate_mm_min" in tool_data:
-                    tc.HorizFeed = tool_data["feed_rate_mm_min"]
-                if "plunge_rate_mm_min" in tool_data:
-                    tc.VertFeed = tool_data["plunge_rate_mm_min"]
+            # Set feeds and speeds on the controller
+            if "speed_rpm" in tool_data:
+                tc.SpindleSpeed = tool_data["speed_rpm"]
+            if "feed_rate_mm_min" in tool_data:
+                tc.HorizFeed = tool_data["feed_rate_mm_min"]
+            if "plunge_rate_mm_min" in tool_data:
+                tc.VertFeed = tool_data["plunge_rate_mm_min"]
             
             # Add to job's Tools group
             if hasattr(job, "Tools") and job.Tools:
@@ -540,6 +548,7 @@ class VCarveWizardDialog(QtGui.QDialog):
             "tool_number": self.tool_combo.currentIndex() + 1,
             "tool_data": {
                 "name": tool.get("name", "Tool"),
+                "type": tool.get("type", "VBit"),
                 "diameter": tool["geometry"]["diameter"],
                 "angle": tool["geometry"]["angle"],
                 "tip_diameter": tool["geometry"]["tip_diameter"],

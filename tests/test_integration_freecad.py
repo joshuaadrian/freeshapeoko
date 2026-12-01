@@ -33,29 +33,56 @@ except ImportError:
     print("Install FreeCAD 1.1+ or run with: FreeCADCmd tests/test_integration_freecad.py")
 
 
-def set_tool_diameter(tc, diameter_mm):
+def create_tool_controller(doc, job, name, tool_number, shape_file, diameter_mm, flutes=2, **kwargs):
     """
-    Set tool diameter on a ToolController.
-    
-    FreeCAD 1.1 Path operations use ToolBit diameter for path compensation.
-    This ensures the diameter is properly set on the Tool/ToolBit object.
+    Create a ToolController using ToolBit.from_dict (FreeCAD 1.1 proven recipe).
     
     Args:
-        tc: ToolController object
-        diameter_mm: Diameter in millimeters (e.g., 6.35 for 1/4")
+        doc: FreeCAD document
+        job: Path Job object
+        name: Tool name
+        tool_number: Tool number (1, 2, etc.)
+        shape_file: Shape file (endmill.fcstd, ballend.fcstd, v-bit.fcstd, etc.)
+        diameter_mm: Diameter in millimeters
+        flutes: Number of flutes (required for attach)
+        **kwargs: Additional parameters (angle, tip_diameter for V-bits)
+    
+    Returns:
+        ToolController object
     """
-    if hasattr(tc, "Tool") and tc.Tool:
-        # Set diameter on the ToolBit
-        if hasattr(tc.Tool, "Diameter"):
-            tc.Tool.Diameter = diameter_mm
-        # Also try setting on Parameter dict if it exists
-        if hasattr(tc.Tool, "Parameter"):
-            try:
-                params = tc.Tool.Parameter
-                if hasattr(params, "__setitem__"):
-                    params["Diameter"] = diameter_mm
-            except:
-                pass
+    from Path.Tool.toolbit.models.base import ToolBit
+    from Path.Tool import Controller as PathToolController
+    
+    # Build parameter dict with UNIT STRINGS
+    params = {
+        "Diameter": f"{diameter_mm} mm",
+        "Flutes": flutes,
+    }
+    
+    # Add shape-specific parameters
+    if "angle" in kwargs:
+        params["CuttingEdgeAngle"] = f"{kwargs['angle']} °"
+    if "tip_diameter" in kwargs:
+        params["TipDiameter"] = f"{kwargs['tip_diameter']} mm"
+    
+    # Create ToolBit from dict
+    tb = ToolBit.from_dict({
+        "name": name,
+        "shape": shape_file,
+        "parameter": params,
+        "attribute": {}
+    })
+    
+    # Attach to document
+    tool = tb.attach_to_doc(doc=doc)
+    
+    # Create tool controller with the tool
+    tc = PathToolController.Create(name, tool=tool, toolNumber=tool_number)
+    tc.SpindleSpeed = kwargs.get("spindle_speed", 18000)
+    tc.HorizFeed = kwargs.get("horiz_feed", 1500)
+    tc.VertFeed = kwargs.get("vert_feed", 500)
+    
+    return tc
 
 
 def patch_user_input_for_tc(tc):
@@ -207,17 +234,15 @@ class TestProfileOperation(unittest.TestCase):
 
         # Create TWO tool controllers to test PathUtils.findToolController bug fix
         # Job.Create adds a default TC, so with 2+ TCs headless op creation would crash
-        tc1 = PathToolController.Create("TC: 1/8 EM", tool=None, toolNumber=1)
-        tc1.SpindleSpeed = 18000
-        tc1.HorizFeed = 1000
-        tc1.VertFeed = 300
-        set_tool_diameter(tc1, 3.175)  # 1/8" = 3.175mm
+        tc1 = create_tool_controller(
+            self.doc, self.job, "TC: 1/8 EM", 1, "endmill.fcstd", 3.175,
+            spindle_speed=18000, horiz_feed=1000, vert_feed=300
+        )
         
-        tc2 = PathToolController.Create("TC: 1/4 EM", tool=None, toolNumber=2)
-        tc2.SpindleSpeed = 18000
-        tc2.HorizFeed = 1500
-        tc2.VertFeed = 500
-        set_tool_diameter(tc2, 6.35)  # 1/4" = 6.35mm
+        tc2 = create_tool_controller(
+            self.doc, self.job, "TC: 1/4 EM", 2, "endmill.fcstd", 6.35,
+            spindle_speed=18000, horiz_feed=1500, vert_feed=500
+        )
         
         self.job.Tools.Group = self.job.Tools.Group + [tc1, tc2]
         self.doc.recompute()
@@ -337,17 +362,15 @@ class TestPocketOperation(unittest.TestCase):
             self.skipTest("Path.Op.PocketShape not available")
 
         # Create TWO tool controllers to test PathUtils.findToolController bug fix
-        tc1 = PathToolController.Create("TC: 1/8 EM", tool=None, toolNumber=1)
-        tc1.SpindleSpeed = 18000
-        tc1.HorizFeed = 1000
-        tc1.VertFeed = 300
-        set_tool_diameter(tc1, 3.175)  # 1/8" = 3.175mm
+        tc1 = create_tool_controller(
+            self.doc, self.job, "TC: 1/8 EM", 1, "endmill.fcstd", 3.175,
+            spindle_speed=18000, horiz_feed=1000, vert_feed=300
+        )
         
-        tc2 = PathToolController.Create("TC: 1/4 EM", tool=None, toolNumber=2)
-        tc2.SpindleSpeed = 18000
-        tc2.HorizFeed = 1500
-        tc2.VertFeed = 500
-        set_tool_diameter(tc2, 6.35)  # 1/4" = 6.35mm
+        tc2 = create_tool_controller(
+            self.doc, self.job, "TC: 1/4 EM", 2, "endmill.fcstd", 6.35,
+            spindle_speed=18000, horiz_feed=1500, vert_feed=500
+        )
         
         self.job.Tools.Group = self.job.Tools.Group + [tc1, tc2]
         self.doc.recompute()
@@ -535,17 +558,15 @@ class TestPostProcessor(unittest.TestCase):
         self.job.PostProcessorArgs = "--precision=4 --safe-z=10 --metric"
         
         # Create TWO tool controllers to test PathUtils.findToolController bug fix
-        tc1 = PathToolController.Create("TC: 1/8 EM", tool=None, toolNumber=1)
-        tc1.SpindleSpeed = 18000
-        tc1.HorizFeed = 1000
-        tc1.VertFeed = 300
-        set_tool_diameter(tc1, 3.175)  # 1/8" = 3.175mm
+        tc1 = create_tool_controller(
+            self.doc, self.job, "TC: 1/8 EM", 1, "endmill.fcstd", 3.175,
+            spindle_speed=18000, horiz_feed=1000, vert_feed=300
+        )
         
-        tc2 = PathToolController.Create("TC: 1/4 EM", tool=None, toolNumber=2)
-        tc2.SpindleSpeed = 18000
-        tc2.HorizFeed = 1500
-        tc2.VertFeed = 500
-        set_tool_diameter(tc2, 6.35)  # 1/4" = 6.35mm
+        tc2 = create_tool_controller(
+            self.doc, self.job, "TC: 1/4 EM", 2, "endmill.fcstd", 6.35,
+            spindle_speed=18000, horiz_feed=1500, vert_feed=500
+        )
         
         self.job.Tools.Group = self.job.Tools.Group + [tc1, tc2]
         self.doc.recompute()
@@ -711,17 +732,15 @@ class TestImperialUnits(unittest.TestCase):
         self.job.PostProcessorArgs = "--precision=4 --safe-z=0.5 --imperial"
         
         # Create TWO tool controllers to test PathUtils.findToolController bug fix
-        tc1 = PathToolController.Create("TC: 1/8", tool=None, toolNumber=1)
-        tc1.SpindleSpeed = 18000
-        tc1.HorizFeed = 1000
-        tc1.VertFeed = 300
-        set_tool_diameter(tc1, 3.175)  # 1/8" = 3.175mm
+        tc1 = create_tool_controller(
+            self.doc, self.job, "TC: 1/8", 1, "endmill.fcstd", 3.175,
+            spindle_speed=18000, horiz_feed=1000, vert_feed=300
+        )
         
-        tc2 = PathToolController.Create("TC: 1/4", tool=None, toolNumber=2)
-        tc2.SpindleSpeed = 18000
-        tc2.HorizFeed = 1500
-        tc2.VertFeed = 500
-        set_tool_diameter(tc2, 6.35)  # 1/4" = 6.35mm
+        tc2 = create_tool_controller(
+            self.doc, self.job, "TC: 1/4", 2, "endmill.fcstd", 6.35,
+            spindle_speed=18000, horiz_feed=1500, vert_feed=500
+        )
         
         self.job.Tools.Group = self.job.Tools.Group + [tc1, tc2]
         self.doc.recompute()
@@ -872,17 +891,15 @@ class TestDrillingOperation(unittest.TestCase):
             self.skipTest("Path.Op.Drilling not available")
 
         # Create TWO tool controllers to test PathUtils.findToolController bug fix
-        tc1 = PathToolController.Create("TC: 1/8 EM", tool=None, toolNumber=1)
-        tc1.SpindleSpeed = 18000
-        tc1.HorizFeed = 1000
-        tc1.VertFeed = 300
-        set_tool_diameter(tc1, 3.175)  # 1/8" = 3.175mm
+        tc1 = create_tool_controller(
+            self.doc, self.job, "TC: 1/8 EM", 1, "endmill.fcstd", 3.175,
+            spindle_speed=18000, horiz_feed=1000, vert_feed=300
+        )
         
-        tc2 = PathToolController.Create("TC: 1/4 EM", tool=None, toolNumber=2)
-        tc2.SpindleSpeed = 18000
-        tc2.HorizFeed = 1500
-        tc2.VertFeed = 500
-        set_tool_diameter(tc2, 6.35)  # 1/4" = 6.35mm
+        tc2 = create_tool_controller(
+            self.doc, self.job, "TC: 1/4 EM", 2, "endmill.fcstd", 6.35,
+            spindle_speed=18000, horiz_feed=1500, vert_feed=500
+        )
         
         self.job.Tools.Group = self.job.Tools.Group + [tc1, tc2]
         self.doc.recompute()
@@ -963,6 +980,58 @@ class TestDrillingOperation(unittest.TestCase):
         self.assertTrue(drilling_op.PeckEnabled, "PeckEnabled should be True")
         self.assertAlmostEqual(drilling_op.PeckDepth.Value, 2.0, places=2, 
                                msg="PeckDepth should be 2.0mm")
+        
+        # CRITICAL: Post-process and verify G-code has no canned cycles
+        # Drilling ops emit G81/G82/G83 which GRBL doesn't support
+        # Post-processor MUST expand them to G0/G1 moves
+        output_file = os.path.join(self.test_dir, "drilling_test.nc")
+        self.job.PostProcessor = "freeshapeoko_grbl"
+        self.job.PostProcessorArgs = "--precision=4 --safe-z=10 --metric"
+        self.job.PostProcessorOutputFile = output_file
+        
+        try:
+            from Path.Post.Processor import PostProcessorFactory
+            post_processor = PostProcessorFactory.get_post_processor(self.job, self.job.PostProcessor)
+            post_data = post_processor.export()
+            
+            with open(output_file, 'w') as f:
+                for subpart, gcode in post_data:
+                    f.write(gcode)
+            
+            # Read posted G-code
+            with open(output_file, 'r') as f:
+                gcode_content = f.read()
+            
+            print(f"\n[Drilling G-code Verification]")
+            print(f"  Output file: {output_file}")
+            print(f"  G-code length: {len(gcode_content)} bytes")
+            
+            # Assert NO canned cycles (G81/G82/G83)
+            self.assertNotIn("G81", gcode_content, "Posted G-code contains G81 (should be expanded)")
+            self.assertNotIn("G82", gcode_content, "Posted G-code contains G82 (should be expanded)")
+            self.assertNotIn("G83", gcode_content, "Posted G-code contains G83 (should be expanded)")
+            
+            # Assert HAS G1 moves to Z=-8 (or close to it)
+            # Find all G1 Z moves
+            import re
+            g1_z_pattern = r'G1.*Z([-+]?\d+\.?\d*)'
+            g1_z_moves = re.findall(g1_z_pattern, gcode_content)
+            g1_z_values = [float(z) for z in g1_z_moves]
+            
+            print(f"  G1 Z moves found: {len(g1_z_values)}")
+            if g1_z_values:
+                print(f"  Z values: min={min(g1_z_values):.3f}, max={max(g1_z_values):.3f}")
+            
+            # Should have G1 moves to around Z=-8 (drilling depth)
+            self.assertGreater(len(g1_z_values), 0, "No G1 Z moves found in drilling G-code")
+            
+            # Check that at least one G1 move goes to depth (Z=-8 or very close)
+            deep_moves = [z for z in g1_z_values if z < -7.5]  # Allow some tolerance
+            self.assertGreater(len(deep_moves), 0, 
+                              f"No G1 moves to drilling depth (expected Z~=-8, found Z min={min(g1_z_values) if g1_z_values else 'none'})")
+            
+        except ImportError:
+            print("[Drilling G-code Verification] Skipped - PostProcessorFactory not available")
 
 
 @unittest.skipUnless(FREECAD_AVAILABLE, "FreeCAD not available")
@@ -1010,27 +1079,17 @@ class TestVCarveOperation(unittest.TestCase):
             self.skipTest("Path.Op.Vcarve not available")
 
         # Create TWO tool controllers to test PathUtils.findToolController bug fix
-        tc1 = PathToolController.Create("TC: 60° V-bit", tool=None, toolNumber=1)
-        tc1.SpindleSpeed = 18000
-        tc1.HorizFeed = 1200
-        tc1.VertFeed = 400
-        set_tool_diameter(tc1, 6.35)  # 1/4" = 6.35mm
-        # Set V-bit properties - CRITICAL for V-carve
-        if hasattr(tc1.Tool, "Shape"):
-            tc1.Tool.Shape = "v-bit"
-        if hasattr(tc1.Tool, "CuttingEdgeAngle"):
-            tc1.Tool.CuttingEdgeAngle = 60.0
+        tc1 = create_tool_controller(
+            self.doc, self.job, "TC: 60° V-bit", 1, "v-bit.fcstd", 6.35,
+            spindle_speed=18000, horiz_feed=1200, vert_feed=400,
+            angle=60, tip_diameter=0.1
+        )
         
-        tc2 = PathToolController.Create("TC: 90° V-bit", tool=None, toolNumber=2)
-        tc2.SpindleSpeed = 18000
-        tc2.HorizFeed = 1200
-        tc2.VertFeed = 400
-        set_tool_diameter(tc2, 6.35)  # 1/4" = 6.35mm
-        # Set V-bit properties - CRITICAL for V-carve
-        if hasattr(tc2.Tool, "Shape"):
-            tc2.Tool.Shape = "v-bit"
-        if hasattr(tc2.Tool, "CuttingEdgeAngle"):
-            tc2.Tool.CuttingEdgeAngle = 90.0
+        tc2 = create_tool_controller(
+            self.doc, self.job, "TC: 90° V-bit", 2, "v-bit.fcstd", 6.35,
+            spindle_speed=18000, horiz_feed=1200, vert_feed=400,
+            angle=90, tip_diameter=0.1
+        )
         
         self.job.Tools.Group = self.job.Tools.Group + [tc1, tc2]
         self.doc.recompute()
