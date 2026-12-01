@@ -8,6 +8,8 @@ validates toolpaths against machine bounds, and saves G-code.
 # SPDX-License-Identifier: LGPL-2.1-or-later
 
 import os
+import re
+import tempfile
 import FreeCAD as App
 import FreeCADGui as Gui
 from PySide import QtGui, QtCore
@@ -17,6 +19,7 @@ import freeshapeoko_path
 sys.path.insert(0, freeshapeoko_path.mod_path())
 
 from machine_profiles import get_profile_manager
+from units_manager import get_units_manager
 
 
 class PostGcodeCommand:
@@ -71,16 +74,42 @@ class PostGcodeCommand:
         if not output_file:
             return
 
-        # Post-process
-        success = self._post_process(job, output_file)
+        # Post-process to temporary file first
+        temp_file = tempfile.NamedTemporaryFile(mode='w', suffix='.nc', delete=False)
+        temp_file.close()
         
-        if success:
-            QtGui.QMessageBox.information(
-                None,
-                "G-code Saved",
-                f"G-code successfully saved to:\n{output_file}\n\n"
-                f"File size: {os.path.getsize(output_file)} bytes"
-            )
+        success = self._post_process(job, temp_file.name)
+        
+        if not success:
+            try:
+                os.unlink(temp_file.name)
+            except:
+                pass
+            return
+        
+        # Show G-code review panel
+        try:
+            with open(temp_file.name, 'r') as f:
+                gcode_content = f.read()
+            
+            dialog = GcodeReviewDialog(job, gcode_content, output_file)
+            if dialog.exec_():
+                # User clicked Save - copy temp file to final location
+                import shutil
+                shutil.copy2(temp_file.name, output_file)
+                
+                QtGui.QMessageBox.information(
+                    None,
+                    "G-code Saved",
+                    f"G-code successfully saved to:\n{output_file}\n\n"
+                    f"File size: {os.path.getsize(output_file)} bytes"
+                )
+        finally:
+            # Clean up temp file
+            try:
+                os.unlink(temp_file.name)
+            except:
+                pass
 
     def IsActive(self):
         """Return True if there's an active document with a job."""
@@ -260,6 +289,248 @@ class PostGcodeCommand:
                 f"Could not generate G-code:\n{str(e)}",
             )
             return False
+
+
+class GcodeReviewDialog(QtGui.QDialog):
+    """
+    Dialog showing G-code review information before saving.
+    """
+
+    def __init__(self, job, gcode_content, output_file, parent=None):
+        super(GcodeReviewDialog, self).__init__(parent)
+        self.setWindowTitle("G-code Review")
+        self.job = job
+        self.gcode_content = gcode_content
+        self.output_file = output_file
+        self.units_manager = get_units_manager()
+        self.setup_ui()
+
+    def setup_ui(self):
+        """Set up the dialog UI."""
+        layout = QtGui.QVBoxLayout()
+        layout.setSpacing(15)
+
+        # Header
+        header = QtGui.QLabel("<h2>G-code Review</h2>")
+        header.setStyleSheet("QLabel { color: #2c5aa0; font-weight: bold; }")
+        layout.addWidget(header)
+
+        # File info
+        file_info = QtGui.QLabel(f"<b>Output file:</b> {self.output_file}")
+        file_info.setWordWrap(True)
+        layout.addWidget(file_info)
+
+        # Parse G-code
+        stats = self._parse_gcode()
+
+        # Statistics group
+        stats_group = QtGui.QGroupBox("G-code Statistics")
+        stats_layout = QtGui.QFormLayout()
+
+        stats_layout.addRow("Line count:", QtGui.QLabel(f"{stats['line_count']:,}"))
+        stats_layout.addRow("File size:", QtGui.QLabel(f"{stats['file_size']:,} bytes"))
+
+        stats_group.setLayout(stats_layout)
+        layout.addWidget(stats_group)
+
+        # Bounds group
+        bounds_group = QtGui.QGroupBox("Coordinate Bounds")
+        bounds_layout = QtGui.QVBoxLayout()
+
+        unit_label = self.units_manager.get_unit_label().strip()
+        bounds_text = f"<b>X:</b> {stats['x_min']:.3f} to {stats['x_max']:.3f}{unit_label}<br>"
+        bounds_text += f"<b>Y:</b> {stats['y_min']:.3f} to {stats['y_max']:.3f}{unit_label}<br>"
+        bounds_text += f"<b>Z:</b> {stats['z_min']:.3f} to {stats['z_max']:.3f}{unit_label}"
+
+        bounds_label = QtGui.QLabel(bounds_text)
+        bounds_layout.addWidget(bounds_label)
+
+        # Check bounds against machine profile
+        profile_manager = get_profile_manager()
+        profile = profile_manager.get_active_profile()
+
+        if profile:
+            x_range = stats['x_max'] - stats['x_min']
+            y_range = stats['y_max'] - stats['y_min']
+            z_range = stats['z_max'] - stats['z_min']
+
+            # Convert to mm for comparison
+            if stats['is_imperial']:
+                x_range_mm = x_range * 25.4
+                y_range_mm = y_range * 25.4
+                z_range_mm = abs(z_range) * 25.4
+            else:
+                x_range_mm = x_range
+                y_range_mm = y_range
+                z_range_mm = abs(z_range)
+
+            in_bounds, warnings = profile.check_bounds(x_range_mm, y_range_mm, z_range_mm)
+
+            if not in_bounds:
+                warning_text = "<b style='color: #d9534f;'>⚠ Warning: Exceeds machine capacity!</b><br>"
+                warning_text += "<br>".join(warnings)
+                warning_label = QtGui.QLabel(warning_text)
+                warning_label.setWordWrap(True)
+                warning_label.setStyleSheet("QLabel { background-color: #fff3cd; padding: 10px; border: 1px solid #ffc107; border-radius: 3px; }")
+                bounds_layout.addWidget(warning_label)
+            else:
+                ok_label = QtGui.QLabel("✓ Within machine capacity")
+                ok_label.setStyleSheet("QLabel { color: #5cb85c; }")
+                bounds_layout.addWidget(ok_label)
+
+        bounds_group.setLayout(bounds_layout)
+        layout.addWidget(bounds_group)
+
+        # Tools group
+        if stats['tools']:
+            tools_group = QtGui.QGroupBox("Tools Used")
+            tools_layout = QtGui.QVBoxLayout()
+
+            tools_text = ", ".join(f"T{t}" for t in sorted(stats['tools']))
+            tools_label = QtGui.QLabel(f"<b>Tool numbers:</b> {tools_text}")
+            tools_layout.addWidget(tools_label)
+
+            tools_group.setLayout(tools_layout)
+            layout.addWidget(tools_group)
+
+        # Time estimate group
+        time_group = QtGui.QGroupBox("Estimated Run Time")
+        time_layout = QtGui.QVBoxLayout()
+
+        minutes = int(stats['estimated_time_min'])
+        seconds = int((stats['estimated_time_min'] - minutes) * 60)
+        time_text = f"<b>{minutes}:{seconds:02d}</b> (minutes:seconds)"
+
+        if stats['estimated_time_min'] > 0:
+            time_text += "<br><i>Based on feed rates and move distances</i>"
+        else:
+            time_text = "<i>Could not estimate (no movement commands found)</i>"
+
+        time_label = QtGui.QLabel(time_text)
+        time_layout.addWidget(time_label)
+
+        time_group.setLayout(time_layout)
+        layout.addWidget(time_group)
+
+        # Note
+        note = QtGui.QLabel(
+            "<i>Review the information above before saving. "
+            "Click Save to write the G-code file, or Cancel to abort.</i>"
+        )
+        note.setWordWrap(True)
+        note.setStyleSheet("QLabel { color: #666; font-size: 10px; }")
+        layout.addWidget(note)
+
+        # Buttons
+        button_box = QtGui.QDialogButtonBox(
+            QtGui.QDialogButtonBox.Save | QtGui.QDialogButtonBox.Cancel
+        )
+        button_box.accepted.connect(self.accept)
+        button_box.rejected.connect(self.reject)
+        layout.addWidget(button_box)
+
+        self.setLayout(layout)
+        self.resize(500, 600)
+
+    def _parse_gcode(self):
+        """
+        Parse G-code and extract statistics.
+        
+        Returns:
+            dict with line_count, bounds, tools, estimated_time, etc.
+        """
+        stats = {
+            'line_count': 0,
+            'file_size': len(self.gcode_content),
+            'x_min': float('inf'),
+            'x_max': float('-inf'),
+            'y_min': float('inf'),
+            'y_max': float('-inf'),
+            'z_min': float('inf'),
+            'z_max': float('-inf'),
+            'tools': set(),
+            'estimated_time_min': 0.0,
+            'is_imperial': False,
+        }
+
+        # Current position and feed rate
+        current_x = 0.0
+        current_y = 0.0
+        current_z = 0.0
+        current_feed = 0.0  # mm/min or in/min
+
+        lines = self.gcode_content.splitlines()
+        stats['line_count'] = len(lines)
+
+        for line in lines:
+            # Remove comments
+            if ';' in line:
+                line = line.split(';')[0]
+            if '(' in line:
+                line = re.sub(r'\([^)]*\)', '', line)
+
+            line = line.strip().upper()
+            if not line:
+                continue
+
+            # Check for units
+            if 'G20' in line:
+                stats['is_imperial'] = True
+            elif 'G21' in line:
+                stats['is_imperial'] = False
+
+            # Check for tool changes
+            tool_match = re.search(r'[MT](\d+)', line)
+            if tool_match:
+                tool_num = int(tool_match.group(1))
+                if tool_num > 0:
+                    stats['tools'].add(tool_num)
+
+            # Parse movement commands
+            if line.startswith('G0') or line.startswith('G1') or line.startswith('G00') or line.startswith('G01'):
+                # Extract coordinates
+                x_match = re.search(r'X([-+]?\d*\.?\d+)', line)
+                y_match = re.search(r'Y([-+]?\d*\.?\d+)', line)
+                z_match = re.search(r'Z([-+]?\d*\.?\d+)', line)
+                f_match = re.search(r'F([-+]?\d*\.?\d+)', line)
+
+                new_x = float(x_match.group(1)) if x_match else current_x
+                new_y = float(y_match.group(1)) if y_match else current_y
+                new_z = float(z_match.group(1)) if z_match else current_z
+
+                # Update feed rate if present
+                if f_match:
+                    current_feed = float(f_match.group(1))
+
+                # Calculate move distance and time for G1 (feed moves only)
+                if (line.startswith('G1') or line.startswith('G01')) and current_feed > 0:
+                    dx = new_x - current_x
+                    dy = new_y - current_y
+                    dz = new_z - current_z
+                    distance = (dx**2 + dy**2 + dz**2) ** 0.5
+                    time_min = distance / current_feed if current_feed > 0 else 0
+                    stats['estimated_time_min'] += time_min
+
+                # Update bounds
+                stats['x_min'] = min(stats['x_min'], new_x)
+                stats['x_max'] = max(stats['x_max'], new_x)
+                stats['y_min'] = min(stats['y_min'], new_y)
+                stats['y_max'] = max(stats['y_max'], new_y)
+                stats['z_min'] = min(stats['z_min'], new_z)
+                stats['z_max'] = max(stats['z_max'], new_z)
+
+                # Update current position
+                current_x = new_x
+                current_y = new_y
+                current_z = new_z
+
+        # Handle case where no moves were found
+        if stats['x_min'] == float('inf'):
+            stats['x_min'] = stats['x_max'] = 0.0
+            stats['y_min'] = stats['y_max'] = 0.0
+            stats['z_min'] = stats['z_max'] = 0.0
+
+        return stats
 
 
 # Register the command

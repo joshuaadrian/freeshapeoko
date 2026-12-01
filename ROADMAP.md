@@ -105,10 +105,10 @@ The first release establishes the core infrastructure:
   - Save/load preset configurations
   - Per-machine profiles
   
-- [ ] **G-code review panel**
+- [x] **G-code review panel** ✅
   - Preview G-code before saving
-  - Highlight potential issues
-  - Side-by-side with 3D preview
+  - Show line count, bounds, tools, and estimated time
+  - Warn if exceeds machine capacity
 
 ### Success Criteria
 - G-code tested on real Shapeoko machines with common operations
