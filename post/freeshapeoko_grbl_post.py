@@ -121,6 +121,7 @@ def export(objectslist, filename, argstring):
     # Initialize
     gcode = []
     current_tool = None
+    current_tc = None  # Current tool controller
     spindle_on = False
 
     # Header
@@ -155,16 +156,35 @@ def export(objectslist, filename, argstring):
         if not hasattr(obj, "Path"):
             continue
 
+        # Get tool controller for this operation
+        op_tc = None
+        if hasattr(obj, "ToolController") and obj.ToolController:
+            op_tc = obj.ToolController
+            current_tc = op_tc
+
         if USE_COMMENTS:
             gcode.append(f"; Operation: {obj.Label}")
 
         for command in obj.Path.Commands:
-            cmd_string = process_command(command, current_tool, spindle_on)
+            cmd_string = process_command(command, current_tool, spindle_on, current_tc)
 
             if cmd_string:
                 # Track tool changes
                 if command.Name == "M6":
                     current_tool = command.Parameters.get("T", current_tool)
+                    
+                    # Emit M3 S after tool change with ToolController spindle speed
+                    if current_tc:
+                        spindle_speed = getattr(current_tc, "SpindleSpeed", 0)
+                        if spindle_speed > 0:
+                            gcode.append(cmd_string)
+                            gcode.append(f"M3 S{int(spindle_speed)}")
+                            if SPINDLE_WAIT > 0:
+                                gcode.append(f"G4 P{SPINDLE_WAIT} ; Spindle startup dwell")
+                            spindle_on = True
+                            cmd_string = None  # Already appended
+                        else:
+                            raise ValueError(f"Tool controller '{current_tc.Label}' has zero spindle speed. Set SpindleSpeed before posting.")
 
                 # Track spindle state
                 if command.Name in ["M3", "M4"]:
@@ -172,7 +192,8 @@ def export(objectslist, filename, argstring):
                 elif command.Name == "M5":
                     spindle_on = False
 
-                gcode.append(cmd_string)
+                if cmd_string:
+                    gcode.append(cmd_string)
 
     # Safe end sequence
     gcode.append("")
@@ -194,7 +215,7 @@ def export(objectslist, filename, argstring):
     return gcode_str
 
 
-def process_command(command, current_tool, spindle_on):
+def process_command(command, current_tool, spindle_on, current_tc=None):
     """
     Process a single Path command and return G-code string.
 
@@ -202,6 +223,7 @@ def process_command(command, current_tool, spindle_on):
         command: FreeCAD Path command
         current_tool: Current tool number
         spindle_on: Whether spindle is currently on
+        current_tc: Current tool controller (for feeds/speeds)
 
     Returns:
         G-code string or None
@@ -212,6 +234,21 @@ def process_command(command, current_tool, spindle_on):
     # Handle different command types
     if cmd in ["G0", "G1", "G2", "G3"]:
         # Linear/circular moves
+        # For feed moves without F parameter, add from tool controller
+        if cmd in ["G1", "G2", "G3"] and "F" not in params and current_tc:
+            # Use HorizFeed for horizontal moves, VertFeed for plunge moves
+            # For now, default to HorizFeed (most common)
+            feed_rate = getattr(current_tc, "HorizFeed", 0)
+            if "Z" in params and params.get("Z", 0) < 0:
+                # Plunge move - use VertFeed if available
+                feed_rate = getattr(current_tc, "VertFeed", feed_rate)
+            
+            if feed_rate > 0:
+                params = dict(params)  # Make a copy
+                params["F"] = feed_rate
+            else:
+                raise ValueError(f"Tool controller '{current_tc.Label}' has zero feed rate. Set HorizFeed and VertFeed before posting.")
+        
         return format_move(cmd, params)
 
     elif cmd == "M6":
@@ -284,7 +321,7 @@ def format_tool_change(params):
     4. User manually changes tool
     5. M3/M4 to restart spindle after tool change
     """
-    tool_num = params.get("T", 0)
+    tool_num = int(params.get("T", 0))
 
     lines = []
     if USE_COMMENTS:
@@ -296,6 +333,7 @@ def format_tool_change(params):
         lines.append(f"; Manually change to tool T{tool_num} and resume")
 
     # M6 Tx - Carbide Motion will pause here for manual tool change
+    # Format T as integer (not T1.0)
     lines.append(f"M6 T{tool_num}")
 
     return "\n".join(lines)

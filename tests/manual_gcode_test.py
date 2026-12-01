@@ -10,6 +10,7 @@ sys.path.insert(0, '.')
 
 import FreeCAD as App
 import Part
+import Sketcher
 from Path.Main import Job as PathJob, Stock as PathStock
 from Path.Op.Profile import Create as ProfileCreate
 from Path.Tool import Controller as PathToolController
@@ -60,20 +61,14 @@ print()
 # Create closed rectangle sketch
 print("3. Creating closed rectangle sketch...")
 sketch = doc.addObject("Sketcher::SketchObject", "Rectangle")
-sketch.addGeometry(Part.LineSegment(App.Vector(20, 20, 0), App.Vector(80, 20, 0)))
-sketch.addGeometry(Part.LineSegment(App.Vector(80, 20, 0), App.Vector(80, 80, 0)))
-sketch.addGeometry(Part.LineSegment(App.Vector(80, 80, 0), App.Vector(20, 80, 0)))
-sketch.addGeometry(Part.LineSegment(App.Vector(20, 80, 0), App.Vector(20, 20, 0)))
-# Add coincident constraints to close the loop
-sketch.addConstraint(Part.Sketcher.Constraint('Coincident', 0, 2, 1, 1))
-sketch.addConstraint(Part.Sketcher.Constraint('Coincident', 1, 2, 2, 1))
-sketch.addConstraint(Part.Sketcher.Constraint('Coincident', 2, 2, 3, 1))
-sketch.addConstraint(Part.Sketcher.Constraint('Coincident', 3, 2, 0, 1))
+# Create closed rectangle - endpoints must connect
+pts = [App.Vector(20, 20, 0), App.Vector(80, 20, 0), App.Vector(80, 80, 0), App.Vector(20, 80, 0)]
+for i in range(4):
+    sketch.addGeometry(Part.LineSegment(pts[i], pts[(i+1) % 4]))
 doc.recompute()
 
 print(f"   Sketch: {sketch.Label}")
 print(f"   Geometry count: {len(sketch.Geometry)}")
-print(f"   Constraints: {len(sketch.Constraints)}")
 print()
 
 # Create profile operation
@@ -87,7 +82,8 @@ except Exception as e:
     profile_op = ProfileCreate("Profile")
     print(f"   Created: {profile_op.Label}")
 
-profile_op.Base = [(sketch, tuple())]
+# Use explicit edge names - empty tuple profiles the model, not the sketch
+profile_op.Base = [(sketch, ("Edge1", "Edge2", "Edge3", "Edge4"))]
 profile_op.FinalDepth = -5.0
 profile_op.StepDown = 2.5
 profile_op.Side = 'Outside'

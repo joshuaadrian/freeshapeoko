@@ -114,12 +114,14 @@ class PocketWizardCommand:
             # Get selected objects
             selection = Gui.Selection.getSelection()
             
-            # For sketches and faces, use whole object
+            # For sketches, must specify explicit edges - empty tuple profiles model, not sketch
             base_objects = []
             for obj in selection:
                 if obj.isDerivedFrom("Sketcher::SketchObject"):
-                    # Use whole sketch
-                    base_objects.append((obj, tuple()))
+                    # Get all edges from the sketch
+                    # Edge names are "Edge1", "Edge2", etc.
+                    edge_names = tuple(f"Edge{i+1}" for i in range(len(obj.Geometry)))
+                    base_objects.append((obj, edge_names))
                 elif obj.isDerivedFrom("Part::Feature"):
                     # For Part objects, use the object itself
                     base_objects.append((obj, tuple()))

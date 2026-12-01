@@ -123,39 +123,38 @@ class TestProfileOperation(unittest.TestCase):
         """Test creating a Profile operation with parentJob."""
         try:
             from Path.Op.Profile import Create as ProfileCreate
+            from Path.Tool import Controller as PathToolController
         except ImportError:
             self.skipTest("Path.Op.Profile not available")
 
-        # Create a simple sketch to profile
+        # Create tool controller with proper speeds and feeds
+        tc = PathToolController.Create("TC: Test", tool=None, toolNumber=1)
+        tc.SpindleSpeed = 18000
+        tc.HorizFeed = 1500
+        tc.VertFeed = 500
+        self.job.Tools.Group = self.job.Tools.Group + [tc]
+        self.doc.recompute()
+
+        # Create closed rectangle sketch
         sketch = self.doc.addObject("Sketcher::SketchObject", "Sketch")
-        sketch.addGeometry(Part.LineSegment(
-            App.Vector(10, 10, 0),
-            App.Vector(90, 10, 0)
-        ))
-        sketch.addGeometry(Part.LineSegment(
-            App.Vector(90, 10, 0),
-            App.Vector(90, 90, 0)
-        ))
-        sketch.addGeometry(Part.LineSegment(
-            App.Vector(90, 90, 0),
-            App.Vector(10, 90, 0)
-        ))
-        sketch.addGeometry(Part.LineSegment(
-            App.Vector(10, 90, 0),
-            App.Vector(10, 10, 0)
-        ))
+        pts = [App.Vector(10, 10, 0), App.Vector(90, 10, 0),
+               App.Vector(90, 90, 0), App.Vector(10, 90, 0)]
+        for i in range(4):
+            sketch.addGeometry(Part.LineSegment(pts[i], pts[(i+1) % 4]))
         self.doc.recompute()
 
         # Create profile operation with parentJob
         profile_op = ProfileCreate("TestProfile", obj=None, parentJob=self.job)
         self.assertIsNotNone(profile_op, "Profile operation creation failed")
         
-        # Set base
-        profile_op.Base = [(sketch, tuple())]
+        # Set base with explicit edge names
+        profile_op.Base = [(sketch, ("Edge1", "Edge2", "Edge3", "Edge4"))]
         
-        # Set depth and side
+        # Set depth, stepdown, side, and tool controller
         profile_op.FinalDepth = -5.0
+        profile_op.StepDown = 2.5
         profile_op.Side = "Outside"
+        profile_op.ToolController = tc
         
         # Add to job explicitly via Proxy
         if hasattr(self.job, "Proxy") and hasattr(self.job.Proxy, "addOperation"):
@@ -169,8 +168,7 @@ class TestProfileOperation(unittest.TestCase):
         self.assertIn(profile_op, self.job.Operations.Group)
         
         # Verify operation has path commands
-        if hasattr(profile_op, "Path"):
-            self.assertGreater(len(profile_op.Path.Commands), 0, "Profile has no path commands")
+        self.assertGreater(len(profile_op.Path.Commands), 0, "Profile has no path commands")
 
 
 @unittest.skipUnless(FREECAD_AVAILABLE, "FreeCAD not available")
@@ -210,10 +208,19 @@ class TestPocketOperation(unittest.TestCase):
         """Test creating a Pocket operation with parentJob."""
         try:
             from Path.Op.Pocket import Create as PocketCreate
+            from Path.Tool import Controller as PathToolController
         except ImportError:
             self.skipTest("Path.Op.Pocket not available")
 
-        # Create a simple sketch for pocket
+        # Create tool controller with proper speeds and feeds
+        tc = PathToolController.Create("TC: Test", tool=None, toolNumber=1)
+        tc.SpindleSpeed = 18000
+        tc.HorizFeed = 1500
+        tc.VertFeed = 500
+        self.job.Tools.Group = self.job.Tools.Group + [tc]
+        self.doc.recompute()
+
+        # Create a simple sketch for pocket (circle)
         sketch = self.doc.addObject("Sketcher::SketchObject", "Sketch")
         sketch.addGeometry(Part.Circle(
             App.Vector(50, 50, 0),
@@ -226,12 +233,14 @@ class TestPocketOperation(unittest.TestCase):
         pocket_op = PocketCreate("TestPocket", obj=None, parentJob=self.job)
         self.assertIsNotNone(pocket_op, "Pocket operation creation failed")
         
-        # Set base
-        pocket_op.Base = [(sketch, tuple())]
+        # Set base with explicit edge (circle has Edge1)
+        pocket_op.Base = [(sketch, ("Edge1",))]
         
-        # Set depth and stepover
+        # Set depth, stepdown, stepover, and tool controller
         pocket_op.FinalDepth = -5.0
+        pocket_op.StepDown = 2.5
         pocket_op.StepOver = 40  # 40% of tool diameter
+        pocket_op.ToolController = tc
         
         # Add to job explicitly via Proxy
         if hasattr(self.job, "Proxy") and hasattr(self.job.Proxy, "addOperation"):
@@ -245,8 +254,7 @@ class TestPocketOperation(unittest.TestCase):
         self.assertIn(pocket_op, self.job.Operations.Group)
         
         # Verify operation has path commands
-        if hasattr(pocket_op, "Path"):
-            self.assertGreater(len(pocket_op.Path.Commands), 0, "Pocket has no path commands")
+        self.assertGreater(len(pocket_op.Path.Commands), 0, "Pocket has no path commands")
 
 
 @unittest.skipUnless(FREECAD_AVAILABLE, "FreeCAD not available")
@@ -334,7 +342,7 @@ class TestPostProcessor(unittest.TestCase):
             from Path.Main import Job as PathJob
             from Path.Main import Stock as PathStock
             from Path.Op.Profile import Create as ProfileCreate
-            from Path.Tool.Controller import ToolController
+            from Path.Tool import Controller as PathToolController
         except ImportError:
             self.skipTest("Path modules not available")
         
@@ -354,18 +362,32 @@ class TestPostProcessor(unittest.TestCase):
         self.job.PostProcessor = "freeshapeoko_grbl"
         self.job.PostProcessorArgs = "--precision=4 --safe-z=10 --metric"
         
-        # Create simple operation
-        sketch = self.doc.addObject("Sketcher::SketchObject", "Sketch")
-        sketch.addGeometry(Part.LineSegment(
-            App.Vector(20, 20, 0),
-            App.Vector(80, 20, 0)
-        ))
+        # Create tool controller with proper speeds and feeds
+        tc = PathToolController.Create("TC: 1/4 EM", tool=None, toolNumber=1)
+        tc.SpindleSpeed = 18000
+        tc.HorizFeed = 1500
+        tc.VertFeed = 500
+        self.job.Tools.Group = self.job.Tools.Group + [tc]
         self.doc.recompute()
         
+        # Create closed rectangle sketch with explicit edges
+        sketch = self.doc.addObject("Sketcher::SketchObject", "Sketch")
+        pts = [App.Vector(20, 20, 0), App.Vector(80, 20, 0), 
+               App.Vector(80, 80, 0), App.Vector(20, 80, 0)]
+        for i in range(4):
+            sketch.addGeometry(Part.LineSegment(pts[i], pts[(i+1) % 4]))
+        self.doc.recompute()
+        
+        # Create profile operation with explicit edge names
         profile_op = ProfileCreate("Profile", obj=None, parentJob=self.job)
-        profile_op.Base = [(sketch, tuple())]
+        profile_op.Base = [(sketch, ("Edge1", "Edge2", "Edge3", "Edge4"))]
         profile_op.FinalDepth = -5.0
-        self.job.addObject(profile_op)
+        profile_op.StepDown = 2.5
+        profile_op.ToolController = tc
+        
+        # Add to job
+        if hasattr(self.job, "Proxy") and hasattr(self.job.Proxy, "addOperation"):
+            self.job.Proxy.addOperation(profile_op, before=None)
         
         self.doc.recompute()
 
@@ -426,22 +448,26 @@ class TestPostProcessor(unittest.TestCase):
         
         # Check for actual cutting moves
         self.assertTrue(
-            " G1 " in gcode_content or " G01 " in gcode_content or "\nG1 " in gcode_content,
+            " G1 " in gcode_content or " G01 " in gcode_content or "\nG1 " in gcode_content or gcode_content.startswith("G1 "),
             "Missing G1 feed moves (no actual cutting)"
         )
         
-        # Check for negative Z (actual depth)
+        # Check for negative Z (actual depth) - Z below stock top (0)
         self.assertIn("Z-", gcode_content, "Missing negative Z depth (no cutting depth)")
         
-        # Check for tool and spindle commands
-        self.assertTrue(
-            " T1" in gcode_content or "T1 " in gcode_content,
-            "Missing tool number (T)"
-        )
-        self.assertTrue(
-            " S" in gcode_content and any(c.isdigit() for c in gcode_content.split("S")[1][:6]),
-            "Missing spindle speed (S)"
-        )
+        # Check for tool change with INTEGER tool number (not T1.0)
+        self.assertIn("M6 T1", gcode_content, "Missing M6 T1 tool change")
+        self.assertNotIn("T1.", gcode_content, "Tool number should be integer (M6 T1), not float (T1.0)")
+        
+        # Check for spindle on after tool change
+        self.assertIn("M3 S", gcode_content, "Missing M3 S (spindle on with speed)")
+        
+        # Check for feed rate on G1 moves
+        # Find G1 lines and verify at least some have F
+        g1_lines = [l for l in gcode_content.splitlines() if l.strip().startswith("G1 ") or l.strip().startswith("G01 ")]
+        self.assertGreater(len(g1_lines), 0, "No G1 lines found")
+        has_feed = any(" F" in line for line in g1_lines)
+        self.assertTrue(has_feed, "G1 moves missing feed rate (F) - GRBL will error")
         
         # Check for safe moves
         self.assertIn("G0", gcode_content, "Missing rapid moves (G0)")
@@ -483,24 +509,27 @@ class TestImperialUnits(unittest.TestCase):
         self.job.PostProcessor = "freeshapeoko_grbl"
         self.job.PostProcessorArgs = "--precision=4 --safe-z=0.5 --imperial"
         
-        # Create tool controller FIRST (before operation)
+        # Create tool controller with proper speeds and feeds
         tc = PathToolController.Create("TC: 1/4", tool=None, toolNumber=1)
         tc.SpindleSpeed = 18000
+        tc.HorizFeed = 1500
+        tc.VertFeed = 500
         self.job.Tools.Group = self.job.Tools.Group + [tc]
         self.doc.recompute()
         
-        # Create simple sketch
+        # Create closed rectangle sketch with explicit edges
         sketch = self.doc.addObject("Sketcher::SketchObject", "Sketch")
-        sketch.addGeometry(Part.LineSegment(
-            App.Vector(20, 20, 0),
-            App.Vector(80, 20, 0)
-        ))
+        pts = [App.Vector(20, 20, 0), App.Vector(80, 20, 0), 
+               App.Vector(80, 80, 0), App.Vector(20, 80, 0)]
+        for i in range(4):
+            sketch.addGeometry(Part.LineSegment(pts[i], pts[(i+1) % 4]))
         self.doc.recompute()
         
-        # Create profile operation (tool controller already exists in job)
+        # Create profile operation with explicit edges and proper settings
         profile_op = ProfileCreate("Profile", obj=None, parentJob=self.job)
-        profile_op.Base = [(sketch, tuple())]
+        profile_op.Base = [(sketch, ("Edge1", "Edge2", "Edge3", "Edge4"))]
         profile_op.FinalDepth = -5.0
+        profile_op.StepDown = 2.5
         profile_op.ToolController = tc
         
         if hasattr(self.job, "Proxy") and hasattr(self.job.Proxy, "addOperation"):
@@ -550,6 +579,17 @@ class TestImperialUnits(unittest.TestCase):
             any(coord in gcode_content for coord in ["X3.", "X0.", "Y3.", "Y0.", "Z-0."]),
             "Coordinates don't appear to be converted to inches"
         )
+        
+        # Check for proper tool change and spindle commands (same as metric test)
+        self.assertIn("M6 T1", gcode_content, "Missing M6 T1 tool change")
+        self.assertNotIn("T1.", gcode_content, "Tool number should be integer")
+        self.assertIn("M3 S", gcode_content, "Missing M3 S (spindle on)")
+        
+        # Check for feed rate on G1 moves
+        g1_lines = [l for l in gcode_content.splitlines() if l.strip().startswith("G1 ")]
+        self.assertGreater(len(g1_lines), 0, "No G1 lines found")
+        has_feed = any(" F" in line for line in g1_lines)
+        self.assertTrue(has_feed, "G1 moves missing feed rate (F)")
 
 
 def run_tests():
