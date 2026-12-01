@@ -146,7 +146,8 @@ class PocketWizardCommand:
                             face_name = f"PocketFace_{obj.Label}"
                             face_obj = doc.addObject("Part::Feature", face_name)
                             face_obj.Shape = face
-                            face_obj.ViewObject.Visibility = False  # Hide helper object
+                            if face_obj.ViewObject:
+                                face_obj.ViewObject.Visibility = False  # Hide helper object
                             helper_objects.append(face_obj)
                             doc.recompute()
                             

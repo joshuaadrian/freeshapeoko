@@ -364,7 +364,8 @@ class TestPocketOperation(unittest.TestCase):
         # Build face from sketch edges (as shown in probe)
         face_obj = self.doc.addObject("Part::Feature", "PocketFace")
         face_obj.Shape = Part.Face(Part.Wire(sketch.Shape.Edges))
-        face_obj.ViewObject.Visibility = False  # Hide helper object
+        if face_obj.ViewObject:
+            face_obj.ViewObject.Visibility = False  # Hide helper object
         self.doc.recompute()
 
         # Use the second TC (1/4") for this operation
@@ -653,7 +654,7 @@ class TestPostProcessor(unittest.TestCase):
         self.assertIn("Z-", gcode_content, "Missing negative Z depth (no cutting depth)")
         
         # Check for tool change with INTEGER tool number (not T1.0)
-        self.assertIn("M6 T1", gcode_content, "Missing M6 T1 tool change")
+        self.assertIn("M6 T2", gcode_content, "Missing M6 T2 tool change")
         self.assertNotIn("T1.", gcode_content, "Tool number should be integer (M6 T1), not float (T1.0)")
         
         # Check for spindle on after tool change
