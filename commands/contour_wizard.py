@@ -1,0 +1,423 @@
+"""
+Contour (Profile) Wizard
+
+Creates profile cutting operations with tool selection, inside/outside/on-line,
+depth, stepdown, feeds, and holding tabs.
+"""
+
+# SPDX-License-Identifier: LGPL-2.1-or-later
+
+import os
+import json
+import FreeCAD as App
+import FreeCADGui as Gui
+from PySide import QtGui, QtCore
+
+import sys
+import freeshapeoko_path
+sys.path.insert(0, freeshapeoko_path.mod_path())
+
+from units_manager import get_units_manager
+
+
+class ContourWizardCommand:
+    """
+    Command to create a profile operation with a simplified wizard.
+    """
+
+    def GetResources(self):
+        """Return command resources."""
+        import freeshapeoko_path
+        icon_path = freeshapeoko_path.resource_path("Resources", "icons", "FreeShapeoko.svg")
+        return {
+            "Pixmap": icon_path,
+            "MenuText": "Contour (Profile)...",
+            "ToolTip": "Create a profile cutting operation with tool selection and tabs",
+        }
+
+    def Activated(self):
+        """Called when the command is executed."""
+        # Check for active job
+        job = self._find_job()
+        if not job:
+            QtGui.QMessageBox.warning(
+                None,
+                "No Job",
+                "Please create a Path Job first (New Shapeoko Project or New Shapeoko Job)."
+            )
+            return
+
+        # Check for selection
+        selection = Gui.Selection.getSelection()
+        if not selection:
+            QtGui.QMessageBox.information(
+                None,
+                "Selection Required",
+                "Please select a sketch or edge(s) for the profile operation."
+            )
+            return
+
+        dialog = ContourWizardDialog(job, selection)
+        if dialog.exec_():
+            self.create_contour_operation(job, dialog.get_settings())
+
+    def IsActive(self):
+        """Return True if there's an active document with a job."""
+        return self._find_job() is not None
+
+    def _find_job(self):
+        """Find the active Path Job in the document."""
+        doc = App.ActiveDocument
+        if not doc:
+            return None
+
+        # Find job in document
+        try:
+            # FreeCAD 1.x
+            from Path.Main import Job as PathJob
+        except (ImportError, AttributeError):
+            # FreeCAD 0.21
+            import PathScripts.PathJob as PathJob
+
+        for obj in doc.Objects:
+            if hasattr(obj, "Proxy"):
+                # Check if it's a job by looking for typical job properties
+                if hasattr(obj, "Stock") and hasattr(obj, "Operations"):
+                    return obj
+        return None
+
+    def create_contour_operation(self, job, settings):
+        """
+        Create a profile operation with the specified settings.
+        
+        Args:
+            job: Path Job object
+            settings: dict with tool, side, depth, stepdown, feeds, tabs
+        """
+        try:
+            doc = App.ActiveDocument
+            
+            # Import Path modules
+            try:
+                # FreeCAD 1.x
+                from Path.Main import Job as PathJob
+                from Path.Op import Profile as PathProfile
+                from Path.Tool import ToolBit
+            except (ImportError, AttributeError):
+                # FreeCAD 0.21
+                import PathScripts.PathJob as PathJob
+                import PathScripts.PathProfile as PathProfile
+                from Path import Tool as ToolBit
+
+            # Get selected objects
+            selection = Gui.Selection.getSelection()
+            base_objects = [(obj, tuple()) for obj in selection]
+
+            # Create the profile operation
+            profile_op = PathProfile.Create("Profile")
+            profile_op.Base = base_objects
+            
+            # Configure side (inside/outside/on-line)
+            side_mapping = {
+                "outside": "Outside",
+                "inside": "Inside",
+                "on": "On",
+            }
+            profile_op.Side = side_mapping.get(settings["side"], "Outside")
+            
+            # Set depth
+            profile_op.FinalDepth = -abs(settings["depth_mm"])
+            profile_op.StartDepth = 0.0
+            
+            # Set stepdown
+            if settings["stepdown_mm"] > 0:
+                profile_op.StepDown = settings["stepdown_mm"]
+            
+            # Set feeds and speeds
+            if "feed_rate_mm_min" in settings and settings["feed_rate_mm_min"] > 0:
+                profile_op.HorizFeed = settings["feed_rate_mm_min"]
+            if "plunge_rate_mm_min" in settings and settings["plunge_rate_mm_min"] > 0:
+                profile_op.VertFeed = settings["plunge_rate_mm_min"]
+            
+            # Set tool
+            if settings.get("tool_number"):
+                profile_op.ToolController = self._get_or_create_tool_controller(
+                    job, settings["tool_number"], settings.get("tool_data")
+                )
+            
+            # Add holding tabs if requested
+            if settings.get("add_tabs", False):
+                profile_op.UseStartPoint = True
+                # Note: Tab creation requires more complex UI - placeholder for now
+                App.Console.PrintMessage("Holding tabs: Create manually with Path → Dressup → Tag\n")
+            
+            # Add operation to job
+            job.addObject(profile_op)
+            
+            doc.recompute()
+            Gui.Selection.clearSelection()
+            Gui.Selection.addSelection(profile_op)
+            
+            App.Console.PrintMessage(f"Created profile operation: {profile_op.Label}\n")
+            App.Console.PrintMessage(f"Side: {profile_op.Side}, Depth: {profile_op.FinalDepth.Value}mm\n")
+
+        except Exception as e:
+            App.Console.PrintError(f"Error creating profile operation: {str(e)}\n")
+            import traceback
+            App.Console.PrintError(traceback.format_exc())
+            QtGui.QMessageBox.critical(
+                None,
+                "Operation Error",
+                f"Could not create profile operation:\n{str(e)}",
+            )
+
+    def _get_or_create_tool_controller(self, job, tool_number, tool_data):
+        """Get existing tool controller or create a new one."""
+        # Check if tool controller already exists
+        for tc in job.Tools.Group:
+            if hasattr(tc, "ToolNumber") and tc.ToolNumber == tool_number:
+                return tc
+
+        # Create new tool controller
+        try:
+            from Path.Tool import Controller as ToolController
+            tc = ToolController.Create("TC: " + tool_data.get("name", f"Tool {tool_number}"))
+            tc.ToolNumber = tool_number
+            
+            # Set tool properties from tool_data
+            if tool_data:
+                if "diameter" in tool_data:
+                    tc.Tool.Diameter = tool_data["diameter"]
+                if "flutes" in tool_data:
+                    tc.Tool.Flutes = tool_data["flutes"]
+                if "cutting_edge_height" in tool_data:
+                    tc.Tool.CuttingEdgeHeight = tool_data["cutting_edge_height"]
+                if "material" in tool_data:
+                    tc.Tool.Material = tool_data["material"]
+                
+                # Set feeds and speeds
+                if "speed_rpm" in tool_data:
+                    tc.SpindleSpeed = tool_data["speed_rpm"]
+                if "feed_rate_mm_min" in tool_data:
+                    tc.HorizFeed = tool_data["feed_rate_mm_min"]
+                if "plunge_rate_mm_min" in tool_data:
+                    tc.VertFeed = tool_data["plunge_rate_mm_min"]
+            
+            job.Tools.addObject(tc)
+            return tc
+            
+        except Exception as e:
+            App.Console.PrintError(f"Error creating tool controller: {str(e)}\n")
+            return None
+
+
+class ContourWizardDialog(QtGui.QDialog):
+    """
+    Dialog for configuring a profile operation.
+    """
+
+    def __init__(self, job, selection, parent=None):
+        super(ContourWizardDialog, self).__init__(parent)
+        self.setWindowTitle("Contour (Profile) Wizard")
+        self.job = job
+        self.selection = selection
+        self.units_manager = get_units_manager()
+        self.tools = self._load_tools()
+        self.setup_ui()
+
+    def _load_tools(self):
+        """Load Carbide 3D tool library."""
+        try:
+            tools_path = freeshapeoko_path.resource_path("Resources", "tools", "carbide3d_tools.json")
+            with open(tools_path, "r") as f:
+                data = json.load(f)
+                return data.get("tools", [])
+        except Exception as e:
+            App.Console.PrintError(f"Error loading tool library: {str(e)}\n")
+            return []
+
+    def setup_ui(self):
+        """Set up the dialog UI."""
+        layout = QtGui.QVBoxLayout()
+        layout.setSpacing(15)
+
+        # Header
+        header = QtGui.QLabel("<h2>Contour (Profile) Operation</h2>")
+        header.setStyleSheet("QLabel { color: #2c5aa0; font-weight: bold; }")
+        layout.addWidget(header)
+
+        # Selection info
+        sel_count = len(self.selection)
+        sel_info = QtGui.QLabel(f"<i>Selected: {sel_count} object(s)</i>")
+        sel_info.setStyleSheet("QLabel { color: #666; }")
+        layout.addWidget(sel_info)
+
+        # Tool selection
+        tool_group = QtGui.QGroupBox("Tool Selection")
+        tool_layout = QtGui.QVBoxLayout()
+
+        tool_select_layout = QtGui.QHBoxLayout()
+        tool_select_layout.addWidget(QtGui.QLabel("Tool:"))
+        
+        self.tool_combo = QtGui.QComboBox()
+        for tool in self.tools:
+            # Only show end mills suitable for profiling
+            if tool["type"] in ["EndMill", "BallEnd"]:
+                name = tool.get("name", "Unknown Tool")
+                diameter_mm = tool["geometry"]["diameter"]
+                diameter_in = diameter_mm / 25.4
+                display = f"{name} ({diameter_in:.3f}\" / {diameter_mm:.2f}mm)"
+                self.tool_combo.addItem(display, tool)
+        
+        self.tool_combo.currentIndexChanged.connect(self.on_tool_changed)
+        tool_select_layout.addWidget(self.tool_combo, 1)
+        tool_layout.addLayout(tool_select_layout)
+
+        # Tool info display
+        self.tool_info_label = QtGui.QLabel()
+        self.tool_info_label.setStyleSheet("QLabel { color: #666; font-size: 10px; }")
+        self.tool_info_label.setWordWrap(True)
+        tool_layout.addWidget(self.tool_info_label)
+        
+        tool_group.setLayout(tool_layout)
+        layout.addWidget(tool_group)
+
+        # Operation settings
+        settings_group = QtGui.QGroupBox("Operation Settings")
+        settings_layout = QtGui.QFormLayout()
+
+        unit_suffix = self.units_manager.get_unit_label()
+        decimals = self.units_manager.get_decimal_places()
+
+        # Side selection
+        self.side_combo = QtGui.QComboBox()
+        self.side_combo.addItem("Outside", "outside")
+        self.side_combo.addItem("Inside", "inside")
+        self.side_combo.addItem("On Line", "on")
+        settings_layout.addRow("Side:", self.side_combo)
+
+        # Depth
+        self.depth_spin = QtGui.QDoubleSpinBox()
+        self.depth_spin.setRange(0.001, 1000.0)
+        self.depth_spin.setValue(self.units_manager.mm_to_display(6.35))  # Default 1/4"
+        self.depth_spin.setDecimals(decimals)
+        self.depth_spin.setSuffix(unit_suffix)
+        self.depth_spin.setToolTip("Total cutting depth")
+        settings_layout.addRow("Depth:", self.depth_spin)
+
+        # Stepdown
+        self.stepdown_spin = QtGui.QDoubleSpinBox()
+        self.stepdown_spin.setRange(0.001, 100.0)
+        self.stepdown_spin.setValue(self.units_manager.mm_to_display(3.175))  # Default 1/8"
+        self.stepdown_spin.setDecimals(decimals)
+        self.stepdown_spin.setSuffix(unit_suffix)
+        self.stepdown_spin.setToolTip("Depth per pass")
+        settings_layout.addRow("Stepdown:", self.stepdown_spin)
+
+        # Feed rate
+        feed_suffix = " mm/min" if self.units_manager.get_units() == "metric" else " in/min"
+        self.feed_spin = QtGui.QDoubleSpinBox()
+        self.feed_spin.setRange(1.0, 10000.0)
+        self.feed_spin.setValue(1500.0)  # Default for 1/4" in wood
+        self.feed_spin.setDecimals(0)
+        self.feed_spin.setSuffix(feed_suffix)
+        self.feed_spin.setToolTip("Horizontal feed rate")
+        settings_layout.addRow("Feed Rate:", self.feed_spin)
+
+        # Plunge rate
+        self.plunge_spin = QtGui.QDoubleSpinBox()
+        self.plunge_spin.setRange(1.0, 5000.0)
+        self.plunge_spin.setValue(500.0)  # Default for 1/4" in wood
+        self.plunge_spin.setDecimals(0)
+        self.plunge_spin.setSuffix(feed_suffix)
+        self.plunge_spin.setToolTip("Vertical plunge rate")
+        settings_layout.addRow("Plunge Rate:", self.plunge_spin)
+
+        settings_group.setLayout(settings_layout)
+        layout.addWidget(settings_group)
+
+        # Tabs
+        tabs_group = QtGui.QGroupBox("Holding Tabs")
+        tabs_layout = QtGui.QVBoxLayout()
+        
+        self.tabs_check = QtGui.QCheckBox("Add holding tabs for cutouts")
+        self.tabs_check.setToolTip("Tabs prevent cutout parts from moving during cutting")
+        tabs_layout.addWidget(self.tabs_check)
+        
+        tabs_note = QtGui.QLabel(
+            "<i>Note: Tabs must be positioned manually after operation is created using "
+            "Path → Dressup → Tag</i>"
+        )
+        tabs_note.setWordWrap(True)
+        tabs_note.setStyleSheet("QLabel { color: #666; font-size: 10px; }")
+        tabs_layout.addWidget(tabs_note)
+        
+        tabs_group.setLayout(tabs_layout)
+        layout.addWidget(tabs_group)
+
+        # Buttons
+        button_box = QtGui.QDialogButtonBox(
+            QtGui.QDialogButtonBox.Ok | QtGui.QDialogButtonBox.Cancel
+        )
+        button_box.accepted.connect(self.accept)
+        button_box.rejected.connect(self.reject)
+        layout.addWidget(button_box)
+
+        self.setLayout(layout)
+        self.resize(500, 550)
+        
+        # Initialize tool info
+        self.on_tool_changed(0)
+
+    def on_tool_changed(self, index):
+        """Update tool info when selection changes."""
+        tool = self.tool_combo.itemData(index)
+        if tool:
+            # Update tool info display
+            part_num = tool.get("part_number", "")
+            diameter_mm = tool["geometry"]["diameter"]
+            flutes = tool["geometry"]["flutes"]
+            material = tool.get("material", "")
+            
+            # Update feed defaults
+            feeds = tool.get("feeds_speeds", {})
+            if "feed_rate_mm_min" in feeds:
+                self.feed_spin.setValue(feeds["feed_rate_mm_min"])
+            if "plunge_rate_mm_min" in feeds:
+                self.plunge_spin.setValue(feeds["plunge_rate_mm_min"])
+            if "stepdown_mm" in feeds:
+                self.stepdown_spin.setValue(self.units_manager.mm_to_display(feeds["stepdown_mm"]))
+            
+            info_text = f"Part #{part_num} | {flutes} flutes | {material} | "
+            info_text += f"Recommended for {feeds.get('material', 'wood')}"
+            self.tool_info_label.setText(info_text)
+
+    def get_settings(self):
+        """Return the operation settings as a dict."""
+        tool = self.tool_combo.currentData()
+        
+        settings = {
+            "tool_number": self.tool_combo.currentIndex() + 1,
+            "tool_data": {
+                "name": tool.get("name", "Tool"),
+                "diameter": tool["geometry"]["diameter"],
+                "flutes": tool["geometry"]["flutes"],
+                "cutting_edge_height": tool["geometry"]["cutting_edge_height"],
+                "material": tool.get("material", "Carbide"),
+                "speed_rpm": tool.get("feeds_speeds", {}).get("speed_rpm", 18000),
+                "feed_rate_mm_min": self.feed_spin.value(),
+                "plunge_rate_mm_min": self.plunge_spin.value(),
+            },
+            "side": self.side_combo.currentData(),
+            "depth_mm": self.units_manager.display_to_mm(self.depth_spin.value()),
+            "stepdown_mm": self.units_manager.display_to_mm(self.stepdown_spin.value()),
+            "feed_rate_mm_min": self.feed_spin.value(),
+            "plunge_rate_mm_min": self.plunge_spin.value(),
+            "add_tabs": self.tabs_check.isChecked(),
+        }
+        
+        return settings
+
+
+# Register the command
+Gui.addCommand("FreeShapeoko_Contour", ContourWizardCommand())

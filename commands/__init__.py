@@ -13,6 +13,10 @@ try:
     import commands.new_shapeoko_job
     import commands.stub_commands
     import commands.machine_settings
+    import commands.import_artwork
+    import commands.contour_wizard
+    import commands.pocket_wizard
+    import commands.post_gcode
 except Exception as e:
     import FreeCAD as App
     App.Console.PrintError(f"Failed to import FreeShapeoko commands: {e}\n")
@@ -27,10 +31,15 @@ def get_toolbar_commands():
         "FreeShapeoko_NewProject",
         "FreeShapeoko_NewJob",
         "Separator",
+        "FreeShapeoko_ImportArtwork",
+        "FreeShapeoko_Contour",
+        "FreeShapeoko_Pocket",
+        "Separator",
         "FreeShapeoko_VCarveWizard",
-        "FreeShapeoko_PocketWizard",
         "FreeShapeoko_3DRoughWizard",
         "FreeShapeoko_3DFinishWizard",
+        "Separator",
+        "FreeShapeoko_PostGcode",
         "Separator",
         "FreeShapeoko_MachineControl",
     ]
@@ -45,10 +54,15 @@ def get_menu_commands():
         "FreeShapeoko_NewJob",
         "FreeShapeoko_ManageProfiles",
         "Separator",
+        "FreeShapeoko_ImportArtwork",
+        "FreeShapeoko_Contour",
+        "FreeShapeoko_Pocket",
+        "Separator",
         ["V-Carve Wizard (Coming Soon)", "FreeShapeoko_VCarveWizard"],
-        ["Pocket Wizard (Coming Soon)", "FreeShapeoko_PocketWizard"],
         ["3D Rough Wizard (Coming Soon)", "FreeShapeoko_3DRoughWizard"],
         ["3D Finish Wizard (Coming Soon)", "FreeShapeoko_3DFinishWizard"],
+        "Separator",
+        "FreeShapeoko_PostGcode",
         "Separator",
         ["Machine Control (Coming Soon)", "FreeShapeoko_MachineControl"],
     ]
