@@ -163,10 +163,10 @@ The first release establishes the core infrastructure:
   - Tab placement for cutouts (via Path dressup)
 
 #### Drilling Wizard
-- [ ] **Hole operations**
-  - Select holes from model
+- [x] **Hole operations** ✅
+  - Select holes from sketch circles
   - Peck drilling for deep holes
-  - Center drilling option
+  - Dwell option for chip clearing
   - Tool selection from library
 
 ### Implementation Strategy

@@ -16,6 +16,7 @@ try:
     import commands.import_artwork
     import commands.contour_wizard
     import commands.pocket_wizard
+    import commands.drilling_wizard
     import commands.post_gcode
     import commands.toolbar_visibility
 except Exception as e:
@@ -35,6 +36,7 @@ def get_toolbar_commands():
         "FreeShapeoko_ImportArtwork",
         "FreeShapeoko_Contour",
         "FreeShapeoko_Pocket",
+        "FreeShapeoko_Drilling",
         "Separator",
         "FreeShapeoko_VCarveWizard",
         "FreeShapeoko_3DRoughWizard",
@@ -58,6 +60,7 @@ def get_menu_commands():
         "FreeShapeoko_ImportArtwork",
         "FreeShapeoko_Contour",
         "FreeShapeoko_Pocket",
+        "FreeShapeoko_Drilling",
         "Separator",
         ["V-Carve Wizard (Coming Soon)", "FreeShapeoko_VCarveWizard"],
         ["3D Rough Wizard (Coming Soon)", "FreeShapeoko_3DRoughWizard"],
