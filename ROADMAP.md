@@ -131,17 +131,17 @@ The first release establishes the core infrastructure:
 ### Planned Features
 
 #### V-Carve Wizard
-- [ ] **Single-line V-carve**
+- [x] **Single-line V-carve** ✅
   - Select sketch or vector paths
-  - Auto-configure V-bit tool
-  - Calculate optimal depth
+  - Auto-configure V-bit tool from Carbide library
+  - Calculate optimal depth based on V-bit angle
   - Generate V-carve path operation
   
-- [ ] **Area V-carve**
-  - Select pocket or face
-  - Support for text V-carving
-  - Preview carving appearance
-  - Respect min/max depth constraints
+- [x] **Area V-carve** ✅
+  - Select closed sketch regions or faces
+  - Support for single-line and area V-carving
+  - V-bit angle-aware depth calculation
+  - Respect max depth constraints
 
 #### Pocket Wizard
 - [x] **Intelligent pocket creation** ✅
