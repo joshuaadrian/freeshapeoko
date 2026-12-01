@@ -169,31 +169,57 @@ class NewProjectCommand:
                 job.Stock.Height = stock_dims["height"]
             
             # Configure the FreeShapeoko post-processor
-            post_processor_path = freeshapeoko_path.resource_path("post", "freeshapeoko_grbl_post.py")
-            if os.path.exists(post_processor_path):
-                job.PostProcessor = "freeshapeoko_grbl"
-                
-                # Get units from units manager
-                units_manager = get_units_manager()
-                units_arg = units_manager.get_post_processor_arg()
-                
-                # Use profile's post-processor args or defaults, plus units
-                if profile:
-                    base_args = profile.post_processor_args or "--precision=4 --safe-z=10"
-                    # Remove any existing --imperial or --metric flags
-                    base_args = " ".join([arg for arg in base_args.split() 
-                                         if arg not in ["--imperial", "--metric"]])
-                    job.PostProcessorArgs = f"{base_args} {units_arg}"
-                    job.Label = f"Job ({profile.name})"
+            # Check if post-processor is available in FreeCAD's enumeration
+            available_posts = []
+            try:
+                # Try to get available post-processors
+                if hasattr(job, "getEnumerationsOfProperty"):
+                    available_posts = job.getEnumerationsOfProperty("PostProcessor")
                 else:
-                    if units_arg == "--imperial":
-                        job.PostProcessorArgs = "--precision=4 --safe-z=0.4 --imperial"
-                    else:
-                        job.PostProcessorArgs = "--precision=4 --safe-z=10 --metric"
-                
-                job.PostProcessorOutputFile = os.path.join(
-                    os.path.expanduser("~"), f"{doc.Name}.nc"
+                    # Fallback: try Path.Preferences
+                    try:
+                        from Path.Preferences import allAvailablePostProcessors
+                        available_posts = allAvailablePostProcessors()
+                    except (ImportError, AttributeError):
+                        pass
+            except Exception:
+                pass
+            
+            # Get units from units manager
+            units_manager = get_units_manager()
+            units_arg = units_manager.get_post_processor_arg()
+            
+            # Set post-processor if available
+            post_processor_name = "freeshapeoko_grbl"
+            if post_processor_name in available_posts:
+                job.PostProcessor = post_processor_name
+                App.Console.PrintLog(f"Set post-processor: {post_processor_name}\n")
+            else:
+                # Post-processor not found, log warning but continue
+                App.Console.PrintWarning(
+                    f"FreeShapeoko post-processor '{post_processor_name}' not found in enumeration.\n"
+                    f"Available: {', '.join(available_posts[:5])}{'...' if len(available_posts) > 5 else ''}\n"
+                    "Job created without custom post-processor. You can set it manually.\n"
                 )
+            
+            # Set post-processor arguments and output file regardless
+            # Use profile's post-processor args or defaults, plus units
+            if profile:
+                base_args = profile.post_processor_args or "--precision=4 --safe-z=10"
+                # Remove any existing --imperial or --metric flags
+                base_args = " ".join([arg for arg in base_args.split() 
+                                     if arg not in ["--imperial", "--metric"]])
+                job.PostProcessorArgs = f"{base_args} {units_arg}"
+                job.Label = f"Job ({profile.name})"
+            else:
+                if units_arg == "--imperial":
+                    job.PostProcessorArgs = "--precision=4 --safe-z=0.4 --imperial"
+                else:
+                    job.PostProcessorArgs = "--precision=4 --safe-z=10 --metric"
+            
+            job.PostProcessorOutputFile = os.path.join(
+                os.path.expanduser("~"), f"{doc.Name}.nc"
+            )
             
             return job
             

@@ -12,10 +12,6 @@ import FreeCAD as App
 import FreeCADGui as Gui
 from PySide import QtGui
 
-# Module-level activation guard to prevent double activation
-# (FreeCAD sometimes creates multiple workbench instances or calls Activated twice)
-_workbench_is_activated = False
-
 
 class FreeShapeokoWorkbench(Gui.Workbench):
     """
@@ -43,6 +39,10 @@ class FreeShapeokoWorkbench(Gui.Workbench):
             sys.path.insert(0, mod_path)
         
         try:
+            # Install post-processor into FreeCAD's macro directory
+            # (required for FreeCAD 1.1+ to find custom post-processors)
+            self._install_post_processor()
+            
             # Import commands module (which imports all submodules)
             import commands
             
@@ -74,18 +74,102 @@ class FreeShapeokoWorkbench(Gui.Workbench):
             App.Console.PrintError(traceback.format_exc())
             # Re-raise to prevent partial initialization
             raise
+    
+    def _install_post_processor(self):
+        """
+        Install the FreeShapeoko post-processor into FreeCAD's macro directory.
+        
+        FreeCAD 1.1+ only finds post-processors via Path.Preferences.searchPathsPost(),
+        which includes the user macro directory. Install our post there via symlink
+        (fallback to copy), and refresh if stale.
+        """
+        import freeshapeoko_path
+        import shutil
+        
+        try:
+            # Source post-processor file
+            source_post = freeshapeoko_path.resource_path("post", "freeshapeoko_grbl_post.py")
+            
+            if not os.path.exists(source_post):
+                App.Console.PrintWarning(
+                    f"FreeShapeoko post-processor not found at {source_post}\n"
+                )
+                return
+            
+            # Target directory: user macro dir
+            macro_dir = App.getUserMacroDir(True)
+            target_post = os.path.join(macro_dir, "freeshapeoko_grbl_post.py")
+            
+            # Check if target exists and is current
+            needs_install = True
+            if os.path.exists(target_post) or os.path.islink(target_post):
+                # Check if it's stale (different modification time or size)
+                try:
+                    source_stat = os.stat(source_post)
+                    target_stat = os.stat(target_post)
+                    
+                    # If symlink points to our source, or file is identical, skip
+                    if os.path.islink(target_post):
+                        if os.readlink(target_post) == source_post:
+                            needs_install = False
+                    elif (source_stat.st_mtime == target_stat.st_mtime and 
+                          source_stat.st_size == target_stat.st_size):
+                        needs_install = False
+                except (OSError, AttributeError):
+                    # Broken symlink or stat error, reinstall
+                    needs_install = True
+            
+            if needs_install:
+                # Remove old version if exists
+                if os.path.exists(target_post) or os.path.islink(target_post):
+                    try:
+                        os.remove(target_post)
+                    except OSError as e:
+                        App.Console.PrintWarning(
+                            f"Could not remove old post-processor: {e}\n"
+                        )
+                
+                # Try symlink first (preserves updates), fallback to copy
+                try:
+                    os.symlink(source_post, target_post)
+                    App.Console.PrintLog(
+                        f"Installed FreeShapeoko post-processor (symlink) to {macro_dir}\n"
+                    )
+                except (OSError, NotImplementedError, AttributeError):
+                    # Symlink failed (Windows without admin, or not supported)
+                    # Fall back to copy
+                    try:
+                        shutil.copy2(source_post, target_post)
+                        App.Console.PrintLog(
+                            f"Installed FreeShapeoko post-processor (copy) to {macro_dir}\n"
+                        )
+                    except (OSError, IOError) as e:
+                        App.Console.PrintWarning(
+                            f"Could not install post-processor: {e}\n"
+                        )
+                        return
+        
+        except Exception as e:
+            App.Console.PrintWarning(
+                f"Error installing post-processor: {e}\n"
+            )
 
     def Activated(self):
         """
         Called when the workbench is activated (switched to).
         """
-        # Prevent double activation using module-level guard
-        # (FreeCAD sometimes creates multiple workbench instances or calls this twice)
-        global _workbench_is_activated
-        if _workbench_is_activated:
+        import freeshapeoko_path
+        
+        # Prevent double activation using truly shared guard
+        # (FreeCAD execs InitGui.py, so module-level globals don't persist)
+        if freeshapeoko_path.get_activation_state():
+            # Already activated - log stack trace to find second caller
+            App.Console.PrintWarning("FreeShapeoko Activated() called twice - ignoring\n")
+            import traceback
+            App.Console.PrintLog("".join(traceback.format_stack()))
             return
         
-        _workbench_is_activated = True
+        freeshapeoko_path.set_activation_state(True)
         self._is_activated = True
         App.Console.PrintMessage("FreeShapeoko workbench activated\n")
         
@@ -129,9 +213,10 @@ class FreeShapeokoWorkbench(Gui.Workbench):
         """
         Called when the workbench is deactivated (switched away from).
         """
-        # Reset activation flags (both instance and module level)
-        global _workbench_is_activated
-        _workbench_is_activated = False
+        import freeshapeoko_path
+        
+        # Reset activation flags (both instance and shared)
+        freeshapeoko_path.set_activation_state(False)
         self._is_activated = False
         
         # Restore default Std_New behavior when leaving the workbench

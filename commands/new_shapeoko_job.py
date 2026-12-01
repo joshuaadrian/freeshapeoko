@@ -145,18 +145,43 @@ class NewShapeokoJobCommand:
 
             # Set the FreeShapeoko GRBL post-processor
             import freeshapeoko_path
-            post_processor_path = freeshapeoko_path.resource_path("post", "freeshapeoko_grbl_post.py")
-
-            if os.path.exists(post_processor_path):
-                job.PostProcessor = "freeshapeoko_grbl"
-                
-                # Use profile's post-processor args or defaults
-                args = profile.post_processor_args or "--precision=4 --safe-z=10"
-                job.PostProcessorArgs = args
-                
-                job.PostProcessorOutputFile = os.path.join(
-                    os.path.expanduser("~"), "shapeoko_job.nc"
+            
+            # Check if post-processor is available in FreeCAD's enumeration
+            available_posts = []
+            try:
+                # Try to get available post-processors
+                if hasattr(job, "getEnumerationsOfProperty"):
+                    available_posts = job.getEnumerationsOfProperty("PostProcessor")
+                else:
+                    # Fallback: try Path.Preferences
+                    try:
+                        from Path.Preferences import allAvailablePostProcessors
+                        available_posts = allAvailablePostProcessors()
+                    except (ImportError, AttributeError):
+                        pass
+            except Exception:
+                pass
+            
+            # Set post-processor if available
+            post_processor_name = "freeshapeoko_grbl"
+            if post_processor_name in available_posts:
+                job.PostProcessor = post_processor_name
+                App.Console.PrintLog(f"Set post-processor: {post_processor_name}\n")
+            else:
+                # Post-processor not found, log warning but continue
+                App.Console.PrintWarning(
+                    f"FreeShapeoko post-processor '{post_processor_name}' not found in enumeration.\n"
+                    f"Available: {', '.join(available_posts[:5])}{'...' if len(available_posts) > 5 else ''}\n"
+                    "Job created without custom post-processor. You can set it manually.\n"
                 )
+            
+            # Set post-processor arguments and output file regardless
+            args = profile.post_processor_args or "--precision=4 --safe-z=10"
+            job.PostProcessorArgs = args
+            
+            job.PostProcessorOutputFile = os.path.join(
+                os.path.expanduser("~"), "shapeoko_job.nc"
+            )
 
             # Store profile info in job description
             job.Label = f"Job ({profile.name})"
