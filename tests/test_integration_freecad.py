@@ -827,6 +827,258 @@ class TestImperialUnits(unittest.TestCase):
         self.assertTrue(has_feed, "G1 moves missing feed rate (F)")
 
 
+@unittest.skipUnless(FREECAD_AVAILABLE, "FreeCAD not available")
+class TestDrillingOperation(unittest.TestCase):
+    """Test creating Drilling operations."""
+
+    def setUp(self):
+        """Create a test document with job."""
+        self.doc = App.newDocument("TestDoc")
+        self.test_dir = tempfile.mkdtemp()
+        
+        try:
+            from Path.Main import Job as PathJob
+            from Path.Main import Stock as PathStock
+        except ImportError:
+            self.skipTest("Path.Main modules not available")
+        
+        # Create job
+        placeholder = self.doc.addObject("Part::Box", "Placeholder")
+        placeholder.Length = 100
+        placeholder.Width = 100
+        placeholder.Height = 10
+        # Z ZERO CONVENTION: Stock top at Z=0, model from -height to 0
+        placeholder.Placement.Base = App.Vector(0, 0, -10)
+        self.doc.recompute()
+        
+        self.job = PathJob.Create("TestJob", [placeholder])
+        extent = App.Vector(100, 100, 10)
+        # Stock from (0,0,-10) to (100,100,0) - top at Z=0
+        placement = App.Placement(App.Vector(0, 0, -10), App.Rotation())
+        self.job.Stock = PathStock.CreateBox(self.job, extent, placement)
+        self.doc.recompute()
+
+    def tearDown(self):
+        """Clean up."""
+        App.closeDocument(self.doc.Name)
+        shutil.rmtree(self.test_dir, ignore_errors=True)
+
+    def test_create_drilling_operation(self):
+        """Test creating a Drilling operation with parentJob."""
+        try:
+            from Path.Op.Drilling import Create as DrillingCreate
+            from Path.Tool import Controller as PathToolController
+        except ImportError:
+            self.skipTest("Path.Op.Drilling not available")
+
+        # Create TWO tool controllers to test PathUtils.findToolController bug fix
+        tc1 = PathToolController.Create("TC: 1/8 EM", tool=None, toolNumber=1)
+        tc1.SpindleSpeed = 18000
+        tc1.HorizFeed = 1000
+        tc1.VertFeed = 300
+        set_tool_diameter(tc1, 3.175)  # 1/8" = 3.175mm
+        
+        tc2 = PathToolController.Create("TC: 1/4 EM", tool=None, toolNumber=2)
+        tc2.SpindleSpeed = 18000
+        tc2.HorizFeed = 1500
+        tc2.VertFeed = 500
+        set_tool_diameter(tc2, 6.35)  # 1/4" = 6.35mm
+        
+        self.job.Tools.Group = self.job.Tools.Group + [tc1, tc2]
+        self.doc.recompute()
+
+        # Create sketch with circles for drilling
+        sketch = self.doc.addObject("Sketcher::SketchObject", "DrillSketch")
+        # Add 3 circles at different positions
+        import Part as PartModule
+        sketch.addGeometry(PartModule.Circle(App.Vector(20, 20, 0), App.Vector(0, 0, 1), 3.0))
+        sketch.addGeometry(PartModule.Circle(App.Vector(50, 50, 0), App.Vector(0, 0, 1), 3.0))
+        sketch.addGeometry(PartModule.Circle(App.Vector(80, 80, 0), App.Vector(0, 0, 1), 3.0))
+        self.doc.recompute()
+
+        # Use the second TC (1/4") for this operation
+        # Patch UserInput to avoid PathUtils.findToolController crash with 2+ TCs
+        with patch_user_input_for_tc(tc2):
+            drilling_op = DrillingCreate("TestDrilling", obj=None, parentJob=self.job)
+        
+        self.assertIsNotNone(drilling_op, "Drilling operation creation failed")
+        
+        # Set base with explicit edge names (circles are edges in sketch)
+        drilling_op.Base = [(sketch, ("Edge1", "Edge2", "Edge3"))]
+        
+        # Clear expressions before setting depth values
+        drilling_op.setExpression("StartDepth", None)
+        drilling_op.setExpression("FinalDepth", None)
+        
+        # Set depth parameters
+        # Stock top is Z=0, drill down to Z=-8
+        drilling_op.StartDepth = 0.0  # Start at stock top
+        drilling_op.FinalDepth = -8.0  # Drill 8mm deep (negative = below stock top)
+        
+        # Enable peck drilling
+        drilling_op.PeckEnabled = True
+        drilling_op.PeckDepth = 2.0  # 2mm peck depth
+        
+        drilling_op.ToolController = tc2  # Use the 1/4" endmill
+        
+        # Add to job explicitly via Proxy
+        if hasattr(self.job, "Proxy") and hasattr(self.job.Proxy, "addOperation"):
+            self.job.Proxy.addOperation(drilling_op, before=None)
+        else:
+            self.job.Operations.Group = self.job.Operations.Group + [drilling_op]
+        
+        self.doc.recompute()
+        
+        # DIAGNOSTIC: Print depth values after recompute
+        print(f"\n[Drilling Op Diagnostics]")
+        print(f"  StartDepth: {drilling_op.StartDepth}")
+        print(f"  FinalDepth: {drilling_op.FinalDepth}")
+        print(f"  PeckEnabled: {drilling_op.PeckEnabled}")
+        print(f"  PeckDepth: {drilling_op.PeckDepth}")
+        print(f"  Path.Commands: {len(drilling_op.Path.Commands)}")
+        if len(drilling_op.Path.Commands) > 0:
+            print(f"  First 5 commands: {[(cmd.Name, cmd.Parameters) for cmd in drilling_op.Path.Commands[:5]]}")
+        
+        # Verify operation was added
+        self.assertIn(drilling_op, self.job.Operations.Group)
+        
+        # Verify operation has path commands
+        self.assertGreater(len(drilling_op.Path.Commands), 0, "Drilling has no path commands")
+        
+        # Verify depth parameters are correct after recompute
+        self.assertAlmostEqual(drilling_op.StartDepth.Value, 0.0, places=2,
+                               msg="StartDepth should be 0 (stock top)")
+        self.assertAlmostEqual(drilling_op.FinalDepth.Value, -8.0, places=2,
+                               msg="FinalDepth should be -8.0 (8mm below stock top)")
+        
+        # Verify peck drilling is enabled
+        self.assertTrue(drilling_op.PeckEnabled, "PeckEnabled should be True")
+        self.assertAlmostEqual(drilling_op.PeckDepth.Value, 2.0, places=2, 
+                               msg="PeckDepth should be 2.0mm")
+
+
+@unittest.skipUnless(FREECAD_AVAILABLE, "FreeCAD not available")
+class TestVCarveOperation(unittest.TestCase):
+    """Test creating V-carve operations."""
+
+    def setUp(self):
+        """Create a test document with job."""
+        self.doc = App.newDocument("TestDoc")
+        self.test_dir = tempfile.mkdtemp()
+        
+        try:
+            from Path.Main import Job as PathJob
+            from Path.Main import Stock as PathStock
+        except ImportError:
+            self.skipTest("Path.Main modules not available")
+        
+        # Create job
+        placeholder = self.doc.addObject("Part::Box", "Placeholder")
+        placeholder.Length = 100
+        placeholder.Width = 100
+        placeholder.Height = 10
+        # Z ZERO CONVENTION: Stock top at Z=0, model from -height to 0
+        placeholder.Placement.Base = App.Vector(0, 0, -10)
+        self.doc.recompute()
+        
+        self.job = PathJob.Create("TestJob", [placeholder])
+        extent = App.Vector(100, 100, 10)
+        # Stock from (0,0,-10) to (100,100,0) - top at Z=0
+        placement = App.Placement(App.Vector(0, 0, -10), App.Rotation())
+        self.job.Stock = PathStock.CreateBox(self.job, extent, placement)
+        self.doc.recompute()
+
+    def tearDown(self):
+        """Clean up."""
+        App.closeDocument(self.doc.Name)
+        shutil.rmtree(self.test_dir, ignore_errors=True)
+
+    def test_create_vcarve_operation(self):
+        """Test creating a V-carve operation with parentJob."""
+        try:
+            from Path.Op.Vcarve import Create as VcarveCreate
+            from Path.Tool import Controller as PathToolController
+        except ImportError:
+            self.skipTest("Path.Op.Vcarve not available")
+
+        # Create TWO tool controllers to test PathUtils.findToolController bug fix
+        tc1 = PathToolController.Create("TC: 60° V-bit", tool=None, toolNumber=1)
+        tc1.SpindleSpeed = 18000
+        tc1.HorizFeed = 1200
+        tc1.VertFeed = 400
+        set_tool_diameter(tc1, 6.35)  # 1/4" = 6.35mm
+        # Set V-bit angle if supported
+        if hasattr(tc1.Tool, "CuttingEdgeAngle"):
+            tc1.Tool.CuttingEdgeAngle = 60.0
+        
+        tc2 = PathToolController.Create("TC: 90° V-bit", tool=None, toolNumber=2)
+        tc2.SpindleSpeed = 18000
+        tc2.HorizFeed = 1200
+        tc2.VertFeed = 400
+        set_tool_diameter(tc2, 6.35)  # 1/4" = 6.35mm
+        # Set V-bit angle if supported
+        if hasattr(tc2.Tool, "CuttingEdgeAngle"):
+            tc2.Tool.CuttingEdgeAngle = 90.0
+        
+        self.job.Tools.Group = self.job.Tools.Group + [tc1, tc2]
+        self.doc.recompute()
+
+        # Create sketch with closed path for V-carving (letter "V" shape)
+        sketch = self.doc.addObject("Sketcher::SketchObject", "VCarveSketch")
+        pts = [App.Vector(30, 30, 0), App.Vector(50, 70, 0), App.Vector(70, 30, 0)]
+        for i in range(len(pts) - 1):
+            sketch.addGeometry(Part.LineSegment(pts[i], pts[i+1]))
+        self.doc.recompute()
+
+        # Use the second TC (90° V-bit) for this operation
+        # Patch UserInput to avoid PathUtils.findToolController crash with 2+ TCs
+        with patch_user_input_for_tc(tc2):
+            vcarve_op = VcarveCreate("TestVCarve", obj=None, parentJob=self.job)
+        
+        self.assertIsNotNone(vcarve_op, "V-carve operation creation failed")
+        
+        # Set base with explicit edge names
+        vcarve_op.Base = [(sketch, ("Edge1", "Edge2"))]
+        
+        # Clear expressions before setting depth values
+        vcarve_op.setExpression("StartDepth", None)
+        vcarve_op.setExpression("FinalDepth", None)
+        
+        # Set depth parameters
+        # Stock top is Z=0, max V-carve depth to Z=-3
+        vcarve_op.StartDepth = 0.0  # Start at stock top
+        vcarve_op.FinalDepth = -3.0  # Max V-carve depth 3mm (negative = below stock top)
+        vcarve_op.ToolController = tc2  # Use the 90° V-bit
+        
+        # Add to job explicitly via Proxy
+        if hasattr(self.job, "Proxy") and hasattr(self.job.Proxy, "addOperation"):
+            self.job.Proxy.addOperation(vcarve_op, before=None)
+        else:
+            self.job.Operations.Group = self.job.Operations.Group + [vcarve_op]
+        
+        self.doc.recompute()
+        
+        # DIAGNOSTIC: Print depth values after recompute
+        print(f"\n[V-Carve Op Diagnostics]")
+        print(f"  StartDepth: {vcarve_op.StartDepth}")
+        print(f"  FinalDepth: {vcarve_op.FinalDepth}")
+        print(f"  Path.Commands: {len(vcarve_op.Path.Commands)}")
+        if len(vcarve_op.Path.Commands) > 0:
+            print(f"  First 5 commands: {[(cmd.Name, cmd.Parameters) for cmd in vcarve_op.Path.Commands[:5]]}")
+        
+        # Verify operation was added
+        self.assertIn(vcarve_op, self.job.Operations.Group)
+        
+        # Verify operation has path commands
+        self.assertGreater(len(vcarve_op.Path.Commands), 0, "V-carve has no path commands")
+        
+        # Verify depth parameters are correct after recompute
+        self.assertAlmostEqual(vcarve_op.StartDepth.Value, 0.0, places=2,
+                               msg="StartDepth should be 0 (stock top)")
+        self.assertAlmostEqual(vcarve_op.FinalDepth.Value, -3.0, places=2,
+                               msg="FinalDepth should be -3.0 (3mm max below stock top)")
+
+
 def run_tests():
     """Run all integration tests."""
     if not FREECAD_AVAILABLE:
@@ -847,6 +1099,8 @@ def run_tests():
     suite.addTests(loader.loadTestsFromTestCase(TestJobCreation))
     suite.addTests(loader.loadTestsFromTestCase(TestProfileOperation))
     suite.addTests(loader.loadTestsFromTestCase(TestPocketOperation))
+    suite.addTests(loader.loadTestsFromTestCase(TestDrillingOperation))
+    suite.addTests(loader.loadTestsFromTestCase(TestVCarveOperation))
     suite.addTests(loader.loadTestsFromTestCase(TestToolController))
     suite.addTests(loader.loadTestsFromTestCase(TestPostProcessor))
     suite.addTests(loader.loadTestsFromTestCase(TestImperialUnits))
