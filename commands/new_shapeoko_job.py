@@ -11,6 +11,16 @@ import FreeCAD as App
 import FreeCADGui as Gui
 from PySide import QtGui, QtCore
 
+# Import machine profile system
+try:
+    from ..machine_profiles import get_profile_manager, MachineProfile, MACHINE_PRESETS
+    from .machine_settings import MachineSettingsDialog
+except (ImportError, ValueError):
+    import sys
+    sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
+    from machine_profiles import get_profile_manager, MachineProfile, MACHINE_PRESETS
+    from commands.machine_settings import MachineSettingsDialog
+
 
 class NewShapeokoJobCommand:
     """
@@ -39,8 +49,24 @@ class NewShapeokoJobCommand:
         # Show machine selection dialog
         dialog = MachineSelectionDialog()
         if dialog.exec_():
-            machine_preset = dialog.get_selected_machine()
-            self.create_job(machine_preset)
+            profile = dialog.get_selected_profile()
+            if profile:
+                self.create_job(profile)
+            else:
+                # User chose to create a new profile
+                new_profile_dialog = MachineSettingsDialog()
+                if new_profile_dialog.exec_():
+                    try:
+                        profile = new_profile_dialog.get_profile()
+                        profile_manager = get_profile_manager()
+                        profile_manager.add_profile(profile, make_active=True)
+                        self.create_job(profile)
+                    except Exception as e:
+                        QtGui.QMessageBox.critical(
+                            None,
+                            "Error",
+                            f"Could not create profile:\n{str(e)}",
+                        )
 
     def IsActive(self):
         """
@@ -48,9 +74,12 @@ class NewShapeokoJobCommand:
         """
         return App.ActiveDocument is not None
 
-    def create_job(self, machine_preset):
+    def create_job(self, profile):
         """
-        Create a Path Job with the selected machine preset.
+        Create a Path Job with the selected machine profile.
+        
+        Args:
+            profile: MachineProfile instance
         """
         try:
             import Path
@@ -62,25 +91,11 @@ class NewShapeokoJobCommand:
             # Create the job object
             job = PathJob.Create("Job", doc.Objects)
 
-            # Load machine preset
-            preset_path = os.path.join(
-                os.path.dirname(os.path.dirname(__file__)),
-                "Resources",
-                "presets",
-                f"{machine_preset}.json",
-            )
-
-            if os.path.exists(preset_path):
-                import json
-
-                with open(preset_path, "r") as f:
-                    preset = json.load(f)
-
-                # Apply preset dimensions
-                job.Stock = Path.Stock.Create(doc.Objects)
-                job.Stock.Length = preset.get("work_area", {}).get("x", 400)
-                job.Stock.Width = preset.get("work_area", {}).get("y", 400)
-                job.Stock.Height = preset.get("work_area", {}).get("z", 100)
+            # Apply machine dimensions to stock
+            job.Stock = Path.Stock.Create(doc.Objects)
+            job.Stock.Length = profile.work_area_x
+            job.Stock.Width = profile.work_area_y
+            job.Stock.Height = profile.work_area_z
 
             # Set the FreeShapeoko GRBL post-processor
             post_processor_path = os.path.join(
@@ -91,19 +106,32 @@ class NewShapeokoJobCommand:
 
             if os.path.exists(post_processor_path):
                 job.PostProcessor = "freeshapeoko_grbl"
-                job.PostProcessorArgs = "--precision=4 --safe-z=10"
+                
+                # Use profile's post-processor args or defaults
+                args = profile.post_processor_args or "--precision=4 --safe-z=10"
+                job.PostProcessorArgs = args
+                
                 job.PostProcessorOutputFile = os.path.join(
                     os.path.expanduser("~"), "shapeoko_job.nc"
                 )
 
+            # Store profile info in job description
+            job.Label = f"Job ({profile.name})"
+            
             doc.recompute()
 
             App.Console.PrintMessage(
-                f"Created new Shapeoko job for {machine_preset}\n"
+                f"Created new Shapeoko job for {profile.name}\n"
+            )
+            App.Console.PrintMessage(
+                f"Work area: {profile.work_area_x} × {profile.work_area_y} × {profile.work_area_z} mm\n"
             )
             App.Console.PrintMessage(
                 f"Post-processor: FreeShapeoko GRBL\n"
             )
+            
+            # Check bounds and warn if needed
+            self.check_stock_bounds(job, profile)
 
         except Exception as e:
             App.Console.PrintError(f"Error creating Shapeoko job: {str(e)}\n")
@@ -112,16 +140,48 @@ class NewShapeokoJobCommand:
                 "Error",
                 f"Could not create Shapeoko job:\n{str(e)}",
             )
+    
+    def check_stock_bounds(self, job, profile):
+        """
+        Check if stock dimensions exceed machine capacity and warn user.
+        """
+        try:
+            stock = job.Stock
+            in_bounds, warnings = profile.check_bounds(
+                stock.Length, stock.Width, stock.Height
+            )
+            
+            if not in_bounds:
+                warning_msg = (
+                    f"<h3>⚠️ Stock Exceeds Machine Capacity</h3>"
+                    f"<p>Your stock dimensions exceed the {profile.name} work area:</p>"
+                    f"<ul>"
+                )
+                for warning in warnings:
+                    warning_msg += f"<li>{warning}</li>"
+                warning_msg += (
+                    f"</ul>"
+                    f"<p><b>Please adjust your stock size or verify your machine configuration.</b></p>"
+                )
+                
+                QtGui.QMessageBox.warning(
+                    None,
+                    "Stock Size Warning",
+                    warning_msg,
+                )
+        except Exception as e:
+            App.Console.PrintError(f"Error checking bounds: {str(e)}\n")
 
 
 class MachineSelectionDialog(QtGui.QDialog):
     """
-    Dialog for selecting a Shapeoko machine preset.
+    Dialog for selecting a machine profile or creating a new one.
     """
 
     def __init__(self, parent=None):
         super(MachineSelectionDialog, self).__init__(parent)
-        self.setWindowTitle("Select Shapeoko Machine")
+        self.setWindowTitle("Select Machine Profile")
+        self.profile_manager = get_profile_manager()
         self.setup_ui()
 
     def setup_ui(self):
@@ -130,25 +190,42 @@ class MachineSelectionDialog(QtGui.QDialog):
         """
         layout = QtGui.QVBoxLayout()
 
-        # Label
-        label = QtGui.QLabel("Select your Shapeoko machine model:")
-        layout.addWidget(label)
+        # Header
+        header = QtGui.QLabel("<h3>Select Machine Profile</h3>")
+        layout.addWidget(header)
 
-        # Machine selection combo box
-        self.machine_combo = QtGui.QComboBox()
-        self.machine_combo.addItem("Shapeoko 5 Pro (25\" x 25\" / 635mm x 635mm)", "shapeoko5pro")
-        self.machine_combo.addItem("Shapeoko 4 Standard (17\" x 17\" / 432mm x 432mm)", "shapeoko4")
-        self.machine_combo.addItem("Shapeoko 4 XL (33\" x 17\" / 838mm x 432mm)", "shapeoko4xl")
-        self.machine_combo.addItem("Shapeoko 4 XXL (33\" x 33\" / 838mm x 838mm)", "shapeoko4xxl")
-        self.machine_combo.addItem("Shapeoko 3 / XXL (Legacy)", "shapeoko3xxl")
-        layout.addWidget(self.machine_combo)
+        # Profile selection
+        profile_layout = QtGui.QHBoxLayout()
+        profile_layout.addWidget(QtGui.QLabel("Profile:"))
+        
+        self.profile_combo = QtGui.QComboBox()
+        self.populate_profiles()
+        self.profile_combo.currentIndexChanged.connect(self.on_profile_changed)
+        profile_layout.addWidget(self.profile_combo)
+        
+        self.manage_btn = QtGui.QPushButton("Manage...")
+        self.manage_btn.clicked.connect(self.manage_profiles)
+        profile_layout.addWidget(self.manage_btn)
+        
+        layout.addLayout(profile_layout)
+
+        # Profile info display
+        self.info_text = QtGui.QTextEdit()
+        self.info_text.setReadOnly(True)
+        self.info_text.setMaximumHeight(120)
+        layout.addWidget(self.info_text)
+
+        # New profile button
+        self.new_profile_btn = QtGui.QPushButton("Create New Profile...")
+        self.new_profile_btn.clicked.connect(self.create_new_profile)
+        layout.addWidget(self.new_profile_btn)
 
         # Info label
         info_label = QtGui.QLabel(
             "\nThis will create a new Path Job with:\n"
             "• The correct work area for your machine\n"
-            "• FreeShapeoko GRBL post-processor selected\n"
-            "• Safe defaults for Carbide Motion"
+            "• FreeShapeoko GRBL post-processor configured\n"
+            "• Bounds checking enabled"
         )
         info_label.setWordWrap(True)
         layout.addWidget(info_label)
@@ -162,12 +239,60 @@ class MachineSelectionDialog(QtGui.QDialog):
         layout.addWidget(button_box)
 
         self.setLayout(layout)
+        self.resize(500, 400)
+        
+        # Show initial profile info
+        self.on_profile_changed()
 
-    def get_selected_machine(self):
+    def populate_profiles(self):
+        """Populate the profile combo box."""
+        self.profile_combo.clear()
+        
+        active_name = self.profile_manager.active_profile_name
+        
+        for name in self.profile_manager.list_profiles():
+            if name == active_name:
+                self.profile_combo.addItem(f"★ {name}", name)
+            else:
+                self.profile_combo.addItem(name, name)
+        
+        # Select the active profile
+        for i in range(self.profile_combo.count()):
+            if self.profile_combo.itemData(i) == active_name:
+                self.profile_combo.setCurrentIndex(i)
+                break
+
+    def on_profile_changed(self):
+        """Handle profile selection change."""
+        profile_name = self.profile_combo.currentData()
+        if profile_name:
+            profile = self.profile_manager.get_profile(profile_name)
+            if profile:
+                self.info_text.setText(profile.get_info())
+
+    def manage_profiles(self):
+        """Open the profile manager."""
+        from .machine_settings import MachineProfilesManagerDialog
+        dialog = MachineProfilesManagerDialog(self)
+        dialog.exec_()
+        # Refresh the list
+        self.populate_profiles()
+
+    def create_new_profile(self):
+        """Signal that user wants to create a new profile."""
+        self.done(2)  # Custom return code
+
+    def get_selected_profile(self):
         """
-        Return the selected machine preset identifier.
+        Return the selected profile, or None if creating new.
         """
-        return self.machine_combo.itemData(self.machine_combo.currentIndex())
+        if self.result() == 2:
+            return None  # Signal to create new profile
+        
+        profile_name = self.profile_combo.currentData()
+        if profile_name:
+            return self.profile_manager.get_profile(profile_name)
+        return None
 
 
 # Register the command

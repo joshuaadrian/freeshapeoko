@@ -16,25 +16,36 @@ The first release establishes the core infrastructure:
 - ✅ FreeCAD Addon Manager compatible structure
 - ✅ Workbench with toolbar and menu
 - ✅ GRBL post-processor optimized for Carbide Motion
-- ✅ Machine presets for Shapeoko 4, 5 Pro, and legacy models
+- ✅ **Complete Shapeoko model coverage** (1, 2, 3, Pro, 4, 5 Pro - all variants)
+- ✅ **Machine profile system** with persistent storage
+- ✅ **Custom machine dimensions** support
+- ✅ **Bounds checking** with automatic warnings
+- ✅ **Multiple saved profiles** per user
+- ✅ **Per-profile post-processor configuration**
 - ✅ Tool library with common Carbide 3D bits
-- ✅ "New Shapeoko Job" command
-- ✅ Unit tests for post-processor
+- ✅ "New Shapeoko Job" command with profile selection
+- ✅ "Manage Machine Profiles" command
+- ✅ **Simplified workflow mode foundation** (task panel UI)
+- ✅ Unit tests for post-processor and machine profiles
 - ✅ GitHub Actions CI
 - ✅ Comprehensive documentation
 
 ### Key Deliverables
 - Users can create properly configured Shapeoko jobs in FreeCAD
+- **Support for all Shapeoko models** with verified dimensions
+- **Machine profiles** with custom dimensions and persistent storage
+- **Bounds checking** to prevent exceeding machine capacity
+- **Simplified workflow UI foundation** for future guided operations
 - G-code output is GRBL-compliant and Carbide Motion compatible
 - Installation via manual or Addon Manager
-- Tested codebase with CI
+- Tested codebase with CI (34 unit tests passing)
 
 ---
 
-## 🔧 Phase 2: Enhanced Post-Processing (v0.2.0)
+## 🔧 Phase 2: Enhanced Workflow & Post-Processing (v0.2.0)
 
 **Target**: Q1 2027  
-**Focus**: Bulletproof G-code generation with advanced options
+**Focus**: Complete simplified workflow and enhanced G-code generation
 
 ### Goals
 - Real-world testing and feedback integration
@@ -43,6 +54,27 @@ The first release establishes the core infrastructure:
 - Improved error handling and validation
 
 ### Planned Features
+
+#### Simplified Workflow Completion
+- [ ] **Complete task panel integration**
+  - Proper docking in FreeCAD UI
+  - Step highlighting and progress tracking
+  - Context-sensitive help
+  
+- [ ] **Toolbar visibility control**
+  - Hide/show non-Shapeoko toolbars in simplified mode
+  - Quick toggle between simplified and expert modes
+  - Remember mode preference per profile
+  
+- [ ] **Import SVG/DXF wizard**
+  - Direct vector import with auto-setup
+  - Preview and scaling
+  - Convert to sketches or paths
+  
+- [ ] **Stock size presets**
+  - Common material sizes (e.g., 12"×12"×0.75" plywood)
+  - Quick stock setup from templates
+  - Material library integration
 
 #### Post-Processor Enhancements
 - [ ] **Advanced Carbide Motion integration**

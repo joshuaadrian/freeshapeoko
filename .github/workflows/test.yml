@@ -26,9 +26,11 @@ jobs:
         python -m pip install --upgrade pip
         pip install pytest pytest-cov
 
-    - name: Run post-processor tests
+    - name: Run all tests
       run: |
-        python -m pytest tests/test_post_processor.py -v --cov=post --cov-report=term-missing
+        python3 tests/test_post_processor.py -v
+        python3 tests/test_machine_profiles.py -v
+        echo "✓ All tests passed"
 
     - name: Verify sample G-code
       run: |

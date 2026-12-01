@@ -36,6 +36,16 @@ class FreeShapeokoWorkbench(Gui.Workbench):
         Called when the workbench is activated (switched to).
         """
         App.Console.PrintMessage("FreeShapeoko workbench activated\n")
+        
+        # Show simplified workflow panel if enabled
+        try:
+            from . import shapeoko_mode
+            if shapeoko_mode.is_simplified_mode():
+                # Note: In a full implementation, this would dock the panel
+                # For now, we just log that it would be shown
+                App.Console.PrintMessage("Simplified mode is enabled\n")
+        except Exception as e:
+            App.Console.PrintError(f"Error activating Shapeoko mode: {e}\n")
 
     def Deactivated(self):
         """

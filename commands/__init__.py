@@ -8,6 +8,7 @@ This module provides all the commands available in the FreeShapeoko workbench.
 
 from . import new_shapeoko_job
 from . import stub_commands
+from . import machine_settings
 
 
 def get_toolbar_commands():
@@ -32,6 +33,7 @@ def get_menu_commands():
     """
     return [
         "FreeShapeoko_NewJob",
+        "FreeShapeoko_ManageProfiles",
         "Separator",
         ["V-Carve Wizard (Coming Soon)", "FreeShapeoko_VCarveWizard"],
         ["Pocket Wizard (Coming Soon)", "FreeShapeoko_PocketWizard"],

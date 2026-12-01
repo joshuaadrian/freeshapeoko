@@ -33,13 +33,35 @@ FreeShapeoko extends FreeCAD's powerful CAM capabilities with Shapeoko-specific 
 - **Spindle control**: On/off with configurable startup dwell
 - **Clean formatting**: Configurable precision, optional comments and line numbers
 
-#### ✅ Machine Presets
-Pre-configured work areas for:
-- Shapeoko 5 Pro (25" × 25" / 635mm × 635mm)
-- Shapeoko 4 Standard (17" × 17" / 432mm × 432mm)  
-- Shapeoko 4 XL (33" × 17" / 838mm × 432mm)
-- Shapeoko 4 XXL (33" × 33" / 838mm × 838mm)
-- Shapeoko 3 / XXL (Legacy)
+#### ✅ Comprehensive Machine Support
+**All Shapeoko models with verified specifications:**
+
+**Shapeoko 5 Pro:**
+- 2×2 (25" × 25" / 635mm × 635mm × 130mm)
+- 4×2 (50" × 25" / 1270mm × 635mm × 130mm)
+- 4×4 (50" × 50" / 1270mm × 1270mm × 130mm)
+
+**Shapeoko 4:**
+- Standard (17" × 17" / 432mm × 432mm × 101mm)
+- XL (33" × 17" / 838mm × 432mm × 101mm)
+- XXL (33" × 33" / 838mm × 838mm × 101mm)
+
+**Shapeoko Pro:**
+- Standard (16" × 16" / 406mm × 406mm × 114mm)
+- XL (32" × 16" / 812mm × 406mm × 114mm)
+- XXL (33" × 33" / 838mm × 838mm × 114mm)
+
+**Shapeoko 3:**
+- Standard (16" × 16" / 406mm × 406mm × 76mm)
+- XL (32" × 16" / 812mm × 406mm × 76mm)
+- XXL (33" × 33" / 838mm × 838mm × 76mm)
+
+**Legacy:**
+- Shapeoko 2 (approximate)
+- Shapeoko 1 (approximate)
+
+**Plus Custom:**
+- Define any work area dimensions manually
 
 #### ✅ Tool Library
 Common Carbide 3D tools with geometry and recommended feeds/speeds:
@@ -50,8 +72,22 @@ Common Carbide 3D tools with geometry and recommended feeds/speeds:
 - #202 - 1/4" Ball End Mill
 - #251 - 1/4" Compression End Mill
 
+#### ✅ Machine Profile System
+- **Profile Management**: Create, save, and switch between multiple machine configurations
+- **Preset-based or Custom**: Choose from verified presets or enter custom dimensions
+- **Persistent Storage**: Profiles are saved and remembered across sessions
+- **Bounds Checking**: Automatic warnings when stock or toolpaths exceed machine capacity
+- **Per-Profile Settings**: Configure post-processor arguments for each machine
+
+#### ✅ Simplified Workflow Mode (Foundation)
+- **Task-based Interface**: Step-by-step workflow panel (Design → Stock → Toolpaths → Preview → Export)
+- **Mode Toggle**: Switch between simplified and full FreeCAD interface
+- **Plain-language Labels**: User-friendly operation names
+- **Integrated Workflow**: Complete guidance from design to G-code
+
 #### ✅ Commands
-- **New Shapeoko Job**: Creates a Path Job with machine preset and post-processor configured
+- **New Shapeoko Job**: Creates a Path Job with machine profile and post-processor configured
+- **Manage Machine Profiles**: Create and edit machine configurations
 - **Future wizards** (stubbed): V-carve, Pocket, 3D Rough/Finish, Machine Control
 
 ### Coming Soon
@@ -105,9 +141,28 @@ After installation, restart FreeCAD. The FreeShapeoko workbench will appear in t
 1. **Open or create a FreeCAD document** with your model
 2. **Switch to FreeShapeoko workbench** from the workbench selector
 3. **Click "New Shapeoko Job"** or select from menu
-4. **Choose your machine model** from the dialog
+4. **Select your machine profile** (or create a new one):
+   - Choose from preset Shapeoko models
+   - Enter custom dimensions if needed
+   - Configure post-processor settings
+   - Save profile for future use
 5. **Configure your operations** in the Path workbench as usual
 6. **Post-process** - the FreeShapeoko GRBL post-processor is already selected!
+
+### Managing Machine Profiles
+
+**To create or edit profiles:**
+1. Go to **FreeShapeoko → Manage Machine Profiles**
+2. Click **New** to create a profile
+3. Choose a preset model or enter custom dimensions
+4. Set optional post-processor arguments
+5. Save and set as active
+
+**Profile features:**
+- **Multiple profiles**: Save configurations for different machines
+- **Override dimensions**: Start with a preset and adjust as needed
+- **Bounds checking**: Automatic warnings when exceeding work area
+- **Persistent storage**: Profiles saved across FreeCAD sessions
 
 ### Generating G-code
 
@@ -186,22 +241,33 @@ The tool library JSON (`Resources/tools/carbide3d_tools.json`) contains specific
 
 ## 🧪 Testing
 
-The post-processor includes comprehensive unit tests:
+Comprehensive unit tests for all components:
 
 ```bash
-# Run tests
-python -m pytest tests/test_post_processor.py -v
+# Run all tests
+python3 tests/test_post_processor.py
+python3 tests/test_machine_profiles.py
+
+# Or use pytest
+python -m pytest tests/ -v
 
 # With coverage
-python -m pytest tests/test_post_processor.py -v --cov=post
+python -m pytest tests/ -v --cov=post --cov=machine_profiles
 ```
 
-Tests verify:
+**Post-Processor Tests** verify:
 - Coordinate formatting and precision
 - G-code command generation
 - Argument parsing
 - Safe tool change sequences
 - GRBL compliance
+
+**Machine Profile Tests** verify:
+- Profile creation and serialization
+- Preset loading and validation
+- Bounds checking logic
+- Persistent storage
+- All Shapeoko model specifications
 
 ## 🛠️ Development
 
