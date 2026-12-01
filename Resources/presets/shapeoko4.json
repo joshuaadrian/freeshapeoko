@@ -1,0 +1,29 @@
+{
+  "name": "Shapeoko 4 Standard",
+  "manufacturer": "Carbide 3D",
+  "description": "Shapeoko 4 Standard with 17\" x 17\" cutting area",
+  "work_area": {
+    "x": 432,
+    "y": 432,
+    "z": 100,
+    "units": "mm",
+    "note": "Actual usable area: 17\" × 17\" × 4\" (432mm × 432mm × 100mm)"
+  },
+  "rapid_speeds": {
+    "xy": 5000,
+    "z": 1500,
+    "units": "mm/min"
+  },
+  "controller": {
+    "type": "GRBL",
+    "version": "1.1+",
+    "firmware": "Carbide Motion compatible"
+  },
+  "spindle": {
+    "type": "Makita RT0701C or similar router",
+    "speed_range_rpm": [10000, 30000]
+  },
+  "verified": true,
+  "source": "https://shop.carbide3d.com/products/shapeoko-4",
+  "last_updated": "2026-12-01"
+}

@@ -1,0 +1,151 @@
+{
+  "library_name": "Carbide 3D Standard Tools",
+  "description": "Common Carbide 3D end mills and V-bits for Shapeoko",
+  "units": "mm",
+  "source": "https://shop.carbide3d.com/collections/cutting-tools",
+  "note": "Tool specifications from Carbide 3D catalog. Always verify current specs.",
+  "tools": [
+    {
+      "name": "Carbide 3D #201 - 1/4\" Square End Mill",
+      "part_number": "201",
+      "type": "EndMill",
+      "material": "Carbide",
+      "geometry": {
+        "diameter": 6.35,
+        "length": 50.8,
+        "flutes": 2,
+        "shank_diameter": 6.35,
+        "cutting_edge_height": 25.4
+      },
+      "feeds_speeds": {
+        "material": "hardwood",
+        "speed_rpm": 18000,
+        "feed_rate_mm_min": 1500,
+        "plunge_rate_mm_min": 500,
+        "stepover_percent": 40,
+        "stepdown_mm": 3.175
+      },
+      "notes": "General purpose square end mill, excellent for most operations",
+      "verified": true
+    },
+    {
+      "name": "Carbide 3D #102 - 1/8\" Square End Mill",
+      "part_number": "102",
+      "type": "EndMill",
+      "material": "Carbide",
+      "geometry": {
+        "diameter": 3.175,
+        "length": 38.1,
+        "flutes": 2,
+        "shank_diameter": 3.175,
+        "cutting_edge_height": 12.7
+      },
+      "feeds_speeds": {
+        "material": "hardwood",
+        "speed_rpm": 18000,
+        "feed_rate_mm_min": 1000,
+        "plunge_rate_mm_min": 300,
+        "stepover_percent": 40,
+        "stepdown_mm": 1.5875
+      },
+      "notes": "Smaller end mill for detail work and narrow slots",
+      "verified": true
+    },
+    {
+      "name": "Carbide 3D #301 - 60° V-Bit",
+      "part_number": "301",
+      "type": "VBit",
+      "material": "Carbide",
+      "geometry": {
+        "diameter": 6.35,
+        "tip_diameter": 0.25,
+        "angle": 60,
+        "length": 50.8,
+        "flutes": 2,
+        "shank_diameter": 6.35,
+        "cutting_edge_height": 12.7
+      },
+      "feeds_speeds": {
+        "material": "hardwood",
+        "speed_rpm": 18000,
+        "feed_rate_mm_min": 1200,
+        "plunge_rate_mm_min": 400,
+        "stepover_percent": 50,
+        "depth_per_pass_mm": 1.0
+      },
+      "notes": "60° V-bit for V-carving and chamfering, most common angle",
+      "verified": true
+    },
+    {
+      "name": "Carbide 3D #302 - 90° V-Bit",
+      "part_number": "302",
+      "type": "VBit",
+      "material": "Carbide",
+      "geometry": {
+        "diameter": 6.35,
+        "tip_diameter": 0.25,
+        "angle": 90,
+        "length": 50.8,
+        "flutes": 2,
+        "shank_diameter": 6.35,
+        "cutting_edge_height": 12.7
+      },
+      "feeds_speeds": {
+        "material": "hardwood",
+        "speed_rpm": 18000,
+        "feed_rate_mm_min": 1200,
+        "plunge_rate_mm_min": 400,
+        "stepover_percent": 50,
+        "depth_per_pass_mm": 1.0
+      },
+      "notes": "90° V-bit for wider V-carves and chamfers",
+      "verified": true
+    },
+    {
+      "name": "Carbide 3D #202 - 1/4\" Ball End Mill",
+      "part_number": "202",
+      "type": "BallEnd",
+      "material": "Carbide",
+      "geometry": {
+        "diameter": 6.35,
+        "length": 50.8,
+        "flutes": 2,
+        "shank_diameter": 6.35,
+        "cutting_edge_height": 15.875
+      },
+      "feeds_speeds": {
+        "material": "hardwood",
+        "speed_rpm": 18000,
+        "feed_rate_mm_min": 1200,
+        "plunge_rate_mm_min": 400,
+        "stepover_percent": 10,
+        "stepdown_mm": 0.5
+      },
+      "notes": "Ball end mill for 3D contours and finishing operations",
+      "verified": true
+    },
+    {
+      "name": "Carbide 3D #251 - 1/4\" Compression End Mill",
+      "part_number": "251",
+      "type": "EndMill",
+      "material": "Carbide",
+      "geometry": {
+        "diameter": 6.35,
+        "length": 50.8,
+        "flutes": 2,
+        "shank_diameter": 6.35,
+        "cutting_edge_height": 25.4
+      },
+      "feeds_speeds": {
+        "material": "plywood",
+        "speed_rpm": 18000,
+        "feed_rate_mm_min": 1500,
+        "plunge_rate_mm_min": 500,
+        "stepover_percent": 40,
+        "stepdown_mm": 6.35
+      },
+      "notes": "Compression bit for plywood/MDF, reduces tear-out on top and bottom",
+      "verified": false
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+# Python bytecode
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# FreeCAD specific
+*.FCStd1
+*.FCStd-shm
+*.FCStd-wal
+*.FCBak
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Test output
+tests/output/
+*.gcode
+!tests/fixtures/*.gcode
+
+# Distribution
+dist/
+build/
+*.egg-info/

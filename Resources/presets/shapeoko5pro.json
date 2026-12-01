@@ -1,0 +1,31 @@
+{
+  "name": "Shapeoko 5 Pro",
+  "manufacturer": "Carbide 3D",
+  "description": "Shapeoko 5 Pro with 25\" x 25\" cutting area",
+  "work_area": {
+    "x": 635,
+    "y": 635,
+    "z": 130,
+    "units": "mm",
+    "note": "Actual usable area: 25\" × 25\" × 5\" (635mm × 635mm × 130mm)"
+  },
+  "rapid_speeds": {
+    "xy": 5000,
+    "z": 1500,
+    "units": "mm/min",
+    "note": "Conservative rapid speeds for GRBL"
+  },
+  "controller": {
+    "type": "GRBL",
+    "version": "1.1+",
+    "firmware": "Carbide Motion compatible"
+  },
+  "spindle": {
+    "type": "Makita RT0701C or similar router",
+    "speed_range_rpm": [10000, 30000],
+    "note": "Manual speed control, no automatic tool changer"
+  },
+  "verified": true,
+  "source": "https://shop.carbide3d.com/products/shapeoko5pro",
+  "last_updated": "2026-12-01"
+}

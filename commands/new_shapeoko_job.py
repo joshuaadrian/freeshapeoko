@@ -1,0 +1,299 @@
+"""
+New Shapeoko Job command
+
+Creates a new Path Job configured for Shapeoko machines with the FreeShapeoko post-processor.
+"""
+
+# SPDX-License-Identifier: LGPL-2.1-or-later
+
+import os
+import FreeCAD as App
+import FreeCADGui as Gui
+from PySide import QtGui, QtCore
+
+# Import machine profile system
+try:
+    from ..machine_profiles import get_profile_manager, MachineProfile, MACHINE_PRESETS
+    from .machine_settings import MachineSettingsDialog
+except (ImportError, ValueError):
+    import sys
+    sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
+    from machine_profiles import get_profile_manager, MachineProfile, MACHINE_PRESETS
+    from commands.machine_settings import MachineSettingsDialog
+
+
+class NewShapeokoJobCommand:
+    """
+    Command to create a new Shapeoko CNC job with preset configurations.
+    """
+
+    def GetResources(self):
+        """
+        Return command resources (icon, menu text, tooltip, etc.)
+        """
+        return {
+            "Pixmap": os.path.join(
+                os.path.dirname(os.path.dirname(__file__)),
+                "Resources",
+                "icons",
+                "FreeShapeoko.svg",
+            ),
+            "MenuText": "New Shapeoko Job",
+            "ToolTip": "Create a new Path Job configured for Shapeoko CNC machines",
+        }
+
+    def Activated(self):
+        """
+        Called when the command is executed.
+        """
+        # Show machine selection dialog
+        dialog = MachineSelectionDialog()
+        if dialog.exec_():
+            profile = dialog.get_selected_profile()
+            if profile:
+                self.create_job(profile)
+            else:
+                # User chose to create a new profile
+                new_profile_dialog = MachineSettingsDialog()
+                if new_profile_dialog.exec_():
+                    try:
+                        profile = new_profile_dialog.get_profile()
+                        profile_manager = get_profile_manager()
+                        profile_manager.add_profile(profile, make_active=True)
+                        self.create_job(profile)
+                    except Exception as e:
+                        QtGui.QMessageBox.critical(
+                            None,
+                            "Error",
+                            f"Could not create profile:\n{str(e)}",
+                        )
+
+    def IsActive(self):
+        """
+        Return True if the command should be active/enabled.
+        """
+        return App.ActiveDocument is not None
+
+    def create_job(self, profile):
+        """
+        Create a Path Job with the selected machine profile.
+        
+        Args:
+            profile: MachineProfile instance
+        """
+        try:
+            import Path
+            import PathScripts.PathJob as PathJob
+            import PathScripts.PathJobGui as PathJobGui
+
+            doc = App.ActiveDocument
+
+            # Create the job object
+            job = PathJob.Create("Job", doc.Objects)
+
+            # Apply machine dimensions to stock
+            job.Stock = Path.Stock.Create(doc.Objects)
+            job.Stock.Length = profile.work_area_x
+            job.Stock.Width = profile.work_area_y
+            job.Stock.Height = profile.work_area_z
+
+            # Set the FreeShapeoko GRBL post-processor
+            post_processor_path = os.path.join(
+                os.path.dirname(os.path.dirname(__file__)),
+                "post",
+                "freeshapeoko_grbl_post.py",
+            )
+
+            if os.path.exists(post_processor_path):
+                job.PostProcessor = "freeshapeoko_grbl"
+                
+                # Use profile's post-processor args or defaults
+                args = profile.post_processor_args or "--precision=4 --safe-z=10"
+                job.PostProcessorArgs = args
+                
+                job.PostProcessorOutputFile = os.path.join(
+                    os.path.expanduser("~"), "shapeoko_job.nc"
+                )
+
+            # Store profile info in job description
+            job.Label = f"Job ({profile.name})"
+            
+            doc.recompute()
+
+            App.Console.PrintMessage(
+                f"Created new Shapeoko job for {profile.name}\n"
+            )
+            App.Console.PrintMessage(
+                f"Work area: {profile.work_area_x} × {profile.work_area_y} × {profile.work_area_z} mm\n"
+            )
+            App.Console.PrintMessage(
+                f"Post-processor: FreeShapeoko GRBL\n"
+            )
+            
+            # Check bounds and warn if needed
+            self.check_stock_bounds(job, profile)
+
+        except Exception as e:
+            App.Console.PrintError(f"Error creating Shapeoko job: {str(e)}\n")
+            QtGui.QMessageBox.critical(
+                None,
+                "Error",
+                f"Could not create Shapeoko job:\n{str(e)}",
+            )
+    
+    def check_stock_bounds(self, job, profile):
+        """
+        Check if stock dimensions exceed machine capacity and warn user.
+        """
+        try:
+            stock = job.Stock
+            in_bounds, warnings = profile.check_bounds(
+                stock.Length, stock.Width, stock.Height
+            )
+            
+            if not in_bounds:
+                warning_msg = (
+                    f"<h3>⚠️ Stock Exceeds Machine Capacity</h3>"
+                    f"<p>Your stock dimensions exceed the {profile.name} work area:</p>"
+                    f"<ul>"
+                )
+                for warning in warnings:
+                    warning_msg += f"<li>{warning}</li>"
+                warning_msg += (
+                    f"</ul>"
+                    f"<p><b>Please adjust your stock size or verify your machine configuration.</b></p>"
+                )
+                
+                QtGui.QMessageBox.warning(
+                    None,
+                    "Stock Size Warning",
+                    warning_msg,
+                )
+        except Exception as e:
+            App.Console.PrintError(f"Error checking bounds: {str(e)}\n")
+
+
+class MachineSelectionDialog(QtGui.QDialog):
+    """
+    Dialog for selecting a machine profile or creating a new one.
+    """
+
+    def __init__(self, parent=None):
+        super(MachineSelectionDialog, self).__init__(parent)
+        self.setWindowTitle("Select Machine Profile")
+        self.profile_manager = get_profile_manager()
+        self.setup_ui()
+
+    def setup_ui(self):
+        """
+        Set up the dialog UI.
+        """
+        layout = QtGui.QVBoxLayout()
+
+        # Header
+        header = QtGui.QLabel("<h3>Select Machine Profile</h3>")
+        layout.addWidget(header)
+
+        # Profile selection
+        profile_layout = QtGui.QHBoxLayout()
+        profile_layout.addWidget(QtGui.QLabel("Profile:"))
+        
+        self.profile_combo = QtGui.QComboBox()
+        self.populate_profiles()
+        self.profile_combo.currentIndexChanged.connect(self.on_profile_changed)
+        profile_layout.addWidget(self.profile_combo)
+        
+        self.manage_btn = QtGui.QPushButton("Manage...")
+        self.manage_btn.clicked.connect(self.manage_profiles)
+        profile_layout.addWidget(self.manage_btn)
+        
+        layout.addLayout(profile_layout)
+
+        # Profile info display
+        self.info_text = QtGui.QTextEdit()
+        self.info_text.setReadOnly(True)
+        self.info_text.setMaximumHeight(120)
+        layout.addWidget(self.info_text)
+
+        # New profile button
+        self.new_profile_btn = QtGui.QPushButton("Create New Profile...")
+        self.new_profile_btn.clicked.connect(self.create_new_profile)
+        layout.addWidget(self.new_profile_btn)
+
+        # Info label
+        info_label = QtGui.QLabel(
+            "\nThis will create a new Path Job with:\n"
+            "• The correct work area for your machine\n"
+            "• FreeShapeoko GRBL post-processor configured\n"
+            "• Bounds checking enabled"
+        )
+        info_label.setWordWrap(True)
+        layout.addWidget(info_label)
+
+        # Buttons
+        button_box = QtGui.QDialogButtonBox(
+            QtGui.QDialogButtonBox.Ok | QtGui.QDialogButtonBox.Cancel
+        )
+        button_box.accepted.connect(self.accept)
+        button_box.rejected.connect(self.reject)
+        layout.addWidget(button_box)
+
+        self.setLayout(layout)
+        self.resize(500, 400)
+        
+        # Show initial profile info
+        self.on_profile_changed()
+
+    def populate_profiles(self):
+        """Populate the profile combo box."""
+        self.profile_combo.clear()
+        
+        active_name = self.profile_manager.active_profile_name
+        
+        for name in self.profile_manager.list_profiles():
+            if name == active_name:
+                self.profile_combo.addItem(f"★ {name}", name)
+            else:
+                self.profile_combo.addItem(name, name)
+        
+        # Select the active profile
+        for i in range(self.profile_combo.count()):
+            if self.profile_combo.itemData(i) == active_name:
+                self.profile_combo.setCurrentIndex(i)
+                break
+
+    def on_profile_changed(self):
+        """Handle profile selection change."""
+        profile_name = self.profile_combo.currentData()
+        if profile_name:
+            profile = self.profile_manager.get_profile(profile_name)
+            if profile:
+                self.info_text.setText(profile.get_info())
+
+    def manage_profiles(self):
+        """Open the profile manager."""
+        from .machine_settings import MachineProfilesManagerDialog
+        dialog = MachineProfilesManagerDialog(self)
+        dialog.exec_()
+        # Refresh the list
+        self.populate_profiles()
+
+    def create_new_profile(self):
+        """Signal that user wants to create a new profile."""
+        self.done(2)  # Custom return code
+
+    def get_selected_profile(self):
+        """
+        Return the selected profile, or None if creating new.
+        """
+        if self.result() == 2:
+            return None  # Signal to create new profile
+        
+        profile_name = self.profile_combo.currentData()
+        if profile_name:
+            return self.profile_manager.get_profile(profile_name)
+        return None
+
+
+# Register the command
+Gui.addCommand("FreeShapeoko_NewJob", NewShapeokoJobCommand())
