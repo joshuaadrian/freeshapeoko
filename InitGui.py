@@ -32,22 +32,42 @@ class FreeShapeokoWorkbench(Gui.Workbench):
         """
         # Use absolute imports (relative imports fail with FreeCAD's exec loading)
         import freeshapeoko_path
-        sys.path.insert(0, freeshapeoko_path.mod_path())
+        mod_path = freeshapeoko_path.mod_path()
+        if mod_path not in sys.path:
+            sys.path.insert(0, mod_path)
         
         try:
-            import commands.new_shapeoko_job
-            import commands.stub_commands
-            import commands.machine_settings
-            from commands import get_toolbar_commands, get_menu_commands
+            # Import commands module (which imports all submodules)
+            import commands
             
-            self.appendToolbar("FreeShapeoko Tools", get_toolbar_commands())
-            self.appendMenu("FreeShapeoko", get_menu_commands())
+            # Get command lists
+            toolbar_commands = commands.get_toolbar_commands()
+            menu_commands = commands.get_menu_commands()
             
-            App.Console.PrintLog("FreeShapeoko workbench initialized\n")
+            # Set up UI
+            self.appendToolbar("FreeShapeoko Tools", toolbar_commands)
+            self.appendMenu("FreeShapeoko", menu_commands)
+            
+            App.Console.PrintLog("FreeShapeoko workbench initialized successfully\n")
+            
+        except SyntaxError as e:
+            # Syntax errors indicate Python version incompatibility
+            App.Console.PrintError(
+                "FreeShapeoko initialization failed: Python syntax error.\n"
+                "This may indicate a Python version incompatibility.\n"
+                f"Error: {e}\n"
+            )
+            import traceback
+            App.Console.PrintError(traceback.format_exc())
+            # Re-raise to prevent partial initialization
+            raise
+            
         except Exception as e:
             App.Console.PrintError(f"Error initializing FreeShapeoko: {e}\n")
             import traceback
             App.Console.PrintError(traceback.format_exc())
+            # Re-raise to prevent partial initialization
+            raise
 
     def Activated(self):
         """

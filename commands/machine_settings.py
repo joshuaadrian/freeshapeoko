@@ -202,11 +202,14 @@ class MachineSettingsDialog(QtGui.QDialog):
             self.z_spin.setValue(work_area["z"])
             
             # Update info display
+            # Note: Extract HTML to avoid backslashes in f-string (Python 3.10/3.11 compat)
+            verified_html = '<span style="color:green">Yes</span>' if preset.get('verified') else '<span style="color:orange">No (approximate)</span>'
+            
             info_lines = [
                 f"<b>{preset['name']}</b>",
                 f"<br>Manufacturer: {preset['manufacturer']}",
                 f"<br>Work Area: {work_area['x']} × {work_area['y']} × {work_area['z']} mm",
-                f"<br>Verified: {'<span style=\"color:green\">Yes</span>' if preset.get('verified') else '<span style=\"color:orange\">No (approximate)</span>'}",
+                f"<br>Verified: {verified_html}",
             ]
             
             if preset.get("notes"):
