@@ -97,6 +97,15 @@ class FreeShapeokoWorkbench(Gui.Workbench):
                 # For now, we just log that it would be shown
                 App.Console.PrintMessage("Simplified mode is enabled\n")
                 
+                # Show FreeShapeoko start page
+                try:
+                    import start_page
+                    start_page.show_start_page()
+                    # Hide stock start page in simplified mode
+                    start_page.hide_stock_start_page()
+                except Exception as e:
+                    App.Console.PrintLog(f"Could not show start page: {e}\n")
+                
                 # Optionally intercept Std_New (Cmd+N) to show our project dialog
                 # This only happens in simplified mode
                 self._setup_new_command_override()
@@ -112,6 +121,15 @@ class FreeShapeokoWorkbench(Gui.Workbench):
             self._restore_new_command_override()
         except Exception as e:
             App.Console.PrintError(f"Error restoring Std_New: {e}\n")
+        
+        # Restore stock start page when leaving the workbench
+        try:
+            import shapeoko_mode
+            if shapeoko_mode.is_simplified_mode():
+                import start_page
+                start_page.restore_stock_start_page()
+        except Exception as e:
+            App.Console.PrintLog(f"Could not restore start page: {e}\n")
         
         # Restore previous theme when leaving the workbench (if preference is set)
         try:
@@ -149,9 +167,9 @@ class FreeShapeokoWorkbench(Gui.Workbench):
             # This is experimental and may not work on all FreeCAD versions
             mw = Gui.getMainWindow()
             if mw:
-                # Find the Std_New action by name
+                # Find the Std_New action by objectName only (not text)
                 for action in mw.findChildren(QtGui.QAction):
-                    if action.objectName() == "Std_New" or "New" in action.text():
+                    if action.objectName() == "Std_New":
                         if not hasattr(self, "_original_new_handler"):
                             # Store original connections
                             self._original_new_handler = action
