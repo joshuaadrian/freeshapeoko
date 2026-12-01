@@ -79,9 +79,9 @@ The first release establishes the core infrastructure:
   - Remember last used dimensions
 
 #### Post-Processor Enhancements
-- [ ] **Advanced Carbide Motion integration**
-  - BitSetter support (automatic tool length measurement)
-  - BitZero touch plate workflow integration
+- [x] **Advanced Carbide Motion integration** ✅
+  - BitSetter support (--bitsetter flag adds M0 for tool measurement)
+  - Option to omit M6 (--no-tool-change for single-tool jobs)
   - Better tool change pause handling
   
 - [x] **G-code validation and simulation** ✅
