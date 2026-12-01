@@ -168,6 +168,39 @@ class NewProjectCommand:
                 job.Stock.Width = stock_dims["width"]
                 job.Stock.Height = stock_dims["height"]
             
+            # Remove default 5mm Endmill TC and create a 1/4" (6.35mm) TC
+            # Job.Create adds a default TC, but with 2+ TCs headless op creation crashes
+            # due to PathUtils.findToolController bug in FreeCAD 1.1.3 and 1.1.4
+            try:
+                from Path.Tool import Controller as PathToolController
+                
+                # Remove all default TCs
+                for tc in list(job.Tools.Group):
+                    job.Tools.Group = [t for t in job.Tools.Group if t != tc]
+                    doc.removeObject(tc.Name)
+                
+                # Create a single default TC with sensible values
+                # Use 1/4" (6.35mm) endmill - most common starter bit
+                default_tc = PathToolController.Create(
+                    name="TC: 1/4\" Endmill",
+                    tool=None,
+                    toolNumber=1
+                )
+                default_tc.SpindleSpeed = 18000  # 18k RPM for wood/plastic
+                default_tc.HorizFeed = 1500      # 1500 mm/min
+                default_tc.VertFeed = 500        # 500 mm/min plunge
+                
+                # Set tool diameter if available
+                if hasattr(default_tc, "Tool") and default_tc.Tool:
+                    if hasattr(default_tc.Tool, "Diameter"):
+                        default_tc.Tool.Diameter = 6.35  # 1/4"
+                
+                job.Tools.Group = [default_tc]
+                App.Console.PrintLog(f"Created default tool controller: {default_tc.Label}\n")
+                
+            except Exception as e:
+                App.Console.PrintWarning(f"Could not create default tool controller: {e}\n")
+            
             # Configure the FreeShapeoko post-processor
             # Check if post-processor is available in FreeCAD's enumeration
             available_posts = []

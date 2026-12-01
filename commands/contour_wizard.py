@@ -126,9 +126,44 @@ class ContourWizardCommand:
                 else:
                     base_objects.append((obj, tuple()))
 
-            # Create the profile operation with parentJob
-            # FreeCAD 1.1 signature: Create(name, obj=None, parentJob=None)
-            profile_op = PathProfile.Create("Profile", obj=None, parentJob=job)
+            # Get/create tool controller BEFORE creating operation
+            # PathUtils.findToolController crashes with 2+ TCs in headless mode
+            tc = None
+            if settings.get("tool_number"):
+                tc = self._get_or_create_tool_controller(
+                    job, settings["tool_number"], settings.get("tool_data")
+                )
+            
+            # Workaround for PathUtils.findToolController bug in FreeCAD 1.1.3/1.1.4:
+            # With 2+ TCs, headless Profile.Create crashes because PathUtils tries to
+            # pop a chooser dialog. Temporarily patch UserInput to return our TC.
+            original_user_input = None
+            try:
+                from PathScripts import PathUtils
+                if hasattr(PathUtils, "UserInput"):
+                    original_user_input = PathUtils.UserInput
+                    
+                    # Create a mock UserInput that returns our TC
+                    class MockUserInput:
+                        @staticmethod
+                        def selectedToolController():
+                            return tc if tc else (job.Tools.Group[0] if job.Tools.Group else None)
+                    
+                    PathUtils.UserInput = MockUserInput
+            except (ImportError, AttributeError) as e:
+                App.Console.PrintWarning(f"Could not patch UserInput: {e}\n")
+            
+            try:
+                # Create the profile operation with parentJob
+                # FreeCAD 1.1 signature: Create(name, obj=None, parentJob=None)
+                profile_op = PathProfile.Create("Profile", obj=None, parentJob=job)
+            finally:
+                # Restore original UserInput
+                if original_user_input is not None:
+                    try:
+                        PathUtils.UserInput = original_user_input
+                    except:
+                        pass
             
             if not profile_op:
                 raise RuntimeError("Profile.Create returned None")
@@ -158,13 +193,9 @@ class ContourWizardCommand:
             if "plunge_rate_mm_min" in settings and settings["plunge_rate_mm_min"] > 0:
                 profile_op.VertFeed = settings["plunge_rate_mm_min"]
             
-            # Set tool controller
-            if settings.get("tool_number"):
-                tc = self._get_or_create_tool_controller(
-                    job, settings["tool_number"], settings.get("tool_data")
-                )
-                if tc:
-                    profile_op.ToolController = tc
+            # Explicitly set tool controller (already obtained before Create)
+            if tc:
+                profile_op.ToolController = tc
             
             # Add holding tabs if requested
             if settings.get("add_tabs", False):

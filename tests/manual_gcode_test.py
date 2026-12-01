@@ -43,18 +43,23 @@ print(f"   Job: {job.Label}")
 print(f"   Stock: {job.Stock.Length}x{job.Stock.Width}x{job.Stock.Height}")
 print()
 
-# Create tool controller
-print("2. Creating tool controller...")
-tc = PathToolController.Create("TC: 1/4", tool=None, toolNumber=1)
-tc.SpindleSpeed = 18000
-tc.HorizFeed = 1500
-tc.VertFeed = 500
-job.Tools.Group = job.Tools.Group + [tc]
+# Create TWO tool controllers to test multi-TC scenario
+print("2. Creating tool controllers...")
+tc1 = PathToolController.Create("TC: 1/8\"", tool=None, toolNumber=1)
+tc1.SpindleSpeed = 18000
+tc1.HorizFeed = 1000
+tc1.VertFeed = 300
+
+tc2 = PathToolController.Create("TC: 1/4\"", tool=None, toolNumber=2)
+tc2.SpindleSpeed = 18000
+tc2.HorizFeed = 1500
+tc2.VertFeed = 500
+
+job.Tools.Group = job.Tools.Group + [tc1, tc2]
 doc.recompute()
 
-print(f"   TC: {tc.Label}")
-print(f"   Spindle: {tc.SpindleSpeed} RPM")
-print(f"   Feed: {tc.HorizFeed} mm/min")
+print(f"   TC1: {tc1.Label} - {tc1.SpindleSpeed} RPM, {tc1.HorizFeed} mm/min")
+print(f"   TC2: {tc2.Label} - {tc2.SpindleSpeed} RPM, {tc2.HorizFeed} mm/min")
 print(f"   Tools in job: {[t.Label for t in job.Tools.Group]}")
 print()
 
@@ -71,23 +76,55 @@ print(f"   Sketch: {sketch.Label}")
 print(f"   Geometry count: {len(sketch.Geometry)}")
 print()
 
-# Create profile operation
+# Create profile operation with UserInput patch for 2+ TCs
 print("4. Creating profile operation...")
+
+# Workaround for PathUtils.findToolController bug with 2+ TCs
+original_user_input = None
+try:
+    from PathScripts import PathUtils
+    if hasattr(PathUtils, "UserInput"):
+        original_user_input = PathUtils.UserInput
+        
+        # Create a mock UserInput that returns tc2
+        class MockUserInput:
+            @staticmethod
+            def selectedToolController():
+                return tc2
+        
+        PathUtils.UserInput = MockUserInput
+        print("   Patched UserInput to return TC2")
+except (ImportError, AttributeError) as e:
+    print(f"   Could not patch UserInput: {e}")
+
 try:
     profile_op = ProfileCreate("Profile", obj=None, parentJob=job)
     print(f"   Created: {profile_op.Label}")
 except Exception as e:
     print(f"   ERROR creating profile: {e}")
-    print("   Trying without parentJob...")
-    profile_op = ProfileCreate("Profile")
-    print(f"   Created: {profile_op.Label}")
+    import traceback
+    traceback.print_exc()
+    profile_op = None
+finally:
+    # Restore original UserInput
+    if original_user_input is not None:
+        try:
+            PathUtils.UserInput = original_user_input
+            print("   Restored original UserInput")
+        except:
+            pass
+
+if not profile_op:
+    print("   FAILED to create profile operation")
+    App.closeDocument("ManualTest")
+    sys.exit(1)
 
 # Use explicit edge names - empty tuple profiles the model, not the sketch
 profile_op.Base = [(sketch, ("Edge1", "Edge2", "Edge3", "Edge4"))]
 profile_op.FinalDepth = -5.0
 profile_op.StepDown = 2.5
 profile_op.Side = 'Outside'
-profile_op.ToolController = tc
+profile_op.ToolController = tc2  # Use the 1/4" endmill
 
 print(f"   Base: {profile_op.Base}")
 print(f"   FinalDepth: {profile_op.FinalDepth}")

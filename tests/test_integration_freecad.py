@@ -33,6 +33,53 @@ except ImportError:
     print("Install FreeCAD 1.1+ or run with: FreeCADCmd tests/test_integration_freecad.py")
 
 
+def patch_user_input_for_tc(tc):
+    """
+    Context manager to patch PathUtils.UserInput during operation creation.
+    
+    Workaround for PathUtils.findToolController bug in FreeCAD 1.1.3/1.1.4:
+    With 2+ tool controllers, headless operation Create crashes trying to pop
+    a chooser dialog. This patches UserInput to return the specified TC.
+    
+    Usage:
+        with patch_user_input_for_tc(my_tc):
+            op = Profile.Create("Profile", obj=None, parentJob=job)
+    """
+    class PatchContext:
+        def __init__(self, tc_to_return):
+            self.tc = tc_to_return
+            self.original_user_input = None
+            
+        def __enter__(self):
+            try:
+                from PathScripts import PathUtils
+                if hasattr(PathUtils, "UserInput"):
+                    self.original_user_input = PathUtils.UserInput
+                    
+                    # Create a mock UserInput that returns our TC
+                    tc = self.tc
+                    class MockUserInput:
+                        @staticmethod
+                        def selectedToolController():
+                            return tc
+                    
+                    PathUtils.UserInput = MockUserInput
+            except (ImportError, AttributeError):
+                pass
+            return self
+            
+        def __exit__(self, exc_type, exc_val, exc_tb):
+            if self.original_user_input is not None:
+                try:
+                    from PathScripts import PathUtils
+                    PathUtils.UserInput = self.original_user_input
+                except:
+                    pass
+            return False
+    
+    return PatchContext(tc)
+
+
 @unittest.skipUnless(FREECAD_AVAILABLE, "FreeCAD not available")
 class TestJobCreation(unittest.TestCase):
     """Test creating Path Jobs programmatically."""
@@ -127,12 +174,19 @@ class TestProfileOperation(unittest.TestCase):
         except ImportError:
             self.skipTest("Path.Op.Profile not available")
 
-        # Create tool controller with proper speeds and feeds
-        tc = PathToolController.Create("TC: Test", tool=None, toolNumber=1)
-        tc.SpindleSpeed = 18000
-        tc.HorizFeed = 1500
-        tc.VertFeed = 500
-        self.job.Tools.Group = self.job.Tools.Group + [tc]
+        # Create TWO tool controllers to test PathUtils.findToolController bug fix
+        # Job.Create adds a default TC, so with 2+ TCs headless op creation would crash
+        tc1 = PathToolController.Create("TC: 1/8 EM", tool=None, toolNumber=1)
+        tc1.SpindleSpeed = 18000
+        tc1.HorizFeed = 1000
+        tc1.VertFeed = 300
+        
+        tc2 = PathToolController.Create("TC: 1/4 EM", tool=None, toolNumber=2)
+        tc2.SpindleSpeed = 18000
+        tc2.HorizFeed = 1500
+        tc2.VertFeed = 500
+        
+        self.job.Tools.Group = self.job.Tools.Group + [tc1, tc2]
         self.doc.recompute()
 
         # Create closed rectangle sketch
@@ -143,8 +197,11 @@ class TestProfileOperation(unittest.TestCase):
             sketch.addGeometry(Part.LineSegment(pts[i], pts[(i+1) % 4]))
         self.doc.recompute()
 
-        # Create profile operation with parentJob
-        profile_op = ProfileCreate("TestProfile", obj=None, parentJob=self.job)
+        # Use the second TC (1/4") for this operation
+        # Patch UserInput to avoid PathUtils.findToolController crash with 2+ TCs
+        with patch_user_input_for_tc(tc2):
+            profile_op = ProfileCreate("TestProfile", obj=None, parentJob=self.job)
+        
         self.assertIsNotNone(profile_op, "Profile operation creation failed")
         
         # Set base with explicit edge names
@@ -154,7 +211,7 @@ class TestProfileOperation(unittest.TestCase):
         profile_op.FinalDepth = -5.0
         profile_op.StepDown = 2.5
         profile_op.Side = "Outside"
-        profile_op.ToolController = tc
+        profile_op.ToolController = tc2  # Use the 1/4" endmill
         
         # Add to job explicitly via Proxy
         if hasattr(self.job, "Proxy") and hasattr(self.job.Proxy, "addOperation"):
@@ -212,12 +269,18 @@ class TestPocketOperation(unittest.TestCase):
         except ImportError:
             self.skipTest("Path.Op.Pocket not available")
 
-        # Create tool controller with proper speeds and feeds
-        tc = PathToolController.Create("TC: Test", tool=None, toolNumber=1)
-        tc.SpindleSpeed = 18000
-        tc.HorizFeed = 1500
-        tc.VertFeed = 500
-        self.job.Tools.Group = self.job.Tools.Group + [tc]
+        # Create TWO tool controllers to test PathUtils.findToolController bug fix
+        tc1 = PathToolController.Create("TC: 1/8 EM", tool=None, toolNumber=1)
+        tc1.SpindleSpeed = 18000
+        tc1.HorizFeed = 1000
+        tc1.VertFeed = 300
+        
+        tc2 = PathToolController.Create("TC: 1/4 EM", tool=None, toolNumber=2)
+        tc2.SpindleSpeed = 18000
+        tc2.HorizFeed = 1500
+        tc2.VertFeed = 500
+        
+        self.job.Tools.Group = self.job.Tools.Group + [tc1, tc2]
         self.doc.recompute()
 
         # Create a simple sketch for pocket (circle)
@@ -229,8 +292,11 @@ class TestPocketOperation(unittest.TestCase):
         ))
         self.doc.recompute()
 
-        # Create pocket operation with parentJob
-        pocket_op = PocketCreate("TestPocket", obj=None, parentJob=self.job)
+        # Use the second TC (1/4") for this operation
+        # Patch UserInput to avoid PathUtils.findToolController crash with 2+ TCs
+        with patch_user_input_for_tc(tc2):
+            pocket_op = PocketCreate("TestPocket", obj=None, parentJob=self.job)
+        
         self.assertIsNotNone(pocket_op, "Pocket operation creation failed")
         
         # Set base with explicit edge (circle has Edge1)
@@ -240,7 +306,7 @@ class TestPocketOperation(unittest.TestCase):
         pocket_op.FinalDepth = -5.0
         pocket_op.StepDown = 2.5
         pocket_op.StepOver = 40  # 40% of tool diameter
-        pocket_op.ToolController = tc
+        pocket_op.ToolController = tc2  # Use the 1/4" endmill
         
         # Add to job explicitly via Proxy
         if hasattr(self.job, "Proxy") and hasattr(self.job.Proxy, "addOperation"):
@@ -362,12 +428,18 @@ class TestPostProcessor(unittest.TestCase):
         self.job.PostProcessor = "freeshapeoko_grbl"
         self.job.PostProcessorArgs = "--precision=4 --safe-z=10 --metric"
         
-        # Create tool controller with proper speeds and feeds
-        tc = PathToolController.Create("TC: 1/4 EM", tool=None, toolNumber=1)
-        tc.SpindleSpeed = 18000
-        tc.HorizFeed = 1500
-        tc.VertFeed = 500
-        self.job.Tools.Group = self.job.Tools.Group + [tc]
+        # Create TWO tool controllers to test PathUtils.findToolController bug fix
+        tc1 = PathToolController.Create("TC: 1/8 EM", tool=None, toolNumber=1)
+        tc1.SpindleSpeed = 18000
+        tc1.HorizFeed = 1000
+        tc1.VertFeed = 300
+        
+        tc2 = PathToolController.Create("TC: 1/4 EM", tool=None, toolNumber=2)
+        tc2.SpindleSpeed = 18000
+        tc2.HorizFeed = 1500
+        tc2.VertFeed = 500
+        
+        self.job.Tools.Group = self.job.Tools.Group + [tc1, tc2]
         self.doc.recompute()
         
         # Create closed rectangle sketch with explicit edges
@@ -379,11 +451,14 @@ class TestPostProcessor(unittest.TestCase):
         self.doc.recompute()
         
         # Create profile operation with explicit edge names
-        profile_op = ProfileCreate("Profile", obj=None, parentJob=self.job)
+        # Patch UserInput to avoid PathUtils.findToolController crash with 2+ TCs
+        with patch_user_input_for_tc(tc2):
+            profile_op = ProfileCreate("Profile", obj=None, parentJob=self.job)
+        
         profile_op.Base = [(sketch, ("Edge1", "Edge2", "Edge3", "Edge4"))]
         profile_op.FinalDepth = -5.0
         profile_op.StepDown = 2.5
-        profile_op.ToolController = tc
+        profile_op.ToolController = tc2
         
         # Add to job
         if hasattr(self.job, "Proxy") and hasattr(self.job.Proxy, "addOperation"):
@@ -509,12 +584,18 @@ class TestImperialUnits(unittest.TestCase):
         self.job.PostProcessor = "freeshapeoko_grbl"
         self.job.PostProcessorArgs = "--precision=4 --safe-z=0.5 --imperial"
         
-        # Create tool controller with proper speeds and feeds
-        tc = PathToolController.Create("TC: 1/4", tool=None, toolNumber=1)
-        tc.SpindleSpeed = 18000
-        tc.HorizFeed = 1500
-        tc.VertFeed = 500
-        self.job.Tools.Group = self.job.Tools.Group + [tc]
+        # Create TWO tool controllers to test PathUtils.findToolController bug fix
+        tc1 = PathToolController.Create("TC: 1/8", tool=None, toolNumber=1)
+        tc1.SpindleSpeed = 18000
+        tc1.HorizFeed = 1000
+        tc1.VertFeed = 300
+        
+        tc2 = PathToolController.Create("TC: 1/4", tool=None, toolNumber=2)
+        tc2.SpindleSpeed = 18000
+        tc2.HorizFeed = 1500
+        tc2.VertFeed = 500
+        
+        self.job.Tools.Group = self.job.Tools.Group + [tc1, tc2]
         self.doc.recompute()
         
         # Create closed rectangle sketch with explicit edges
@@ -526,11 +607,14 @@ class TestImperialUnits(unittest.TestCase):
         self.doc.recompute()
         
         # Create profile operation with explicit edges and proper settings
-        profile_op = ProfileCreate("Profile", obj=None, parentJob=self.job)
+        # Patch UserInput to avoid PathUtils.findToolController crash with 2+ TCs
+        with patch_user_input_for_tc(tc2):
+            profile_op = ProfileCreate("Profile", obj=None, parentJob=self.job)
+        
         profile_op.Base = [(sketch, ("Edge1", "Edge2", "Edge3", "Edge4"))]
         profile_op.FinalDepth = -5.0
         profile_op.StepDown = 2.5
-        profile_op.ToolController = tc
+        profile_op.ToolController = tc2
         
         if hasattr(self.job, "Proxy") and hasattr(self.job.Proxy, "addOperation"):
             self.job.Proxy.addOperation(profile_op, before=None)
