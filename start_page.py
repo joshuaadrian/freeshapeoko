@@ -126,7 +126,6 @@ class StartPageWidget(QtGui.QWidget):
         self.setStyleSheet("""
             QWidget {
                 background-color: #f5f5f5;
-                font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
             }
             QPushButton {
                 background-color: white;
