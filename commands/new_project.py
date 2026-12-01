@@ -107,7 +107,14 @@ class NewProjectCommand:
         """Create a Path Job with the specified stock dimensions."""
         try:
             import Path
-            import PathScripts.PathJob as PathJob
+            
+            # Import PathJob - FreeCAD 1.x vs 0.21 compatibility
+            try:
+                # FreeCAD 1.x (restructured CAM module)
+                from Path.Main import Job as PathJob
+            except (ImportError, AttributeError):
+                # FreeCAD 0.21 (old structure)
+                import PathScripts.PathJob as PathJob
             
             # Get active profile
             profile_manager = get_profile_manager()

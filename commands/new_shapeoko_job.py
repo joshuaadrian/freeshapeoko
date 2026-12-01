@@ -81,8 +81,15 @@ class NewShapeokoJobCommand:
         """
         try:
             import Path
-            import PathScripts.PathJob as PathJob
-            import PathScripts.PathJobGui as PathJobGui
+            
+            # Import PathJob - FreeCAD 1.x vs 0.21 compatibility
+            try:
+                # FreeCAD 1.x (restructured CAM module)
+                from Path.Main import Job as PathJob
+                # PathJobGui not needed for job creation
+            except (ImportError, AttributeError):
+                # FreeCAD 0.21 (old structure)
+                import PathScripts.PathJob as PathJob
 
             doc = App.ActiveDocument
 

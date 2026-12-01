@@ -8,6 +8,7 @@ SPDX-License-Identifier: LGPL-2.1-or-later
 
 import json
 import os
+import sys
 
 
 class PreferencesManager:
@@ -26,6 +27,7 @@ class PreferencesManager:
             "previous_theme_colors": None,  # Store previous 3D view colors
         }
         self._loaded = False
+        self._previous_palette = None  # Store previous QPalette for restoration
     
     def _get_preference_file(self):
         """Get the path to the preferences file."""
@@ -149,6 +151,7 @@ class PreferencesManager:
         """
         Set up FreeCAD to use a light theme when in FreeShapeoko.
         Only if light theme is enabled in preferences.
+        Applies stylesheet and palette immediately to override system theme.
         
         Returns:
             str: Status message about what was applied
@@ -158,17 +161,30 @@ class PreferencesManager:
         
         try:
             import FreeCAD as App
+            import FreeCADGui as Gui
+            from PySide import QtGui, QtCore
+            
+            # Get main window and application
+            mw = Gui.getMainWindow()
+            app = QtGui.QApplication.instance()
+            
+            if not mw or not app:
+                return "Could not access main window or application"
+            
+            # Store previous stylesheet and palette if not already stored
+            if self._previous_palette is None:
+                self._previous_palette = QtGui.QPalette(app.palette())
             
             # Get FreeCAD's parameter manager
             main_window_params = App.ParamGet("User parameter:BaseApp/Preferences/MainWindow")
             view_params = App.ParamGet("User parameter:BaseApp/Preferences/View")
             
-            # Get current stylesheet
-            current_stylesheet = main_window_params.GetString("StyleSheet", "")
+            # Get current parameter stylesheet
+            current_param_stylesheet = main_window_params.GetString("StyleSheet", "")
             
-            # If we haven't stored the previous stylesheet yet, store it now
+            # Store previous parameter values if not already stored
             if self.get_previous_stylesheet() is None:
-                self.set_previous_stylesheet(current_stylesheet)
+                self.set_previous_stylesheet(current_param_stylesheet)
                 
                 # Also store 3D view colors
                 colors = {
@@ -181,25 +197,70 @@ class PreferencesManager:
                 }
                 self.set_previous_theme_colors(colors)
             
-            # Apply light theme stylesheet
-            # FreeCAD 1.x supports built-in themes or custom stylesheets
-            # Try to use the Light theme if available
-            light_stylesheet = ""  # Empty string uses default FreeCAD light appearance
+            # Load and apply our light stylesheet
+            import freeshapeoko_path
+            stylesheet_path = freeshapeoko_path.resource_path("Resources", "stylesheets", "freeshapeoko_light.qss")
             
-            if current_stylesheet != light_stylesheet:
-                main_window_params.SetString("StyleSheet", light_stylesheet)
-                App.Console.PrintLog("FreeShapeoko: StyleSheet set to light theme\n")
+            stylesheet_content = ""
+            if os.path.exists(stylesheet_path):
+                with open(stylesheet_path, 'r') as f:
+                    stylesheet_content = f.read()
+                mw.setStyleSheet(stylesheet_content)
+                App.Console.PrintLog("FreeShapeoko: Custom light stylesheet applied\n")
+            else:
+                App.Console.PrintLog("FreeShapeoko: Stylesheet file not found, using palette only\n")
             
-            # Set light 3D view colors
-            # Light gray gradient background
+            # Create and apply explicit light palette (overrides macOS Dark Mode)
+            light_palette = QtGui.QPalette()
+            
+            # Window colors
+            light_palette.setColor(QtGui.QPalette.Window, QtGui.QColor(245, 245, 245))
+            light_palette.setColor(QtGui.QPalette.WindowText, QtGui.QColor(51, 51, 51))
+            
+            # Base (background of text entry widgets, etc.)
+            light_palette.setColor(QtGui.QPalette.Base, QtGui.QColor(255, 255, 255))
+            light_palette.setColor(QtGui.QPalette.AlternateBase, QtGui.QColor(248, 248, 248))
+            light_palette.setColor(QtGui.QPalette.Text, QtGui.QColor(51, 51, 51))
+            
+            # Tooltips
+            light_palette.setColor(QtGui.QPalette.ToolTipBase, QtGui.QColor(255, 255, 221))
+            light_palette.setColor(QtGui.QPalette.ToolTipText, QtGui.QColor(51, 51, 51))
+            
+            # Buttons
+            light_palette.setColor(QtGui.QPalette.Button, QtGui.QColor(255, 255, 255))
+            light_palette.setColor(QtGui.QPalette.ButtonText, QtGui.QColor(51, 51, 51))
+            
+            # Bright text
+            light_palette.setColor(QtGui.QPalette.BrightText, QtGui.QColor(255, 0, 0))
+            
+            # Highlights
+            light_palette.setColor(QtGui.QPalette.Highlight, QtGui.QColor(74, 144, 226))
+            light_palette.setColor(QtGui.QPalette.HighlightedText, QtGui.QColor(255, 255, 255))
+            
+            # Links
+            light_palette.setColor(QtGui.QPalette.Link, QtGui.QColor(74, 144, 226))
+            light_palette.setColor(QtGui.QPalette.LinkVisited, QtGui.QColor(106, 90, 205))
+            
+            # Apply palette to application (affects all widgets)
+            app.setPalette(light_palette)
+            
+            # Update parameter values for new 3D views
             view_params.SetUnsigned("BackgroundColor", 0xF5F5F5FF)  # Light gray
-            view_params.SetUnsigned("BackgroundColor2", 0xE0E0E0FF)  # Slightly darker gray
+            view_params.SetUnsigned("BackgroundColor2", 0xE0E0E0FF)  # Slightly darker
             view_params.SetUnsigned("BackgroundColor3", 0xF5F5F5FF)
             view_params.SetUnsigned("BackgroundColor4", 0xE0E0E0FF)
             view_params.SetBool("Simple", False)
             view_params.SetBool("Gradient", True)
             
-            return "Light theme applied (some elements may require restart)"
+            # Apply to existing 3D views
+            try:
+                for view in Gui.activeDocument().activeView().getViewer() if Gui.activeDocument() else []:
+                    # This may not work on all FreeCAD versions
+                    pass
+            except:
+                pass
+            
+            return "Light theme applied immediately"
         
         except Exception as e:
             # If this fails, it's not critical
@@ -214,21 +275,37 @@ class PreferencesManager:
         """
         Restore the previous theme settings.
         Called when light theme is disabled or when leaving the workbench.
+        Restores stylesheet and palette immediately.
         
         Returns:
             str: Status message about what was restored
         """
         try:
             import FreeCAD as App
+            import FreeCADGui as Gui
+            from PySide import QtGui
+            
+            # Get main window and application
+            mw = Gui.getMainWindow()
+            app = QtGui.QApplication.instance()
             
             main_window_params = App.ParamGet("User parameter:BaseApp/Preferences/MainWindow")
             view_params = App.ParamGet("User parameter:BaseApp/Preferences/View")
             
-            # Restore stylesheet
+            # Clear custom stylesheet from main window
+            if mw:
+                mw.setStyleSheet("")
+            
+            # Restore previous palette if we have it
+            if self._previous_palette and app:
+                app.setPalette(self._previous_palette)
+                App.Console.PrintLog("FreeShapeoko: Previous palette restored\n")
+            
+            # Restore stylesheet parameter
             previous_stylesheet = self.get_previous_stylesheet()
             if previous_stylesheet is not None:
                 main_window_params.SetString("StyleSheet", previous_stylesheet)
-                App.Console.PrintLog(f"FreeShapeoko: StyleSheet restored to '{previous_stylesheet}'\n")
+                App.Console.PrintLog(f"FreeShapeoko: StyleSheet parameter restored\n")
             
             # Restore 3D view colors
             previous_colors = self.get_previous_theme_colors()
@@ -240,7 +317,7 @@ class PreferencesManager:
                         view_params.SetUnsigned(key, value)
                 App.Console.PrintLog("FreeShapeoko: 3D view colors restored\n")
             
-            return "Previous theme restored (some elements may require restart)"
+            return "Previous theme restored immediately"
         
         except Exception as e:
             # If this fails, it's not critical

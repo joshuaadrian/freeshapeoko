@@ -26,6 +26,7 @@ class FreeShapeokoWorkbench(Gui.Workbench):
         # Import path helper (works with FreeCAD's exec() loading)
         import freeshapeoko_path
         self.__class__.Icon = freeshapeoko_path.resource_path("Resources", "icons", "FreeShapeoko.svg")
+        self._is_activated = False  # Track activation state to prevent double-activation
 
     def Initialize(self):
         """
@@ -74,6 +75,11 @@ class FreeShapeokoWorkbench(Gui.Workbench):
         """
         Called when the workbench is activated (switched to).
         """
+        # Prevent double activation (FreeCAD sometimes calls this twice)
+        if self._is_activated:
+            return
+        
+        self._is_activated = True
         App.Console.PrintMessage("FreeShapeoko workbench activated\n")
         
         # Set up workbench persistence if enabled
@@ -116,6 +122,9 @@ class FreeShapeokoWorkbench(Gui.Workbench):
         """
         Called when the workbench is deactivated (switched away from).
         """
+        # Reset activation flag
+        self._is_activated = False
+        
         # Restore default Std_New behavior when leaving the workbench
         try:
             self._restore_new_command_override()

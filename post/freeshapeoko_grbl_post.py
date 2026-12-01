@@ -24,7 +24,14 @@ import FreeCAD as App
 import Path
 import argparse
 import datetime
-from PathScripts import PostUtils
+
+# Import PostUtils - FreeCAD 1.x vs 0.21 compatibility
+try:
+    # FreeCAD 1.x
+    from Path.Post import Utils as PostUtils
+except (ImportError, AttributeError):
+    # FreeCAD 0.21
+    from PathScripts import PostUtils
 
 # Processor identification
 TOOLTIP = """
