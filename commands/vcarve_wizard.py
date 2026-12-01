@@ -108,43 +108,52 @@ class VCarveWizardCommand:
             
             for obj in selection:
                 if obj.isDerivedFrom("Sketcher::SketchObject"):
+                    # Check if sketch is closed
+                    is_closed = False
+                    try:
+                        edges = obj.Shape.Edges
+                        if edges:
+                            wire = Part.Wire(edges)
+                            is_closed = wire.isClosed()
+                    except:
+                        pass
+                    
                     if carve_type == "line":
-                        # Single-line V-carve: use edges
+                        # Single-line V-carve: use Engrave op for open sketches
+                        # For now, use edges (TODO: consider switching to Engrave op)
                         edge_names = tuple(f"Edge{i+1}" for i in range(len(obj.Geometry)))
                         base_objects.append((obj, edge_names))
                     else:
-                        # Area V-carve: build faces from sketch wires
+                        # Area V-carve: REQUIRES closed sketch to build face
+                        if not is_closed:
+                            App.Console.PrintWarning(
+                                f"Sketch '{obj.Label}' is not closed. "
+                                "Area V-carving requires closed shapes.\n"
+                            )
+                            continue
+                        
+                        # Build Part::Feature face from closed sketch
                         try:
                             edges = obj.Shape.Edges
                             if edges:
-                                # Build face(s) from wires
-                                wires = []
-                                for edge_list in Part.sortEdges(edges):
-                                    wire = Part.Wire(edge_list)
-                                    if wire.isClosed():
-                                        wires.append(wire)
+                                # Build face from closed wire
+                                wire = Part.Wire(edges)
+                                face = Part.Face(wire)
                                 
-                                if wires:
-                                    # Use Part::FaceMakerBullseye for complex faces
-                                    face = Part.makeFace(wires, 'Part::FaceMakerBullseye')
-                                    
-                                    # Create a Part::Feature to hold the face
-                                    face_name = f"VCarveFace_{obj.Label}"
-                                    face_obj = doc.addObject("Part::Feature", face_name)
-                                    face_obj.Shape = face
-                                    if face_obj.ViewObject:
-                                        face_obj.ViewObject.Visibility = False
-                                    helper_objects.append(face_obj)
-                                    doc.recompute()
-                                    
-                                    # Add all faces
-                                    face_names = tuple(f"Face{i+1}" for i in range(len(face_obj.Shape.Faces)))
-                                    base_objects.append((face_obj, face_names))
+                                # Create a Part::Feature to hold the face
+                                face_name = f"VCarveFace_{obj.Label}"
+                                face_obj = doc.addObject("Part::Feature", face_name)
+                                face_obj.Shape = face
+                                if face_obj.ViewObject:
+                                    face_obj.ViewObject.Visibility = False
+                                helper_objects.append(face_obj)
+                                doc.recompute()
+                                
+                                # Add all faces
+                                face_names = tuple(f"Face{i+1}" for i in range(len(face_obj.Shape.Faces)))
+                                base_objects.append((face_obj, face_names))
                         except Exception as e:
                             App.Console.PrintError(f"Could not build face from sketch '{obj.Label}': {e}\n")
-                            # Fallback to edges for single-line carve
-                            edge_names = tuple(f"Edge{i+1}" for i in range(len(obj.Geometry)))
-                            base_objects.append((obj, edge_names))
                             
                 elif obj.isDerivedFrom("Part::Feature"):
                     # For Part objects with faces (area carve)
