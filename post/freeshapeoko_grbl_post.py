@@ -56,6 +56,7 @@ TOOLTIP_ARGS = """
 --manual-router: no BitRunner - router-dial comments and M0 pauses to switch the router on/off
 --bitsetter-installed: BitSetter installed - keep M6 T# so the sender measures each bit
 --no-return-home: Don't move to X0 Y0 at the end
+--blocks=B64: custom startup / footer / per-tool G-code (base64 JSON; written by Post Settings)
 """
 
 # Default configuration
@@ -74,6 +75,7 @@ HEADER_LINES = []  # Extra header comment lines
 RETURN_HOME = True  # G0 X0 Y0 at the end
 ROUTER_MODE = "legacy"  # "bitrunner" | "manual" | "legacy" (M3 S + dwell, no prompts)
 BITSETTER_INSTALLED = False  # tool changes stay M6 T# for the sender's BitSetter cycle
+BLOCKS = {}  # {"startup": text, "footer": text, "tool_blocks": [{"match", "before", "after"}]}
 
 # GRBL machine limits (Shapeoko typical)
 RAPID_SPEED = 5000  # mm/min typical GRBL rapid speed
@@ -89,7 +91,7 @@ def parse_arguments(args):
     global UNITS, UNIT_SPEED_FORMAT, UNIT_FORMAT, PRECISION
     global SAFE_Z, SPINDLE_WAIT, USE_COMMENTS, USE_LINE_NUMBERS
     global USE_BITSETTER, OMIT_TOOL_CHANGE, M6_AS_PAUSE, HEADER_LINES, RETURN_HOME
-    global ROUTER_MODE, BITSETTER_INSTALLED
+    global ROUTER_MODE, BITSETTER_INSTALLED, BLOCKS
 
     parser = argparse.ArgumentParser(prog="freeshapeoko_grbl", add_help=False)
     parser.add_argument("--precision", type=int, default=4)
@@ -108,6 +110,7 @@ def parse_arguments(args):
     parser.add_argument("--bitrunner", action="store_true", default=False)
     parser.add_argument("--manual-router", action="store_true", default=False)
     parser.add_argument("--bitsetter-installed", action="store_true", default=False)
+    parser.add_argument("--blocks", type=str, default="")
 
     import shlex
     try:
@@ -146,6 +149,92 @@ def parse_arguments(args):
     RETURN_HOME = not opts.no_return_home
     ROUTER_MODE = "bitrunner" if opts.bitrunner else ("manual" if opts.manual_router else "legacy")
     BITSETTER_INSTALLED = bool(opts.bitsetter_installed)
+    BLOCKS = _decode_blocks(opts.blocks)
+
+
+def _decode_blocks(text):
+    if not text:
+        return {}
+    import base64
+    import json
+    try:
+        data = json.loads(base64.urlsafe_b64decode(text.encode("ascii")).decode("utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _job_label(objectslist):
+    for o in objectslist:
+        try:
+            for d in o.Document.Objects:
+                if hasattr(d, "Operations") and hasattr(d, "Stock"):
+                    return d.Label
+        except Exception:
+            pass
+    return ""
+
+
+def _expand(text, ctx):
+    """{placeholder} substitution; unknown names and stray braces stay as written."""
+    import re
+    return re.sub(r"\{(\w+)\}", lambda m: str(ctx[m.group(1)]) if m.group(1) in ctx else m.group(0),
+                  str(text or ""))
+
+
+def _tool_ctx(base, tc, tool_number):
+    ctx = dict(base)
+    tool = getattr(tc, "Tool", None)
+    dia = 0.0
+    try:
+        dia = float(tool.Diameter.Value if hasattr(tool.Diameter, "Value") else tool.Diameter)
+    except Exception:
+        pass
+    ctx.update({"tool": tool_number, "tool_name": getattr(tc, "Label", "") or "",
+                "tool_dia": format_coord(dia),
+                "rpm": int(getattr(tc, "SpindleSpeed", 0) or 0),
+                "feed": format_speed(_speed_mm(getattr(tc, "HorizFeed", 0))),
+                "plunge": format_speed(_speed_mm(getattr(tc, "VertFeed", 0)))})
+    return ctx
+
+
+def _speed_mm(v):
+    """Tool controller feeds are quantities in mm/s; the post prints mm/min."""
+    try:
+        return float(v.getValueAs("mm/min"))
+    except Exception:
+        try:
+            return float(v)
+        except Exception:
+            return 0.0
+
+
+def _block_lines(text, ctx, label):
+    lines = [ln for ln in _expand(text, ctx).split("\n") if ln.strip()]
+    if not lines:
+        return []
+    return ["; " + label] + lines
+
+
+def _tool_block_lines(when, tc, tool_number, base):
+    out = []
+    name = getattr(tc, "Label", "") or ""
+    for rule in BLOCKS.get("tool_blocks", []):
+        text = rule.get(when, "")
+        if not text:
+            continue
+        m = (rule.get("match") or "*").strip()
+        parts = [p.strip() for p in m.split(",") if p.strip()]
+        if m == "*":
+            hit = True
+        elif parts and all(p.isdigit() for p in parts):
+            hit = str(tool_number) in [str(int(p)) for p in parts]
+        else:
+            hit = m.lower() in name.lower()
+        if hit:
+            out += _block_lines(text, _tool_ctx(base, tc, tool_number),
+                                "Custom {} tool change T{}".format(when, tool_number))
+    return out
 
 
 def expand_canned_cycle(cmd_name, params, current_x, current_y, current_z, retract_mode="G98", r_plane=None):
@@ -306,6 +395,7 @@ def export(objectslist, filename, argstring):
     spindle_on = False
     router_on = False  # manual router: an "ON" prompt has been issued
     tc_spindle_done = False  # the M6 handler already emitted the tool controller's M3 S
+    pending_after = []  # custom "after tool change" lines, flushed once the M6 handling is done
     
     # Track current position for canned cycle expansion
     current_x = 0.0
@@ -335,8 +425,12 @@ def export(objectslist, filename, argstring):
                          else "router control unchanged"))
         gcode.append("; Accessories: " + ", ".join(acc))
         gcode.append(";")
+    base_ctx = {"job": _job_label(objectslist), "date": now.strftime("%Y-%m-%d"),
+                "time": now.strftime("%H:%M"), "units": UNIT_FORMAT, "safe_z": format_coord(SAFE_Z),
+                "tool_count": sum(1 for o in objectslist if hasattr(o, "Path")
+                                  for c in o.Path.Commands if c.Name == "M6")}
     for h in HEADER_LINES:
-        gcode.append(f"; {h}")
+        gcode.append("; " + _expand(h, base_ctx))
     if HEADER_LINES:
         gcode.append(";")
 
@@ -347,6 +441,11 @@ def export(objectslist, filename, argstring):
     gcode.append("G17 ; XY plane")
     gcode.append("G94 ; Feed rate per minute")
     gcode.append("")
+
+    for line in _block_lines(BLOCKS.get("startup", ""), base_ctx, "Startup sequence"):
+        gcode.append(line)
+    if BLOCKS.get("startup"):
+        gcode.append("")
 
     # Move to safe Z before starting
     gcode.append("; Move to safe Z height")
@@ -433,6 +532,8 @@ def export(objectslist, filename, argstring):
                 # Track tool changes
                 if command.Name == "M6":
                     current_tool = command.Parameters.get("T", current_tool)
+                    gcode.extend(_tool_block_lines("before", current_tc, int(current_tool or 0), base_ctx))
+                    pending_after = _tool_block_lines("after", current_tc, int(current_tool or 0), base_ctx)
                     
                     # Handle tool change based on flags
                     if OMIT_TOOL_CHANGE:
@@ -490,6 +591,9 @@ def export(objectslist, filename, argstring):
 
                 if cmd_string:
                     gcode.append(cmd_string)
+                if pending_after:
+                    gcode.extend(pending_after)
+                    pending_after = []
 
     # Safe end sequence
     gcode.append("")
@@ -500,6 +604,7 @@ def export(objectslist, filename, argstring):
         gcode.append("M0 ; Job done - turn the router OFF, then resume")
     if RETURN_HOME:
         gcode.append("G0 X0 Y0 ; Return to origin")
+    gcode.extend(_block_lines(BLOCKS.get("footer", ""), base_ctx, "Footer"))
     gcode.append("M2 ; Program end")
     gcode.append("")
 
@@ -508,7 +613,7 @@ def export(objectslist, filename, argstring):
     # FreeCAD 1.x WrapperPost passes "-" and expects the G-code string back;
     # older callers pass a real path and expect the file to be written.
     if filename and filename != "-":
-        with open(filename, "w") as f:
+        with open(filename, "w", encoding="utf-8") as f:
             f.write(gcode_str)
 
     return gcode_str

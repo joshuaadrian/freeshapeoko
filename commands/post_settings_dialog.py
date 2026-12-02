@@ -96,6 +96,8 @@ class PostSettingsDialog(QtGui.QDialog):
         self.bitrunner.toggled.connect(self._update_acc)
         self.tool_change.currentIndexChanged.connect(self._update_acc)
 
+        self._build_custom(lay)
+
         bb = QtGui.QDialogButtonBox(QtGui.QDialogButtonBox.Save | QtGui.QDialogButtonBox.Cancel)
         bb.accepted.connect(self.accept)
         bb.rejected.connect(self.reject)
@@ -104,6 +106,105 @@ class PostSettingsDialog(QtGui.QDialog):
         self.set_settings(settings)
         self.sender.currentIndexChanged.connect(self._sender_changed)
         self._update_acc()
+
+    # -- custom G-code: startup, footer, per-tool blocks ------------------------------
+    def _build_custom(self, lay):
+        self.custom_box = QtGui.QGroupBox("Custom G-code (advanced)")
+        self.custom_box.setCheckable(True)
+        self.custom_box.setChecked(False)
+        cl = QtGui.QVBoxLayout(self.custom_box)
+        self.custom_body = QtGui.QWidget()
+        cl.addWidget(self.custom_body)
+        body = QtGui.QVBoxLayout(self.custom_body)
+        body.setContentsMargins(0, 0, 0, 0)
+        names = ", ".join("{%s}" % k for k in list(post_settings.PLACEHOLDERS))
+        tnames = ", ".join("{%s}" % k for k in list(post_settings.TOOL_PLACEHOLDERS))
+        help_ = QtGui.QLabel("One G-code line per row. These go into every posted file. Placeholders: %s. "
+                             "In tool blocks also: %s. Use ( ) or ; for comments." % (names, tnames))
+        help_.setWordWrap(True)
+        help_.setStyleSheet("color: #666; font-size: 10px;")
+        body.addWidget(help_)
+
+        self.startup = QtGui.QPlainTextEdit()
+        self.startup.setPlaceholderText("e.g. G54")
+        self.startup.setMaximumHeight(64)
+        self.startup.setToolTip("Added after the setup block (G90, units, plane) and before the first move")
+        self.startup_preset = QtGui.QComboBox()
+        for label, text in post_settings.STARTUP_PRESETS:
+            self.startup_preset.addItem(label, text)
+        self.startup_preset.setToolTip("Fill the startup box from a ready-made sequence")
+        self.startup_preset.activated.connect(lambda i: self.startup.setPlainText(self.startup_preset.itemData(i)))
+        self.footer = QtGui.QPlainTextEdit()
+        self.footer.setPlaceholderText("e.g. M9")
+        self.footer.setMaximumHeight(64)
+        self.footer.setToolTip("Added at the end of the file, after the return move and before M2")
+        self.footer_preset = QtGui.QComboBox()
+        for label, text in post_settings.FOOTER_PRESETS:
+            self.footer_preset.addItem(label, text)
+        self.footer_preset.activated.connect(lambda i: self.footer.setPlainText(self.footer_preset.itemData(i)))
+        f = QtGui.QFormLayout()
+        f.addRow("Startup preset:", self.startup_preset)
+        f.addRow("Startup sequence:", self.startup)
+        f.addRow("Footer preset:", self.footer_preset)
+        f.addRow("Footer:", self.footer)
+        body.addLayout(f)
+
+        self.blocks = QtGui.QTableWidget(0, 3)
+        self.blocks.setHorizontalHeaderLabels(["Tool (*, 1,2 or name)", "Before tool change", "After bit is running"])
+        self.blocks.horizontalHeader().setStretchLastSection(True)
+        self.blocks.setColumnWidth(0, 130)
+        self.blocks.setColumnWidth(1, 200)
+        self.blocks.setMaximumHeight(120)
+        self.blocks.setToolTip("Per-tool G-code. Tool: * for every tool, tool numbers like 1,3, or part of a "
+                               "tool name. Several lines in a cell: separate them with |")
+        body.addWidget(QtGui.QLabel("Per-tool blocks:"))
+        body.addWidget(self.blocks)
+        row = QtGui.QHBoxLayout()
+        add = QtGui.QPushButton("Add tool block")
+        rem = QtGui.QPushButton("Remove")
+        add.setAutoDefault(False)
+        rem.setAutoDefault(False)
+        add.clicked.connect(lambda: self._add_block_row("*", "", ""))
+        rem.clicked.connect(self._remove_block_row)
+        row.addWidget(add)
+        row.addWidget(rem)
+        row.addStretch(1)
+        body.addLayout(row)
+        self.custom_warn = QtGui.QLabel("")
+        self.custom_warn.setWordWrap(True)
+        self.custom_warn.setStyleSheet("color: #c62828;")
+        body.addWidget(self.custom_warn)
+        lay.addWidget(self.custom_box)
+        self.custom_box.toggled.connect(self.custom_body.setVisible)
+        self.custom_body.setVisible(False)
+        self.startup.textChanged.connect(self._update_custom_warn)
+        self.footer.textChanged.connect(self._update_custom_warn)
+        self.blocks.itemChanged.connect(lambda *_a: self._update_custom_warn())
+
+    def _add_block_row(self, match, before, after):
+        r = self.blocks.rowCount()
+        self.blocks.insertRow(r)
+        for c, text in enumerate((match, before.replace("\n", " | "), after.replace("\n", " | "))):
+            self.blocks.setItem(r, c, QtGui.QTableWidgetItem(text))
+
+    def _remove_block_row(self):
+        r = self.blocks.currentRow()
+        if r >= 0:
+            self.blocks.removeRow(r)
+            self._update_custom_warn()
+
+    def _cell(self, r, c):
+        it = self.blocks.item(r, c)
+        return it.text() if it is not None else ""
+
+    def _tool_blocks(self):
+        return [{"match": self._cell(r, 0), "before": self._cell(r, 1), "after": self._cell(r, 2)}
+                for r in range(self.blocks.rowCount())]
+
+    def _update_custom_warn(self, *_a):
+        if self._loading:
+            return
+        self.custom_warn.setText("\n".join(post_settings.block_warnings(self.settings())))
 
     def accessories(self):
         return {"bitsetter": self.bitsetter.isChecked(), "bitrunner": self.bitrunner.isChecked()}
@@ -129,6 +230,14 @@ class PostSettingsDialog(QtGui.QDialog):
         self.return_home.setChecked(bool(s["return_home"]))
         self.header.setText(s["header"])
         self.dwell.setValue(float(s.get("spindle_dwell_s", 3.0)))
+        self.startup.setPlainText(s.get("startup", ""))
+        self.footer.setPlainText(s.get("footer", ""))
+        self.blocks.setRowCount(0)
+        for r in s.get("tool_blocks", []):
+            self._add_block_row(r["match"], r["before"], r["after"])
+        has = bool(s.get("startup") or s.get("footer") or s.get("tool_blocks"))
+        self.custom_box.setChecked(has)
+        self.custom_body.setVisible(has)
         self.note.setText(post_settings.SENDERS.get(s["sender"], {}).get("note", ""))
         self._loading = False
 
@@ -148,6 +257,9 @@ class PostSettingsDialog(QtGui.QDialog):
             "return_home": self.return_home.isChecked(),
             "header": self.header.text(),
             "spindle_dwell_s": self.dwell.value(),
+            "startup": self.startup.toPlainText(),
+            "footer": self.footer.toPlainText(),
+            "tool_blocks": self._tool_blocks(),
         })
 
 

@@ -1281,7 +1281,7 @@ class TestFeedsSpeeds(unittest.TestCase):
         import json
         path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                             "Resources", "tools", "carbide3d_tools.json")
-        with open(path) as f:
+        with open(path, encoding="utf-8") as f:
             tools = {t["part_number"]: t for t in json.load(f)["tools"]}
         self.assertEqual(tools["301"]["geometry"]["angle"], 90)
         self.assertEqual(tools["302"]["geometry"]["angle"], 60)
@@ -2076,6 +2076,56 @@ class TestPostSettings(unittest.TestCase):
         self.assertIn("G0 X0 Y0", g2)
         self.assertFalse(re.search(r"^N\d+ ", g2, re.M))
 
+    def test_custom_blocks(self):
+        import re
+        import post_settings as ps
+        self._two_tool_job()
+        base = dict(ps.DEFAULTS)
+        plain = self._post(base)
+        self.assertNotIn("Custom", plain)
+        s = dict(base, header="Job {job} on {date}",
+                 startup="G54\nG40 | G49", footer="M9 ; vac off",
+                 tool_blocks=[{"match": "*", "before": "(next: T{tool} {tool_name})", "after": "(rpm {rpm} dia {tool_dia}{units})"},
+                              {"match": "999", "before": "G4 P99", "after": ""}])
+        g = self._post(s)
+        lines = g.splitlines()
+        self.assertIn("; Job %s on" % self.job.Label, g)
+        self.assertNotIn("{", g.replace("{tool}", ""))                 # every placeholder resolved
+        i = lines.index("; Startup sequence")
+        self.assertEqual(lines[i + 1:i + 4], ["G54", "G40", "G49"])
+        self.assertLess(lines.index("G54"), min(j for j, l in enumerate(lines) if l.startswith("G0 Z")))
+        self.assertLess(i, min(j for j, l in enumerate(lines) if l.startswith("; Operation")))
+        m6 = [j for j, l in enumerate(lines) if l.startswith("M6 T")]
+        self.assertEqual(len(m6), 2)
+        for j in m6:
+            before = [k for k in range(j) if lines[k].startswith("(next: T")]
+            self.assertTrue(before and max(before) < j, lines[j - 8:j + 1])
+            self.assertTrue(lines[max(before) + 1].startswith("; Tool change to T"), lines[max(before):j + 1])
+            after = [k for k in range(j, len(lines)) if lines[k].startswith("(rpm ")]
+            self.assertTrue(after and min(after) > j)
+            m3 = [k for k in range(j, len(lines)) if lines[k].startswith("M3 S")][0]
+            self.assertLess(m3, min(after))                           # "after" is once the bit is running
+        self.assertNotIn("G4 P99", g)                                  # rule for tool 999 never fires
+        self.assertRegex(g, r"\(rpm \d+ dia [\d.]+mm\)")
+        end = [l for l in lines if l.strip()][-4:]
+        self.assertEqual(end[-1], "M2 ; Program end")
+        self.assertLess(lines.index("; Footer"), lines.index("M2 ; Program end"))
+        self.assertGreater(lines.index("; Footer"), lines.index("; End of program"))
+        # per-tool selection by number and by name
+        only1 = self._post(dict(base, tool_blocks=[{"match": "1", "before": "G4 P1", "after": ""}]))
+        self.assertEqual(only1.count("G4 P1\n"), 1)                    # tool 1 only, not tool 2
+        by_name = self._post(dict(base, tool_blocks=[{"match": "#302", "before": "G4 P6", "after": ""}]))
+        self.assertEqual(by_name.count("G4 P6\n"), 1)                  # matched on part of the tool name
+        # comments off strips comment-only lines but keeps the real G-code
+        nc = self._post(dict(s, comments=False))
+        self.assertIn("G54", nc)
+        self.assertNotIn("Startup sequence", nc)
+        self.assertNotIn("(rpm", nc)
+        # M6 omitted: the blocks still run around the (manual) change
+        om = self._post(dict(base, tool_change="none", tool_blocks=[{"match": "*", "before": "G4 P7", "after": "G4 P8"}]))
+        self.assertNotIn("M6", om)
+        self.assertEqual((om.count("G4 P7\n"), om.count("G4 P8\n")), (2, 2))
+
     def test_tiled_post(self):
         import re
         import post_settings as ps
@@ -2088,7 +2138,7 @@ class TestPostSettings(unittest.TestCase):
         full = tiling.posted_gcode(self.job, dict(ps.DEFAULTS))
         full_min_z = min(float(v) for v in re.findall(r"Z(-?\d+(?:\.\d+)?)", full))
         for p in paths:
-            text = open(p).read()
+            text = open(p, encoding="utf-8").read()
             ys = [float(v) for v in re.findall(r"Y(-?\d+(?:\.\d+)?)", text)]
             self.assertTrue(ys and min(ys) >= -1e-4 and max(ys) <= 40.0 + 1e-4, p)
             self.assertGreaterEqual(text.count("M6 T"), 2)
@@ -2100,7 +2150,7 @@ class TestPostSettings(unittest.TestCase):
                                dict(ps.DEFAULTS), axis="XY", tile_x_mm=60.0)
         self.assertEqual(len(grid), 4)                 # 100 x 100 stock in 60 mm tiles: 2 x 2
         for p in grid:
-            text = open(p).read()
+            text = open(p, encoding="utf-8").read()
             for ax in "XY":
                 vals = [float(v) for v in re.findall(ax + r"(-?\d+(?:\.\d+)?)", text.split("\n", 2)[2])]
                 self.assertTrue(not vals or (min(vals) >= -1e-4 and max(vals) <= 60.0 + 1e-4), (p, ax))

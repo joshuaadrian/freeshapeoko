@@ -94,10 +94,7 @@ The first release establishes the core infrastructure:
   - Sender-specific optimizations
   - Configuration templates
   
-- [ ] **Advanced formatting options** (partial ✅: header note, line numbers, comments on/off, decimals, return-home toggle)
-  - Conditional code blocks (e.g., only for certain tools)
-  - Custom header/footer templates
-  - Machine-specific initialization sequences
+- [x] **Advanced formatting options** ✅ (header note with placeholders, line numbers, comments on/off, decimals, return-home toggle; Post Settings ▸ Custom G-code: startup sequence + presets, footer + presets, per-tool blocks before/after each tool change matched by tool number or name; {job} {date} {time} {units} {safe_z} {tool_count} {tool} {tool_name} {tool_dia} {rpm} {feed} {plunge}; warnings for G91, G20/G21, M2/M30, spindle codes, offsets; conditional blocks beyond tool match not done)
 
 #### User Experience
 - [x] **Post-processor configuration UI** ✅ (Post Settings dialog, saved in preferences, used by Post & Save)

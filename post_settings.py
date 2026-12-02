@@ -3,8 +3,11 @@ preferences and turned into the freeshapeoko_grbl PostProcessorArgs string.
 
 SPDX-License-Identifier: LGPL-2.1-or-later
 """
+import base64
 import copy
+import json
 import os
+import re
 import shlex
 
 TOOL_CHANGE_MODES = {
@@ -55,6 +58,41 @@ DEFAULTS = {
     "header": "",
     "return_home": True,
     "spindle_dwell_s": 3.0,      # BitRunner spin-up dwell (G4 P) after M3
+    "startup": "",               # G-code lines after the setup block (one per line)
+    "footer": "",                # G-code lines at the very end, before M2
+    "tool_blocks": [],           # [{"match": "*" | "1,2" | "name", "before": text, "after": text}]
+}
+
+# Machine start-up sequences offered in the dialog (text goes into the "Startup" box).
+STARTUP_PRESETS = [
+    ("None", ""),
+    ("Safe modal reset (cancel cutter comp, tool length, canned cycles)", "G40\nG49\nG80"),
+    ("Select work offset G54", "G54"),
+    ("Safe reset + G54", "G40\nG49\nG80\nG54"),
+    ("Dust shoe / vacuum on (M8 coolant output)", "M8 ; Dust collection on"),
+]
+FOOTER_PRESETS = [
+    ("None", ""),
+    ("Dust shoe / vacuum off", "M9 ; Dust collection off"),
+    ("Park at the front (G53 X0 Y0 after homing)", "G53 G0 Z0\nG53 G0 X0 Y0"),
+]
+
+# {name} placeholders usable in the header, startup, footer and tool blocks.
+PLACEHOLDERS = {
+    "job": "job name",
+    "date": "date (YYYY-MM-DD)",
+    "time": "time (HH:MM)",
+    "units": "mm or in",
+    "safe_z": "safe Z in output units",
+    "tool_count": "number of tool changes in the job",
+}
+TOOL_PLACEHOLDERS = {
+    "tool": "tool number (T#)",
+    "tool_name": "tool name",
+    "tool_dia": "tool diameter in output units",
+    "rpm": "spindle speed",
+    "feed": "cutting feed",
+    "plunge": "plunge feed",
 }
 
 
@@ -77,7 +115,87 @@ def normalized(settings):
     s["precision"] = max(1, min(6, int(s["precision"])))
     s["safe_z_mm"] = float(s["safe_z_mm"])
     s["spindle_dwell_s"] = max(0.0, min(30.0, float(s["spindle_dwell_s"])))
+    s["startup"] = _clean_block(s["startup"])
+    s["footer"] = _clean_block(s["footer"])
+    rules = []
+    for r in (s["tool_blocks"] or []):
+        if not isinstance(r, dict):
+            continue
+        rule = {"match": str(r.get("match", "*")).strip() or "*",
+                "before": _clean_block(r.get("before", "")), "after": _clean_block(r.get("after", ""))}
+        if rule["before"] or rule["after"]:
+            rules.append(rule)
+    s["tool_blocks"] = rules
     return s
+
+
+def _clean_block(text):
+    """Block text -> trimmed lines joined by newlines (no blank lines, no '|' - it separates args)."""
+    lines = [ln.strip() for ln in str(text or "").replace("|", "\n").splitlines()]
+    return "\n".join(ln for ln in lines if ln)
+
+
+def tool_rule_matches(match, number, name=""):
+    """'*' = every tool; '1,3' = those tool numbers; anything else = text in the tool name."""
+    m = (match or "*").strip()
+    if m == "*":
+        return True
+    parts = [p.strip() for p in m.split(",") if p.strip()]
+    if parts and all(p.isdigit() for p in parts):
+        return str(number) in [str(int(p)) for p in parts]
+    return m.lower() in (name or "").lower()
+
+
+def expand(text, ctx):
+    """Replace {placeholders} from *ctx*; unknown names and stray braces are left as written."""
+    return re.sub(r"\{(\w+)\}", lambda m: str(ctx[m.group(1)]) if m.group(1) in ctx else m.group(0),
+                  str(text or ""))
+
+
+def block_warnings(settings):
+    """Plain-words problems in the custom G-code blocks (empty list when fine)."""
+    s = normalized(settings)
+    blocks = [("Startup", s["startup"]), ("Footer", s["footer"])]
+    for r in s["tool_blocks"]:
+        blocks.append(("Tool %s (before)" % r["match"], r["before"]))
+        blocks.append(("Tool %s (after)" % r["match"], r["after"]))
+    known = set(PLACEHOLDERS) | set(TOOL_PLACEHOLDERS)
+    out = []
+    for label, text in blocks:
+        code = "\n".join(re.sub(r"\([^)]*\)", "", ln).split(";", 1)[0] for ln in text.split("\n"))
+        up = code.upper()
+        if re.search(r"\bG91\b", up):
+            out.append("%s: G91 (relative moves) will break the rest of the file - use G90." % label)
+        if re.search(r"\bG2[01]\b", up):
+            out.append("%s: changes units (G20/G21); set units in the options above instead." % label)
+        if re.search(r"\bM(2|30)\b", up):
+            out.append("%s: M2/M30 ends the program early." % label)
+        if re.search(r"\bM[345]\b", up) and label.split()[0] != "Footer":
+            out.append("%s: spindle commands here can fight the post's own M3/M5 handling." % label)
+        if re.search(r"\bG5[3-9]\b|\bG10\b", up) and label.startswith("Tool"):
+            out.append("%s: work offsets should not change mid-job." % label)
+        for ph in re.findall(r"\{(\w+)\}", text):
+            if ph not in known:
+                out.append("%s: unknown placeholder {%s}." % (label, ph))
+        if label.startswith("Startup") or label.startswith("Footer"):
+            for ph in re.findall(r"\{(\w+)\}", text):
+                if ph in TOOL_PLACEHOLDERS:
+                    out.append("%s: {%s} only works in tool blocks." % (label, ph))
+    seen, uniq = set(), []
+    for w in out:
+        if w not in seen:
+            seen.add(w)
+            uniq.append(w)
+    return uniq
+
+
+def encode_blocks(settings):
+    """base64 JSON for the post's --blocks argument ('' when no custom blocks)."""
+    s = normalized(settings)
+    data = {k: s[k] for k in ("startup", "footer", "tool_blocks") if s[k]}
+    if not data:
+        return ""
+    return base64.urlsafe_b64encode(json.dumps(data, sort_keys=True).encode("utf-8")).decode("ascii")
 
 
 def load():
@@ -120,6 +238,9 @@ def build_args(settings, imperial=False, accessories=None):
         args.append("--header=" + shlex.quote(s["header"].strip()))
     if not s["return_home"]:
         args.append("--no-return-home")
+    blocks = encode_blocks(s)
+    if blocks:
+        args.append("--blocks=" + blocks)
     if accessories is not None:
         import accessories as acc_mod
         args += acc_mod.post_flags(accessories, s["spindle_dwell_s"])

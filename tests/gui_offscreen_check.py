@@ -291,6 +291,24 @@ try:
         s2 = dlg.settings()
         P("POSTDLG carbide ->", s2)
         assert s2["tool_change"] == "m6" and s2["extension"] == ".nc"
+        dlg.set_settings(post_settings.normalized({
+            "startup": "G54\nG40", "footer": "M9",
+            "tool_blocks": [{"match": "1", "before": "G4 P1", "after": "(hi)"}]}))
+        assert dlg.custom_box.isChecked() and dlg.blocks.rowCount() == 1
+        dlg._add_block_row("v-bit", "M8 | G4 P2", "")
+        s3 = dlg.settings()
+        P("POSTDLG blocks ->", s3["startup"], s3["footer"], s3["tool_blocks"])
+        assert s3["startup"] == "G54\nG40" and s3["footer"] == "M9" and len(s3["tool_blocks"]) == 2
+        assert s3["tool_blocks"][1] == {"match": "v-bit", "before": "M8\nG4 P2", "after": ""}
+        dlg.startup.setPlainText("G91\nM30")
+        assert "G91" in dlg.custom_warn.text() and "M2/M30" in dlg.custom_warn.text()
+        dlg.startup_preset.activated.emit(3)
+        assert dlg.startup.toPlainText() == "G40\nG49\nG80\nG54" and dlg.custom_warn.text() == ""
+        dlg.blocks.setCurrentCell(1, 0)
+        dlg._remove_block_row()
+        assert dlg.blocks.rowCount() == 1
+        dlg.set_settings(post_settings.preset("carbide_motion"))
+        assert not dlg.custom_box.isChecked() and dlg.settings()["tool_blocks"] == []
         from commands.tiled_post import TiledPostDialog
         td = TiledPostDialog(job)
         td.tile.setValue(td.um.mm_to_display(40.0))
