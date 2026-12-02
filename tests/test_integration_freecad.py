@@ -1364,6 +1364,147 @@ class TestContourOffset(unittest.TestCase):
         self.assertIsNotNone(re.search(r'"offset_mm": self\.units_manager\.display_to_mm\(self\.offset_spin\.value\(\)\)', src))
 
 
+def _post_gcode(job, test_dir):
+    from Path.Post.Processor import PostProcessorFactory
+    job.PostProcessor = "freeshapeoko_grbl"
+    job.PostProcessorArgs = "--precision=4 --safe-z=10 --metric"
+    job.PostProcessorOutputFile = os.path.join(test_dir, "out.nc")
+    data = PostProcessorFactory.get_post_processor(job, job.PostProcessor).export()
+    return "".join(g for _sp, g in data)
+
+
+def _cut_points(op):
+    pts, x, y, z = [], None, None, None
+    for c in op.Path.Commands:
+        x = c.Parameters.get("X", x)
+        y = c.Parameters.get("Y", y)
+        z = c.Parameters.get("Z", z)
+        if c.Name in ("G1", "G2", "G3") and None not in (x, y, z):
+            pts.append((x, y, z))
+    return pts
+
+
+@unittest.skipUnless(FREECAD_AVAILABLE, "FreeCAD not available")
+class TestAdvancedOps(unittest.TestCase):
+    """Adaptive clearing, rest pass, flat-bottom V-carve, text, 3D rough and finish (cam_ops)."""
+
+    def setUp(self):
+        from Path.Main import Job as PathJob
+        from Path.Main import Stock as PathStock
+        import cam_ops
+        self.cam = cam_ops
+        self.test_dir = tempfile.mkdtemp()
+        self.doc = App.newDocument("AdvDoc")
+        App.setActiveDocument(self.doc.Name)
+        ph = self.doc.addObject("Part::Box", "StockPlaceholder")
+        ph.Length, ph.Width, ph.Height = 100, 100, 20
+        ph.Placement.Base = App.Vector(0, 0, -20)
+        self.doc.recompute()
+        self.job = PathJob.Create("Job", [ph])
+        self.doc.removeObject(self.job.Stock.Name)
+        self.job.Stock = PathStock.CreateBox(self.job, App.Vector(100, 100, 20),
+                                             App.Placement(App.Vector(0, 0, -20), App.Rotation()))
+        for tc in list(self.job.Tools.Group):
+            self.job.Tools.Group = [t for t in self.job.Tools.Group if t != tc]
+            self.doc.removeObject(tc.Name)
+        import feeds_speeds
+        feeds_speeds.set_job_choice(self.job, "hardwood", "carbide_compact_router")
+        self.doc.recompute()
+
+    def tearDown(self):
+        App.closeDocument(self.doc.Name)
+        shutil.rmtree(self.test_dir, ignore_errors=True)
+
+    def _square_sketch(self, a=30, b=70):
+        sk = self.doc.addObject("Sketcher::SketchObject", "Sq")
+        pts = [App.Vector(a, a, 0), App.Vector(b, a, 0), App.Vector(b, b, 0), App.Vector(a, b, 0)]
+        for i in range(4):
+            sk.addGeometry(Part.LineSegment(pts[i], pts[(i + 1) % 4]))
+        self.doc.recompute()
+        return sk
+
+    def test_adaptive_clearing_and_rest_pass(self):
+        cam = self.cam
+        area = cam.face_feature(self.doc, cam.faces_from_objects([self._square_sketch()]))
+        rough, rec = cam.create_adaptive_clearing(self.job, area, cam.find_tool("201"), 6.0,
+                                                   stepdown_mm=2.0, stock_to_leave_mm=0.5)
+        self.assertGreater(len(rough.Path.Commands), 10)
+        self.assertAlmostEqual(rough.StockToLeave.Value, 0.5, places=3)
+        self.assertAlmostEqual(min(p[2] for p in _cut_points(rough)), -6.0, places=2)
+        # stock to leave keeps the 1/4" bit 0.5 mm off the 40 mm wall
+        self.assertLessEqual(max(p[0] for p in _cut_points(rough)), 70 - 3.175 - 0.5 + 0.01)
+        rest, _ = cam.create_rest_pass(self.job, area, cam.find_tool("102"), 6.0, stepdown_mm=1.0)
+        self.assertGreater(len(rest.Path.Commands), 10)
+        self.assertGreater(max(p[0] for p in _cut_points(rest)), 70 - 3.175 - 0.5)
+        nums = sorted(tc.ToolNumber for tc in self.job.Tools.Group)
+        self.assertEqual(len(nums), len(set(nums)))
+        self.assertAlmostEqual(rough.ToolController.SpindleSpeed, rec["rpm"])
+        gcode = _post_gcode(self.job, self.test_dir)
+        self.assertIn("G1", gcode)
+        self.assertNotRegex(gcode, r"G8[0-9]")
+        self.assertIn("(Set router dial to", gcode)
+
+    def test_flat_bottom_vcarve(self):
+        cam = self.cam
+        vop, pocket, _area = cam.create_flat_bottom_vcarve(
+            self.job, [self._square_sketch(20, 80)], cam.find_tool("301"), cam.find_tool("102"), 3.0)
+        self.assertGreater(len(vop.Path.Commands), 0)
+        self.assertIsNotNone(pocket)
+        self.assertGreater(len(pocket.Path.Commands), 0)
+        self.assertGreaterEqual(min(p[2] for p in _cut_points(vop)), -3.0 - 0.01)
+        self.assertAlmostEqual(min(p[2] for p in _cut_points(pocket)), -3.0, places=2)
+        inset = cam.flat_bottom_inset(3.0, cam.find_tool("301"))
+        self.assertAlmostEqual(inset, 3.0, places=4)  # 90 deg bit: inset == depth
+        self.assertLessEqual(max(p[0] for p in _cut_points(pocket)), 80 - inset + 0.01)
+        self.assertIn("G1", _post_gcode(self.job, self.test_dir))
+
+    def test_text_for_vcarve(self):
+        cam = self.cam
+        if not cam.default_font():
+            self.skipTest("no system font")
+        ss = cam.make_text(self.doc, "HI", 20.0, x=10, y=10)
+        self.assertGreater(len(ss.Shape.Faces), 0)
+        self.assertAlmostEqual(ss.Shape.BoundBox.ZMax, 0.0, places=4)
+        area = cam.face_feature(self.doc, cam.faces_from_objects([ss]), "TextArea")
+        vop, _ = cam.create_vcarve(self.job, area, cam.find_tool("302"), 3.0)
+        self.assertGreater(len(vop.Path.Commands), 0)
+
+    def _dome(self):
+        dome = Part.makeBox(100, 100, 6, App.Vector(0, 0, -20)).fuse(
+            Part.makeSphere(25, App.Vector(50, 50, -30)).common(
+                Part.makeBox(100, 100, 14, App.Vector(0, 0, -14)))).removeSplitter()
+        obj = self.doc.addObject("Part::Feature", "Dome")
+        obj.Shape = dome
+        self.doc.recompute()
+        models = self.cam.prepare_3d_model(self.job, obj)
+        self.assertEqual([m.Name for m in models], ["Dome"])  # placeholder removed
+        return obj
+
+    def test_3d_rough(self):
+        cam = self.cam
+        self._dome()
+        op, _ = cam.create_3d_rough(self.job, cam.find_tool("201"), stepdown_mm=3.0, stepover_pct=40,
+                                    stock_to_leave_mm=0.5)
+        pts = _cut_points(op)
+        self.assertGreater(len(pts), 50)
+        self.assertLess(min(p[2] for p in pts), -10)
+        # never below the dome top (-5) near its centre
+        centre = [p for p in pts if (p[0] - 50) ** 2 + (p[1] - 50) ** 2 < 25]
+        self.assertTrue(all(p[2] >= -5.0 for p in centre), min([p[2] for p in centre] or [0]))
+        self.assertIn("G1", _post_gcode(self.job, self.test_dir))
+
+    def test_3d_finish(self):
+        cam = self.cam
+        self._dome()
+        op, _ = cam.create_3d_finish(self.job, cam.find_tool("101"), stepdown_mm=1.0, stepover_pct=10,
+                                     force_fallback=True)
+        pts = _cut_points(op)
+        self.assertGreater(len(pts), 20)
+        centre = [p for p in pts if (p[0] - 50) ** 2 + (p[1] - 50) ** 2 < 4]
+        self.assertTrue(all(p[2] >= -5.0 for p in centre))
+        self.assertIn("G1", _post_gcode(self.job, self.test_dir))
+
+
 def run_tests():
     """Run all integration tests."""
     if not FREECAD_AVAILABLE:
@@ -1392,6 +1533,7 @@ def run_tests():
     suite.addTests(loader.loadTestsFromTestCase(TestVCarveOperation))
     suite.addTests(loader.loadTestsFromTestCase(TestFeedsSpeeds))
     suite.addTests(loader.loadTestsFromTestCase(TestContourOffset))
+    suite.addTests(loader.loadTestsFromTestCase(TestAdvancedOps))
     
     runner = unittest.TextTestRunner(verbosity=2)
     result = runner.run(suite)

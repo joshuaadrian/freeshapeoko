@@ -13,6 +13,9 @@ _GUI_MODULES = {
     "ObjectDrilling": "Path.Op.Gui.Drilling",
     "ObjectVcarve": "Path.Op.Gui.Vcarve",
     "ObjectEngrave": "Path.Op.Gui.Engrave",
+    "PathAdaptive": "Path.Op.Gui.Adaptive",
+    "ObjectSurface": "Path.Op.Gui.Surface",
+    "ObjectWaterline": "Path.Op.Gui.Waterline",
 }
 
 

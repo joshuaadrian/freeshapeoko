@@ -1,0 +1,439 @@
+"""
+GUI-free builders for FreeShapeoko's advanced operations (FreeCAD 1.1 CAM):
+
+* adaptive clearing for 2D areas (+ optional rest/finish pass with a smaller bit)
+* flat-bottom V-carve (V-bit walls via Vcarve with a max depth + flat endmill floor pocket)
+* text for V-carving (Draft ShapeString at Z=0)
+* 3D roughing (Adaptive, model-aware) and 3D finishing (Surface if OpenCamLib is present,
+  otherwise model-aware Adaptive profiling = waterline-style finishing)
+
+All ops: feeds from feeds_speeds.recommend_for_job() go on the tool controller, depth
+expressions are cleared before assigning depths, tool controllers are reused only for the
+same bit and otherwise get a unique tool number, and view providers are attached.
+Z zero = stock top; depths below it are negative. Units: mm.
+
+SPDX-License-Identifier: LGPL-2.1-or-later
+"""
+
+import json
+import math
+import os
+from contextlib import contextmanager
+
+import FreeCAD as App
+
+import feeds_speeds
+
+SHAPE_FILES = {"EndMill": "endmill.fcstd", "BallEnd": "ballend.fcstd", "VBit": "v-bit.fcstd"}
+PLACEHOLDER_PREFIX = "StockPlaceholder"
+
+
+# ---------------------------------------------------------------------------------------
+# tool library / jobs
+# ---------------------------------------------------------------------------------------
+
+def load_tools():
+    base = os.path.dirname(os.path.abspath(__file__))
+    path = os.path.join(base, "Resources", "tools", "carbide3d_tools.json")
+    if not os.path.exists(path):
+        import freeshapeoko_path
+        path = freeshapeoko_path.resource_path("Resources", "tools", "carbide3d_tools.json")
+    with open(path, "r", encoding="utf-8") as f:
+        return json.load(f).get("tools", [])
+
+
+def find_tool(part_number, tools=None):
+    for t in tools or load_tools():
+        if t.get("part_number") == part_number:
+            return t
+    return None
+
+
+def tools_of_type(*types):
+    return [t for t in load_tools() if t.get("type") in types]
+
+
+def find_job(doc=None):
+    doc = doc or App.ActiveDocument
+    if doc is None:
+        return None
+    for o in doc.Objects:
+        if hasattr(o, "Proxy") and hasattr(o, "Stock") and hasattr(o, "Operations"):
+            return o
+    return None
+
+
+@contextmanager
+def patched_user_input(tc):
+    """FreeCAD 1.1.x PathUtils.findToolController crashes headless with 2+ TCs; answer for it."""
+    original = None
+    PathUtils = None
+    try:
+        from PathScripts import PathUtils as _PU
+        PathUtils = _PU
+        if hasattr(PathUtils, "UserInput"):
+            original = PathUtils.UserInput
+
+            class _UI:
+                @staticmethod
+                def selectedToolController():
+                    return tc
+
+            PathUtils.UserInput = _UI
+    except Exception:
+        pass
+    try:
+        yield
+    finally:
+        if PathUtils is not None and original is not None:
+            PathUtils.UserInput = original
+
+
+def tool_data(tool, rec):
+    g = tool.get("geometry", {})
+    return {
+        "name": tool.get("name", "Tool"),
+        "type": tool.get("type", "EndMill"),
+        "diameter": g.get("diameter", 6.35),
+        "flutes": g.get("flutes", 2),
+        "angle": g.get("angle", 90),
+        "tip_diameter": g.get("tip_diameter", 0.1),
+        "speed_rpm": rec["rpm"],
+        "feed_rate_mm_min": rec["feed_mm_min"],
+        "plunge_rate_mm_min": rec["plunge_mm_min"],
+    }
+
+
+def get_or_create_tc(job, tool, rec):
+    """Tool controller for this exact bit (reused + refreshed) or a new one with a unique number."""
+    td = tool_data(tool, rec)
+    for tc in job.Tools.Group:
+        if feeds_speeds.tc_matches(tc, td["name"]):
+            feeds_speeds.apply_tc_settings(tc, td)
+            return tc
+    from Path.Tool.toolbit.models.base import ToolBit
+    from Path.Tool import Controller as PathToolController
+    params = {"Diameter": "{} mm".format(td["diameter"]), "Flutes": int(td["flutes"])}
+    if td["type"] == "VBit":
+        params["CuttingEdgeAngle"] = "{} \u00b0".format(td["angle"])
+        params["TipDiameter"] = "{} mm".format(td["tip_diameter"])
+    tb = ToolBit.from_dict({"name": td["name"], "shape": SHAPE_FILES.get(td["type"], "endmill.fcstd"),
+                            "parameter": params, "attribute": {}})
+    bit = tb.attach_to_doc(doc=job.Document)
+    tc = PathToolController.Create(name="TC: {}".format(td["name"]), tool=bit,
+                                   toolNumber=feeds_speeds.next_tool_number(job))
+    feeds_speeds.apply_tc_settings(tc, td)
+    job.Tools.Group = job.Tools.Group + [tc]
+    return tc
+
+
+def new_op(create_fn, name, job, tc):
+    with patched_user_input(tc):
+        op = create_fn(name, obj=None, parentJob=job)
+    if op is None:
+        raise RuntimeError("{} could not be created".format(name))
+    op.ToolController = tc
+    return op
+
+
+def set_depths(op, start, final, stepdown=None):
+    for prop in ("StartDepth", "FinalDepth", "StepDown"):
+        if prop in op.PropertiesList:
+            op.setExpression(prop, None)
+    op.StartDepth = start
+    op.FinalDepth = final
+    if stepdown and stepdown > 0 and "StepDown" in op.PropertiesList:
+        op.StepDown = stepdown
+
+
+def finalize(job, op):
+    if op not in job.Operations.Group:
+        job.Proxy.addOperation(op, before=None)
+    job.Document.recompute()
+    try:
+        if App.GuiUp:
+            from commands.op_view import repair_document
+            repair_document(job.Document)
+    except Exception as e:
+        App.Console.PrintLog("FreeShapeoko: view provider repair skipped: {}\n".format(e))
+    if len(op.Path.Commands) == 0:
+        App.Console.PrintWarning("FreeShapeoko: '{}' produced no toolpath; check geometry and depths.\n".format(op.Label))
+    return op
+
+
+def rec_for(job, tool, overrides=None):
+    rec = dict(feeds_speeds.recommend_for_job(job, tool))
+    for k, v in (overrides or {}).items():
+        if v:
+            rec[k] = v
+    return rec
+
+
+# ---------------------------------------------------------------------------------------
+# 2D geometry
+# ---------------------------------------------------------------------------------------
+
+def faces_from_objects(objs):
+    """Planar faces from closed sketches / Part objects with faces (ShapeString text too)."""
+    import Part
+    faces = []
+    for obj in objs:
+        shape = getattr(obj, "Shape", None)
+        if shape is None or shape.isNull():
+            continue
+        if shape.Faces:
+            faces.extend(f.copy() for f in shape.Faces)
+            continue
+        wires = [w for w in shape.Wires if w.isClosed()]
+        if wires:
+            try:
+                made = Part.makeFace(wires, "Part::FaceMakerBullseye")
+                faces.extend(made.Faces)
+            except Exception as e:
+                App.Console.PrintWarning("FreeShapeoko: could not make a face from {}: {}\n".format(obj.Label, e))
+    return faces
+
+
+def face_feature(doc, faces, name="ClearingArea", inset=0.0):
+    """Hidden Part::Feature holding faces (optionally inset by `inset` mm). None if empty."""
+    import Part
+    out = []
+    for f in faces:
+        if inset > 0:
+            try:
+                off = f.makeOffset2D(-inset, join=0)
+                out.extend(ff for ff in off.Faces if ff.Area > 1e-6)
+            except Exception:
+                continue
+        else:
+            out.append(f)
+    if not out:
+        return None
+    feat = doc.addObject("Part::Feature", name)
+    feat.Shape = Part.makeCompound(out) if len(out) > 1 else out[0]
+    if getattr(feat, "ViewObject", None) is not None:
+        feat.ViewObject.Visibility = False
+    doc.recompute()
+    return feat
+
+
+def face_base(feat):
+    return [(feat, tuple("Face{}".format(i + 1) for i in range(len(feat.Shape.Faces))))]
+
+
+# ---------------------------------------------------------------------------------------
+# 1. adaptive clearing (+ rest/finish pass)
+# ---------------------------------------------------------------------------------------
+
+def create_adaptive_clearing(job, area_feat, tool, depth_mm, stepdown_mm=None, stepover_pct=None,
+                             stock_to_leave_mm=0.0, finishing_profile=False, name="AdaptiveClear",
+                             feed=None, plunge=None):
+    import Path.Op.Adaptive as PathAdaptive
+    rec = rec_for(job, tool, {"feed_mm_min": feed, "plunge_mm_min": plunge})
+    tc = get_or_create_tc(job, tool, rec)
+    op = new_op(PathAdaptive.Create, name, job, tc)
+    op.Base = face_base(area_feat)
+    op.OperationType = "Clearing"
+    op.Side = "Inside"
+    op.StepOver = int(round(stepover_pct or rec["stepover_pct"]))
+    op.StockToLeave = float(stock_to_leave_mm or 0.0)
+    op.FinishingProfile = bool(finishing_profile)
+    set_depths(op, 0.0, -abs(depth_mm), stepdown_mm or rec["depth_per_pass_mm"])
+    return finalize(job, op), rec
+
+
+def create_rest_pass(job, area_feat, small_tool, depth_mm, stepdown_mm=None, stepover_pct=None,
+                     name="RestFinish"):
+    """Second adaptive with a smaller bit: no stock left, finishing profile on (cleans corners
+    and walls the roughing bit could not reach)."""
+    return create_adaptive_clearing(job, area_feat, small_tool, depth_mm, stepdown_mm, stepover_pct,
+                                    0.0, True, name)
+
+
+# ---------------------------------------------------------------------------------------
+# 2. flat-bottom V-carve and text
+# ---------------------------------------------------------------------------------------
+
+def create_vcarve(job, area_feat, vbit, max_depth_mm, name="VCarve", feed=None, plunge=None):
+    import Path.Op.Vcarve as PathVcarve
+    rec = rec_for(job, vbit, {"feed_mm_min": feed, "plunge_mm_min": plunge})
+    tc = get_or_create_tc(job, vbit, rec)
+    op = new_op(PathVcarve.Create, name, job, tc)
+    op.Base = face_base(area_feat)
+    set_depths(op, 0.0, -abs(max_depth_mm))
+    return finalize(job, op), rec
+
+
+def flat_bottom_inset(max_depth_mm, vbit):
+    """How far the V-bit wall is inset from the outline at the flat floor."""
+    angle = float(vbit.get("geometry", {}).get("angle", 90))
+    return abs(max_depth_mm) * math.tan(math.radians(angle / 2.0))
+
+
+def create_flat_bottom_vcarve(job, source_objs, vbit, flat_tool, max_depth_mm, stepdown_mm=None,
+                              stepover_pct=None, name="FlatVCarve"):
+    """V-bit carves the walls down to max depth; a flat endmill pockets the floor inside the
+    wall line at max depth. Returns (vcarve_op, pocket_op or None, area_feature)."""
+    import Path.Op.PocketShape as PathPocketShape
+    doc = job.Document
+    faces = faces_from_objects(source_objs)
+    if not faces:
+        raise RuntimeError("Select closed sketches, faces or text for V-carving")
+    area = face_feature(doc, faces, name + "Area")
+    vop, _ = create_vcarve(job, area, vbit, max_depth_mm, name + "_Walls")
+    floor = face_feature(doc, faces, name + "Floor", inset=flat_bottom_inset(max_depth_mm, vbit))
+    pocket = None
+    if floor is not None:
+        rec = rec_for(job, flat_tool)
+        tc = get_or_create_tc(job, flat_tool, rec)
+        pocket = new_op(PathPocketShape.Create, name + "_Floor", job, tc)
+        pocket.Base = face_base(floor)
+        set_depths(pocket, 0.0, -abs(max_depth_mm), stepdown_mm or rec["depth_per_pass_mm"])
+        pocket.StepOver = int(round(stepover_pct or rec["stepover_pct"]))
+        finalize(job, pocket)
+        # clear the floor first, then let the V-bit finish the walls
+        try:
+            ops = [o for o in job.Operations.Group if o not in (pocket,)]
+            idx = ops.index(vop)
+            job.Operations.Group = ops[:idx] + [pocket] + ops[idx:]
+        except Exception:
+            pass
+    return vop, pocket, area
+
+
+FONT_CANDIDATES = [
+    "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
+    "/System/Library/Fonts/Supplemental/Arial.ttf",
+    "/Library/Fonts/Arial.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+    "C:/Windows/Fonts/arialbd.ttf",
+]
+
+
+def default_font():
+    for f in FONT_CANDIDATES:
+        if os.path.exists(f):
+            return f
+    return ""
+
+
+def make_text(doc, text, size_mm=25.0, font_file=None, x=0.0, y=0.0):
+    """ShapeString (filled letter faces) lying on the stock top (Z=0)."""
+    import Draft
+    font_file = font_file or default_font()
+    if not font_file:
+        raise RuntimeError("No font file found; choose a .ttf font")
+    ss = Draft.make_shapestring(String=text, FontFile=font_file, Size=size_mm, Tracking=0)
+    ss.Placement = App.Placement(App.Vector(x, y, 0), App.Rotation())
+    doc.recompute()
+    return ss
+
+
+# ---------------------------------------------------------------------------------------
+# 3. / 4. 3D roughing and finishing
+# ---------------------------------------------------------------------------------------
+
+def ocl_available():
+    try:
+        import ocl  # noqa: F401
+        return True
+    except ImportError:
+        try:
+            import opencamlib  # noqa: F401
+            return True
+        except ImportError:
+            return False
+
+
+def solid_from_object(obj):
+    """Part::Feature solid for a mesh selection; Part objects are returned as-is."""
+    if obj.isDerivedFrom("Mesh::Feature"):
+        import Part
+        shape = Part.Shape()
+        shape.makeShapeFromMesh(obj.Mesh.Topology, 0.05)
+        try:
+            shape = Part.makeSolid(Part.makeShell(shape.Faces)).removeSplitter()
+        except Exception:
+            pass
+        feat = obj.Document.addObject("Part::Feature", obj.Name + "_Solid")
+        feat.Label = obj.Label + " (solid)"
+        feat.Shape = shape
+        if getattr(obj, "ViewObject", None) is not None:
+            obj.ViewObject.Visibility = False
+        obj.Document.recompute()
+        return feat
+    return obj
+
+
+def model_objects(job):
+    return [job.Proxy.baseObject(job, c) for c in job.Model.Group]
+
+
+def prepare_3d_model(job, obj=None):
+    """Make `obj` (solid or mesh) the job's model and drop the New Project placeholder box
+    (which would otherwise fill the whole stock). Returns the list of real models."""
+    import Path.Main.Job as PathJob
+    if obj is not None:
+        obj = solid_from_object(obj)
+        if obj not in model_objects(job):
+            job.Model.addObject(PathJob.createModelResourceClone(job, obj))
+    for clone in list(job.Model.Group):
+        base = job.Proxy.baseObject(job, clone)
+        if base.Name.startswith(PLACEHOLDER_PREFIX) and len(job.Model.Group) > 1:
+            job.Proxy.removeBase(job, clone, True)
+    job.Document.recompute()
+    models = [m for m in model_objects(job) if not m.Name.startswith(PLACEHOLDER_PREFIX)]
+    if not models:
+        raise RuntimeError("Select your 3D model (solid or mesh) first")
+    return models
+
+
+def model_zmin(job):
+    zs = [m.Shape.BoundBox.ZMin for m in model_objects(job) if hasattr(m, "Shape")]
+    stock_z = job.Stock.Shape.BoundBox.ZMin
+    return max(min(zs), stock_z) if zs else stock_z
+
+
+def create_3d_rough(job, tool, final_depth_mm=None, stepdown_mm=None, stepover_pct=None,
+                    stock_to_leave_mm=0.5, name="Rough3D", feed=None, plunge=None):
+    """Model-aware adaptive clearing of everything above the model, leaving stock_to_leave."""
+    import Path.Op.Adaptive as PathAdaptive
+    rec = rec_for(job, tool, {"feed_mm_min": feed, "plunge_mm_min": plunge})
+    tc = get_or_create_tc(job, tool, rec)
+    op = new_op(PathAdaptive.Create, name, job, tc)
+    op.OperationType = "Clearing"
+    op.Side = "Outside"
+    op.ModelAwareExperiment = True
+    op.StepOver = int(round(stepover_pct or rec["stepover_pct"]))
+    op.StockToLeave = float(stock_to_leave_mm)
+    op.ZStockToLeave = float(stock_to_leave_mm)
+    final = final_depth_mm if final_depth_mm is not None else model_zmin(job)
+    set_depths(op, 0.0, -abs(final), stepdown_mm or rec["depth_per_pass_mm"])
+    return finalize(job, op), rec
+
+
+def create_3d_finish(job, tool, final_depth_mm=None, stepdown_mm=0.5, stepover_pct=10,
+                     name="Finish3D", feed=None, plunge=None, force_fallback=False):
+    """Surface (drop-cutter) finish when OpenCamLib is installed, else model-aware Adaptive
+    profiling at a fine step-down (waterline-style; leaves scallops on shallow slopes)."""
+    rec = rec_for(job, tool, {"feed_mm_min": feed, "plunge_mm_min": plunge})
+    tc = get_or_create_tc(job, tool, rec)
+    final = final_depth_mm if final_depth_mm is not None else model_zmin(job)
+    if ocl_available() and not force_fallback:
+        import Path.Op.Surface as PathSurface
+        op = new_op(PathSurface.Create, name, job, tc)
+        op.ScanType = "Planar"
+        op.CutPattern = "Line"
+        op.StepOver = int(round(stepover_pct))
+        set_depths(op, 0.0, -abs(final))
+        return finalize(job, op), rec
+    import Path.Op.Adaptive as PathAdaptive
+    op = new_op(PathAdaptive.Create, name, job, tc)
+    op.OperationType = "Profiling"
+    op.Side = "Outside"
+    op.ModelAwareExperiment = True
+    op.StepOver = int(round(stepover_pct))
+    op.StockToLeave = 0.0
+    op.ZStockToLeave = 0.0
+    set_depths(op, 0.0, -abs(final), stepdown_mm)
+    return finalize(job, op), rec
