@@ -12,6 +12,7 @@ try:
     import commands.new_project
     import commands.new_shapeoko_job
     import commands.stub_commands
+    import commands.machine_panel
     import commands.machine_settings
     import commands.import_artwork
     import commands.contour_wizard
@@ -86,5 +87,5 @@ def get_menu_commands():
         "Separator",
         "FreeShapeoko_ToggleToolbars",
         "Separator",
-        ["Machine Control (Coming Soon)", "FreeShapeoko_MachineControl"],
+        "FreeShapeoko_MachineControl",
     ]

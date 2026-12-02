@@ -270,60 +270,64 @@ The first release establishes the core infrastructure:
 ### Planned Features
 
 #### Basic Machine Control
-- [ ] **Connection management**
-  - Serial/USB connection to GRBL controller
-  - Auto-detect Shapeoko
-  - Connection status and health monitoring
+Built: **Shapeoko Control** panel (toolbar/menu, and "Send to Machine" after Post & Save) on a
+GRBL 1.1 driver in `machine/` (pyserial). Tested against `tests/fake_grbl.py` only; not yet run on
+a real Shapeoko.
+
+- [x] **Connection management**
+  - Serial/USB connection to GRBL controller (115200, wake + soft-reset, banner check)
+  - Auto-detect Shapeoko (/dev/cu.usbmodem*, /dev/cu.usbserial* listed first)
+  - Connection status and health monitoring (5 Hz status, "no response" warning, state badge)
   
-- [ ] **Manual jogging**
-  - X, Y, Z axis controls
-  - Configurable jog distances
-  - Keyboard shortcuts
-  - Continuous vs. incremental jogging
+- [x] **Manual jogging**
+  - X, Y, Z axis controls ($J= jogging, disabled while a job runs)
+  - Configurable jog distances (0.1/1/10 mm or 0.01/0.1/0.5 in) and speeds
+  - Keyboard shortcuts (arrows, Page Up/Down)
+  - Continuous vs. incremental jogging (continuous needs homing; stops short of soft limits, jog cancel on release)
 
 #### Probing and Zeroing
-- [ ] **Touch probe workflows**
-  - BitZero integration (XYZ corner probe)
-  - Surface probing (Z-only)
-  - Edge finding
-  - Center finding (for round stock)
+- [x] **Touch probe workflows**
+  - BitZero integration (V2 XYZ corner probe via the bore)
+  - Surface probing (Z-only, BitZero V2 or custom touch plate)
+  - Edge finding (BitZero V2 X/Y only)
+  - Center finding (holes/bores; outside of round stock not yet)
   
 - [ ] **Work coordinate systems**
-  - Set G54-G59 offsets
-  - Save/load zero positions
-  - Preview work envelope relative to machine
+  - [x] Set G54-G59 (select active WCS, zero buttons use G10 L20 P0)
+  - [ ] Save/load zero positions
+  - [ ] Preview work envelope relative to machine (job bounds are checked against the soft limits)
 
 #### Tool Management
-- [ ] **Tool change sequences**
-  - Safe retract and pause
-  - Tool length measurement (manual or BitSetter)
-  - Tool offset management
-  - Tool touch-off wizard
+- [x] **Tool change sequences**
+  - Safe retract and pause (M6 / tool-change M0 intercepted: spindle off, raise Z, prompt)
+  - Tool length measurement (BitSetter, Carbide-style: reference + difference applied to work Z)
+  - Tool offset management (per-session BitSetter reference)
+  - Tool touch-off wizard (re-zero Z with the probe during the tool-change pause)
 
 #### Job Running
-- [ ] **G-code execution**
-  - Load job from FreeCAD Path
-  - Run/Pause/Stop controls
+- [x] **G-code execution**
+  - Load job from FreeCAD Path (last Post & Save file, or open any .nc/.gcode)
+  - Run/Pause/Stop controls (+ GRBL check-mode dry run)
   - Real-time position display
-  - Progress tracking
+  - Progress tracking (lines, elapsed, ETA)
   
-- [ ] **Safety features**
+- [x] **Safety features**
   - Feed rate override
-  - Spindle speed override
-  - Emergency stop
-  - Soft limit warnings
+  - Spindle speed override (and rapid override)
+  - Emergency stop (software stop: feed hold, reset, M5, raise Z; use the power switch for a real E-stop)
+  - Soft limit warnings (job extents vs. profile bed size and $130-$132 at the current zero)
 
 #### Monitoring
 - [ ] **Live job status**
-  - Current position (machine and work coordinates)
-  - Feed rate and spindle speed
-  - Estimated time remaining
-  - 3D toolpath preview with current position
+  - [x] Current position (machine and work coordinates)
+  - [x] Feed rate and spindle speed
+  - [x] Estimated time remaining
+  - [ ] 3D toolpath preview with current position
   
 - [ ] **State display**
-  - GRBL state (Idle, Run, Hold, Alarm)
-  - Buffer fill
-  - Modal G-code state
+  - [x] GRBL state (Idle, Run, Hold, Alarm) with alarm/error text
+  - [x] Buffer fill (when $10 reports it)
+  - [ ] Modal G-code state (available via $G in the console, not shown in the panel)
 
 ### Implementation Notes
 - **Licensing**: Will use MIT or BSD-licensed communication libraries

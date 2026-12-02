@@ -111,12 +111,23 @@ class PostGcodeCommand:
                 import shutil
                 shutil.copy2(temp_file.name, output_file)
                 
-                QtGui.QMessageBox.information(
-                    None,
-                    "G-code Saved",
+                try:
+                    from machine import settings as _msettings
+                    _msettings.set_last_file(output_file)
+                except Exception:
+                    pass
+                box = QtGui.QMessageBox()
+                box.setWindowTitle("G-code Saved")
+                box.setText(
                     f"G-code successfully saved to:\n{output_file}\n\n"
                     f"File size: {os.path.getsize(output_file)} bytes"
                 )
+                send_btn = box.addButton("Send to Machine", QtGui.QMessageBox.ActionRole)
+                box.addButton(QtGui.QMessageBox.Ok)
+                box.exec_()
+                if box.clickedButton() is send_btn:
+                    import commands.machine_panel as _mp
+                    _mp.open_panel(load_file=output_file)
         finally:
             # Clean up temp file
             try:

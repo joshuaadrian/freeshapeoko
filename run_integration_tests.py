@@ -18,4 +18,6 @@ from tests import test_integration_freecad
 
 # Run the tests
 exit_code = test_integration_freecad.run_tests()
+from tests import test_machine
+exit_code = test_machine.run_tests() or exit_code
 sys.exit(exit_code)
