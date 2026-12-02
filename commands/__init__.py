@@ -30,6 +30,7 @@ try:
     import commands.simulate
     import commands.rotary_setup
     import commands.workflow_panel
+    import commands.share_settings
     import commands.toolbar_visibility
     import commands.update_command
 except Exception as e:
@@ -113,6 +114,7 @@ def get_menu_commands():
         "FreeShapeoko_NewProject",
         "FreeShapeoko_NewJob",
         "FreeShapeoko_ManageProfiles",
+        "FreeShapeoko_ShareSettings",
         "Separator",
         "FreeShapeoko_ImportArtwork",
         "FreeShapeoko_ImportC2D",

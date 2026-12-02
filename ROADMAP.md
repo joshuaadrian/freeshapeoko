@@ -372,7 +372,7 @@ a real Shapeoko.
 - [x] Feed rate optimization: **chipload check** (`feed_check.py`: each tool controller's feed / (rpm x flutes) against the feeds-and-speeds table for the job's material, router and bit - rubbing below 50%, heavy load above 160%, plunge above 160% - shown in Simulate's list and in Post preflight; advice only) and **adaptive corner feed** (`corner_feed.py`, Post Settings > Adaptive corner feed, off by default: the last / first N mm around corners sharper than an angle and arcs tighter than a radius run at a set % of the feed; lines are split, long arcs into a corner are left alone; the post, Simulate's run-time estimate and the chipload check - corner rubbing - all use it). Real-time (machine-side) optimisation not done
 
 #### Cloud and Collaboration
-- [ ] Share machine profiles and tool libraries
+- [x] Share machine profiles and tool libraries ✅ (FreeShapeoko ▸ Tools & Sharing: a custom tool table - part number, name, type, diameter, flutes, flute length, shank, angle - that joins the Carbide 3D library in every wizard (yours win on the same part number); Export / Import writes or merges one .fsbundle file with machine profiles, custom tools and post settings; same-name profiles and tools are kept unless you tick replace)
 - [ ] Cloud-based job management
 - [ ] Community tool library with verified feeds/speeds
 

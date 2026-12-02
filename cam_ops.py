@@ -40,7 +40,16 @@ def load_tools():
         import freeshapeoko_path
         path = freeshapeoko_path.resource_path("Resources", "tools", "carbide3d_tools.json")
     with open(path, "r", encoding="utf-8") as f:
-        return json.load(f).get("tools", [])
+        tools = json.load(f).get("tools", [])
+    try:                                   # custom tools (imported bundles) join the built-in library
+        import sharing
+        extra = sharing.load_user_tools()
+    except Exception:
+        extra = []
+    if extra:
+        mine = {str(t.get("part_number")) for t in extra}
+        tools = [t for t in tools if str(t.get("part_number")) not in mine] + extra
+    return tools
 
 
 def find_tool(part_number, tools=None):

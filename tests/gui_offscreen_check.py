@@ -30,6 +30,10 @@ workflow: Workflow Guide dock - icon, toolbar + menu, step buttons carry the rea
 names, current step and progress follow the document (job -> sketch -> toolpath -> simulate -> post),
 help box follows the "?" buttons, dock toggles.
 
+share: Tools & Sharing dialog - icon + menu, custom tool rows (type combo, bad row reported), save, export a
+bundle and import it back (tools merged by part number, post settings via a stub - your real profiles and
+preferences are not touched).
+
 update: Check for Updates button + dialog against a temporary git remote: badge (red dot, 'Update available
 (N new)' text / tooltip) appears when the background check finds commits and clears after the update or when
 nothing is new; the pref switch stops background checks; dialog states (behind, up to date, local changes ->
@@ -989,6 +993,50 @@ try:
         exceptions = [l for l in open(LOGPATH) if "Traceback" in l]
         assert not exceptions, exceptions
         P("SIMOK")
+    elif which == "share":
+        import json
+        import tempfile
+        import commands
+        import sharing
+        import commands.share_settings as ss
+        from PySide import QtGui
+        assert "FreeShapeoko_ShareSettings" in commands.get_menu_commands()
+        res = ss.ShareSettingsCommand().GetResources()
+        assert os.path.exists(res["Pixmap"]) and not QtGui.QIcon(res["Pixmap"]).isNull()
+        tmp = tempfile.mkdtemp(prefix="fs_share_")
+        tp = os.path.join(tmp, "user_tools.json")
+        d = ss.ShareDialog(tools_path=tp)
+        assert d.table.rowCount() == 0
+        r = d.add_row()
+        d.table.item(r, 0).setText("MY-3")
+        d.table.item(r, 1).setText("3 mm compression")
+        d.table.item(r, 3).setText("3.0")
+        d.table.item(r, 5).setText("12")
+        d.table.cellWidget(r, 2).setCurrentIndex(0)
+        r2 = d.add_row()
+        d.table.item(r2, 3).setText("abc")
+        tools, bad = d.save_tools()
+        P("SHARE saved:", tools, bad, d.result.text())
+        assert len(tools) == 1 and bad == [2] and "Rows 2" in d.result.text()
+        assert sharing.load_user_tools(tp)[0]["geometry"]["cutting_edge_height"] == 12.0
+        d.remove_row() if d.table.currentRow() >= 0 else d.table.removeRow(1)
+        d.inc_profiles.setChecked(False)
+        rep = d.export_to(os.path.join(tmp, "mine"))
+        P("SHARE export:", rep, d.result.text())
+        assert rep["tools"] == 1 and rep["post"] and rep["path"].endswith(".fsbundle")
+        data = json.load(open(rep["path"]))
+        data["tools"].append({"part_number": "MY-6", "name": "6 mm", "type": "EndMill", "geometry": {"diameter": 6}})
+        json.dump(data, open(rep["path"], "w"))
+        saved = []
+        rep2 = d.import_from(rep["path"], save_post=saved.append)
+        P("SHARE import:", rep2, d.result.text())
+        assert rep2["tools_added"] == 1 and rep2["tools_skipped"] == 1 and saved and d.table.rowCount() == 2
+        bad_file = os.path.join(tmp, "x.json")
+        json.dump({"a": 1}, open(bad_file, "w"))
+        assert d.import_from(bad_file) is None and "not a FreeShapeoko bundle" in d.result.text()
+        exceptions = [l for l in open(LOGPATH) if "Traceback" in l]
+        assert not exceptions, exceptions
+        P("SHAREOK")
     elif which == "workflow":
         import Part
         import cam_ops
