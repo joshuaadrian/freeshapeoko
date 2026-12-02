@@ -34,6 +34,7 @@ try:
     import commands.simulate
     import commands.rotary_setup
     import commands.two_sided_tools
+    import commands.dogbone_tool
     import commands.workflow_panel
     import commands.share_settings
     import commands.tool_wear_dialog
@@ -109,6 +110,7 @@ def get_toolbar_commands():
         "FreeShapeoko_Pocket",
         "FreeShapeoko_Adaptive",
         "FreeShapeoko_RestMachining",
+        "FreeShapeoko_Dogbone",
         "FreeShapeoko_Drilling",
         "FreeShapeoko_VCarveWizard",
         "FreeShapeoko_FlatVCarve",
@@ -154,6 +156,7 @@ def get_menu_commands():
         "FreeShapeoko_Pocket",
         "FreeShapeoko_Adaptive",
         "FreeShapeoko_RestMachining",
+        "FreeShapeoko_Dogbone",
         "FreeShapeoko_Drilling",
         "FreeShapeoko_VCarveWizard",
         "FreeShapeoko_FlatVCarve",
