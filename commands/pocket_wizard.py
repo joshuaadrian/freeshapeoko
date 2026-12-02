@@ -254,6 +254,10 @@ class PocketWizardCommand:
                 if "finish_stepover_mm" in settings:
                     pocket_op.FinishDepth = settings.get("finish_stepover_mm", 0.5)
             
+            # Rest machining (FreeCAD CAM): skip what earlier toolpaths in the job cleared
+            if settings.get("rest_machining") and "UseRestMachining" in pocket_op.PropertiesList:
+                pocket_op.UseRestMachining = True
+
             # Add operation to job explicitly
             # Path/Op/Base.py only adds to job under certain conditions
             # Must call job.Proxy.addOperation(op) explicitly
@@ -538,6 +542,11 @@ class PocketWizardDialog(QtGui.QDialog):
         finish_group.setLayout(finish_layout)
         layout.addWidget(finish_group)
 
+        self.rest_check = QtGui.QCheckBox("Rest machining: only cut what earlier toolpaths left")
+        self.rest_check.setToolTip("Use a smaller bit after a larger one: skips everything the earlier pockets / "
+                                   "clearings in this job already cut (corners and narrow gaps are left)")
+        layout.addWidget(self.rest_check)
+
         # Buttons
         button_box = QtGui.QDialogButtonBox(
             QtGui.QDialogButtonBox.Ok | QtGui.QDialogButtonBox.Cancel
@@ -596,6 +605,7 @@ class PocketWizardDialog(QtGui.QDialog):
             "feed_rate_mm_min": feeds_speeds.feed_from_display(self.units_manager, self.feed_spin.value()),
             "plunge_rate_mm_min": feeds_speeds.feed_from_display(self.units_manager, self.plunge_spin.value()),
             "use_finish_pass": self.finish_check.isChecked(),
+            "rest_machining": self.rest_check.isChecked(),
             "finish_stepover_mm": self.units_manager.display_to_mm(self.finish_stepover_spin.value()),
         }
         

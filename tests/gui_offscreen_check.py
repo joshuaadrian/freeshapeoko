@@ -1,6 +1,6 @@
 """GUI-mode smoke check (run by hand, not part of run_tests).
 
-  FS_CASE=new|old|vcarve|vcarvewiz|wizards|relief|draw|dock|c2d|sim|update [FS_ROOT=checkout] QT_QPA_PLATFORM=offscreen \\
+  FS_CASE=new|old|vcarve|vcarvewiz|wizards|relief|draw|dock|c2d|sim|update|cc2 [FS_ROOT=checkout] QT_QPA_PLATFORM=offscreen \\
     /Applications/FreeCAD.app/Contents/MacOS/FreeCAD tests/gui_offscreen_check.py
 
 Results go to $FS_LOG (default /tmp/fsgui5.out) (offscreen GL cannot paint, so repaint/updateGui are stubbed).
@@ -1743,6 +1743,11 @@ try:
         exceptions = [l for l in open(LOGPATH) if "Traceback" in l]
         assert not exceptions, exceptions
         P("ROTOK")
+    elif which == "cc2":
+        import importlib.util as _ilu
+        _spec = _ilu.spec_from_file_location("gui_cc2_check", os.path.join(os.path.dirname(os.path.abspath(__file__)), "gui_cc2_check.py"))
+        _cc2 = _ilu.module_from_spec(_spec); _spec.loader.exec_module(_cc2)
+        _cc2.run(P, LOGPATH)
     else:
         doc = App.openDocument(_make_old_fixture("/tmp/fs_gui2_old.FCStd"))
         job = [o for o in doc.Objects if hasattr(o, "Operations") and hasattr(o, "Stock")][0]
