@@ -152,6 +152,22 @@ class PostGcodeCommand:
                     return obj
         return None
 
+    def _collision_warnings(self, job):
+        """Messages from collisions.job_issues (errors first); empty when the checks are off or fail."""
+        try:
+            import sys
+            import freeshapeoko_path
+            if freeshapeoko_path.mod_path() not in sys.path:
+                sys.path.insert(0, freeshapeoko_path.mod_path())
+            import collisions
+            issues = collisions.job_issues(job)
+            issues.sort(key=lambda i: i.severity != collisions.ERROR)
+            return ["{}: {}".format("Collision" if i.severity == collisions.ERROR else "Check", i.message())
+                    for i in issues]
+        except Exception as e:
+            App.Console.PrintLog("FreeShapeoko: collision check skipped: {}\n".format(e))
+            return []
+
     def _preflight_check(self, job):
         """
         Run preflight checks on the job.
@@ -207,6 +223,9 @@ class PostGcodeCommand:
                 if hasattr(op, "ToolController"):
                     if not op.ToolController or not hasattr(op.ToolController, "Tool"):
                         warnings.append(f"Operation '{op.Label}' has no tool assigned")
+
+            # Collision / gouge checks (Simulate's checks: rapids through stock, flute depth, shank, bottom)
+            warnings.extend(self._collision_warnings(job))
 
         except Exception as e:
             App.Console.PrintError(f"Error during preflight check: {str(e)}\n")

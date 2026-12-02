@@ -30,10 +30,10 @@ DEFAULT_SPINUP_S = 3.0              # router spin-up dwell after each tool chang
 
 class Move:
     """One straight piece of tool motion. Points are (x, y, z) in mm."""
-    __slots__ = ("p0", "p1", "rapid", "feed", "dwell")
+    __slots__ = ("p0", "p1", "rapid", "feed", "dwell", "line")
 
-    def __init__(self, p0, p1, rapid, feed, dwell=0.0):
-        self.p0, self.p1, self.rapid, self.feed, self.dwell = p0, p1, rapid, feed, dwell
+    def __init__(self, p0, p1, rapid, feed, dwell=0.0, line=None):
+        self.p0, self.p1, self.rapid, self.feed, self.dwell, self.line = p0, p1, rapid, feed, dwell, line
 
     def length(self):
         return math.dist(self.p0, self.p1)
@@ -67,7 +67,9 @@ def moves_from_commands(commands, start=(0.0, 0.0, 10.0), default_feed=1000.0):
     out = []
     retract = "G98"
     start_z = pos[2]
+    first_new = 0
     for c in commands:
+        first_new = len(out)
         name = c.Name.upper()
         p = c.Parameters
         if name in ("G0", "G00", "G1", "G01"):
@@ -106,6 +108,10 @@ def moves_from_commands(commands, start=(0.0, 0.0, 10.0), default_feed=1000.0):
                 out.append(Move((x, y, z), (x, y, z), True, feed, dwell=float(p["P"])))
             out.append(Move((x, y, z), top, True, feed))
             pos = top
+        ln = getattr(c, "line", None)
+        if ln is not None:
+            for m in out[first_new:]:
+                m.line = ln
     return out, pos
 
 
@@ -134,7 +140,7 @@ def split_moves(moves, max_len=4.0):
         prev = m.p0
         for i in range(1, k + 1):
             q = tuple(a + (b - a) * i / k for a, b in zip(m.p0, m.p1))
-            out.append(Move(prev, q, False, m.feed))
+            out.append(Move(prev, q, False, m.feed, line=m.line))
             prev = q
     return out
 
@@ -155,8 +161,12 @@ def format_duration(seconds):
 class Bit:
     """Cutting profile: height of the bit's surface above its tip at radius r."""
 
-    def __init__(self, kind="EndMill", diameter=6.35, angle=90.0, tip_diameter=0.0):
+    def __init__(self, kind="EndMill", diameter=6.35, angle=90.0, tip_diameter=0.0,
+                 flute_length=None, shank_diameter=None, name=""):
         self.kind = kind
+        self.name = name
+        self.flute_length = float(flute_length) if flute_length else None     # cutting edge height, mm
+        self.shank_diameter = float(shank_diameter) if shank_diameter else None
         self.radius = max(float(diameter) / 2.0, 0.05)
         self.angle = float(angle or 90.0)
         self.tip_radius = max(float(tip_diameter or 0.0) / 2.0, 0.0)
@@ -177,7 +187,8 @@ class Bit:
         if isinstance(tool, dict):
             g = tool.get("geometry", {})
             return cls(tool.get("type", "EndMill"), g.get("diameter", 6.35), g.get("angle", 90),
-                       g.get("tip_diameter", 0.0))
+                       g.get("tip_diameter", 0.0), g.get("cutting_edge_height"), g.get("shank_diameter"),
+                       tool.get("name", ""))
         return cls()
 
 
@@ -216,6 +227,39 @@ class HeightMap:
         i = int(round((x - self.x0) / self.cell))
         j = int(round((y - self.y0) / self.cell))
         return float(self.z[min(max(j, 0), self.ny - 1), min(max(i, 0), self.nx - 1)])
+
+    def surface_max(self, x, y, r):
+        """Highest stock surface within radius *r* of (x, y); -inf where there is no stock."""
+        cs = self.cell
+        ci = int(round((x - self.x0) / cs))
+        cj = int(round((y - self.y0) / cs))
+        k = int(math.floor(r / cs))
+        i0, i1 = max(ci - k, 0), min(ci + k + 1, self.nx)
+        j0, j1 = max(cj - k, 0), min(cj + k + 1, self.ny)
+        if i0 >= i1 or j0 >= j1:
+            return -math.inf
+        win = self.z[j0:j1, i0:i1]
+        if k == 0:
+            return float(win.max())
+        gx = (np.arange(i0, i1) - (x - self.x0) / cs)[None, :]
+        gy = (np.arange(j0, j1) - (y - self.y0) / cs)[:, None]
+        mask = gx * gx + gy * gy <= (r / cs) ** 2 + 1e-9
+        if not mask.any():
+            return float(win[min(max(cj - j0, 0), j1 - j0 - 1), min(max(ci - i0, 0), i1 - i0 - 1)])
+        return float(win[mask].max())
+
+    def surface_samples(self, xs, ys, r):
+        """Vectorised highest surface among the centre and four points at radius *r* for each sample
+        (-inf where outside the stock)."""
+        out = np.full(len(xs), -np.inf)
+        offs = [(0.0, 0.0)] + ([(r, 0.0), (-r, 0.0), (0.0, r), (0.0, -r)] if r > self.cell * 0.5 else [])
+        for dx, dy in offs:
+            i = np.rint((xs + dx - self.x0) / self.cell).astype(int)
+            j = np.rint((ys + dy - self.y0) / self.cell).astype(int)
+            ok = (i >= 0) & (i < self.nx) & (j >= 0) & (j < self.ny)
+            vals = np.where(ok, self.z[np.clip(j, 0, self.ny - 1), np.clip(i, 0, self.nx - 1)], -np.inf)
+            out = np.maximum(out, vals)
+        return out
 
     def volume_removed(self):
         return float((self.top - self.z).clip(min=0).sum()) * self.cell * self.cell
@@ -583,7 +627,25 @@ def _feed_of(tc):
         return 1000.0
 
 
+def _library_tool(tc):
+    """The Carbide 3D library entry a tool controller was made from (matched by name), or None."""
+    try:
+        import cam_ops
+        label = str(getattr(tc, "Label", "") or "")
+        name = label[4:] if label.startswith("TC: ") else label
+        tool_name = str(getattr(getattr(tc, "Tool", None), "Label", "") or "")
+        for t in cam_ops.load_tools():
+            if t.get("name") in (name, tool_name):
+                return t
+    except Exception:
+        pass
+    return None
+
+
 def _bit_from_tc(tc):
+    lib = _library_tool(tc)
+    if lib is not None:
+        return Bit.from_tool(lib)
     tool = getattr(tc, "Tool", None)
     if tool is None:
         return Bit()

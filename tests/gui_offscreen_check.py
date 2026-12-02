@@ -797,6 +797,40 @@ try:
         panel._set_all(True)
         # the old toolpath-line / FreeCAD simulator hand-off is still wired (not launched here)
         assert callable(simcmd.launch_freecad_simulator)
+        # collision / gouge checks: clean job first, then a cut 4 mm below the stock bottom
+        bbs = job.Stock.Shape.BoundBox
+        P("SIM stock z:", bbs.ZMin, bbs.ZMax, "sim top/bottom", c.sim.base.top, c.sim.base.bottom)
+        iss0 = panel.issues[0] if panel.issues else None
+        if iss0:
+            P("SIM issue step", iss0.step, [(tp.label, [(m.p0, m.p1, m.rapid) for m in tp.moves[iss0.step-3:iss0.step+1]]) for tp in c.sim.toolpaths if tp.label == iss0.label])
+        P("SIM checks clean:", panel.check_summary.text(), [panel.issue_list.item(i).text() for i in range(panel.issue_list.count())])
+        assert panel.issues == [] and panel.issue_list.count() == 0 and "No collisions" in panel.check_summary.text()
+        cam_ops.create_profile(job, [sk], cam_ops.find_tool("201"), 16.7, side="Inside", name="Too deep")
+        doc.recompute()
+        panel.rebuild()
+        P("SIM checks bad:", panel.check_summary.text(), [panel.issue_list.item(i).text() for i in range(panel.issue_list.count())])
+        assert any(i.kind == "bottom" and i.label.startswith("Too") for i in panel.issues)
+        assert panel.issue_list.count() == len(panel.issues) >= 1 and "problem" in panel.check_summary.text()
+        assert panel.overlay.mark_points.numPoints.getValue() == sum(len(i.positions) for i in panel.issues)
+        panel._on_issue_clicked(panel.issue_list.item(0))
+        assert panel.ctrl.step == panel.issues[0].step > 0
+        panel.chk_enable.setChecked(False)
+        assert panel.issues == [] and "off" in panel.check_summary.text()
+        panel.chk_enable.setChecked(True)
+        # the same findings reach Post (preflight) and Send to Machine (loaded G-code)
+        import commands.post_gcode as pg
+        pre = pg.PostGcodeCommand()._preflight_check(job)
+        P("SIM preflight:", pre)
+        assert any("below the stock bottom" in w and w.startswith("Collision") for w in pre)
+        import types
+        from commands import machine_panel as mp
+        from Path.Post.Processor import PostProcessorFactory
+        job.PostProcessor = "freeshapeoko_grbl"
+        data = PostProcessorFactory.get_post_processor(job, job.PostProcessor).export()
+        lines = "".join(g for _s, g in data).splitlines()
+        mw = mp.MachinePanel._collision_warnings(types.SimpleNamespace(job_lines=lines))
+        P("SIM send-to-machine:", mw)
+        assert any("below the stock bottom" in w and "line " in w for w in mw)
         # toggle command closes the panel and restores the stock
         simcmd.SimulateCommand().Activated()
         dock = sp.get_dock(False)

@@ -2163,6 +2163,43 @@ class TestSimulationFromJob(unittest.TestCase):
         tc = pocket.ToolController
         self.assertTrue({round(tc.HorizFeed.Value, 1), round(tc.VertFeed.Value, 1)} & feeds, (feeds, tc.HorizFeed.Value))
 
+    def test_collision_checks_on_job_and_gcode(self):
+        import collisions
+        pocket, prof = self._job_with_ops()
+        cam = self.cam
+        st = collisions.Settings()
+        area = cam.face_feature(self.doc, cam.faces_from_objects([self.doc.getObject("Sq")]))
+        cam.create_adaptive_clearing(self.job, area, cam.find_tool("201"), 6.0, name="Rough")
+        cam.create_flat_bottom_vcarve(self.job, [self.doc.getObject("Sq")], cam.find_tool("301"),
+                                      cam.find_tool("102"), 3.0)
+        self.doc.recompute()
+        ok = collisions.job_issues(self.job, st)
+        self.assertEqual([i.message() for i in ok], [], "normal operations must not raise false alarms")
+        text = _post_gcode(self.job, self.test_dir)
+        lines = text.splitlines()
+        self.assertEqual([i.message() for i in collisions.check_gcode(lines, self.job, st)], [])
+        # a 102 (3.175 mm, 12.7 mm flutes) cutting 18 mm deep, and a cut-out 4 mm below the 20 mm stock
+        deep, _ = cam.create_profile(self.job, [self._square_sketch(10, 20)], cam.find_tool("102"), 18.0,
+                                     side="Outside", name="DeepCut")
+        through, _ = cam.create_profile(self.job, [self._square_sketch(75, 90)], cam.find_tool("201"), 24.0,
+                                        side="Outside", name="TooDeep")
+        self.doc.recompute()
+        issues = collisions.job_issues(self.job, st)
+        got = {(i.label, i.kind) for i in issues}
+        self.assertIn(("DeepCut", "flute"), got, got)
+        self.assertIn(("TooDeep", "bottom"), got, got)
+        self.assertEqual({i.label for i in issues}, {"DeepCut", "TooDeep"})
+        bottom = [i for i in issues if i.kind == "bottom"][0]
+        self.assertAlmostEqual(bottom.worst, 4.0, delta=0.3)
+        self.assertEqual(bottom.severity, "error")
+        # the posted G-code of the same job is flagged the same way (bits looked up by tool number)
+        gissues = collisions.check_gcode(_post_gcode(self.job, self.test_dir).splitlines(), self.job, st)
+        gkinds = {i.kind for i in gissues}
+        self.assertTrue({"flute", "bottom"} <= gkinds, [i.message() for i in gissues])
+        self.assertTrue(all(i.line for i in gissues))
+        # switched off -> nothing
+        self.assertEqual(collisions.job_issues(self.job, collisions.Settings(enabled=False)), [])
+
     def test_ignores_unusable_ops_and_empty_job(self):
         import simulation as sim
         s = sim.from_job(self.job)
@@ -2575,6 +2612,8 @@ def run_tests():
     suite.addTests(loader.loadTestsFromModule(test_tiling))
     import test_simulation
     suite.addTests(loader.loadTestsFromModule(test_simulation))
+    import test_collisions
+    suite.addTests(loader.loadTestsFromModule(test_collisions))
     
     runner = unittest.TextTestRunner(verbosity=2)
     result = runner.run(suite)

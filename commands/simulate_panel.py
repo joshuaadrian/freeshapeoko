@@ -5,6 +5,8 @@ in FreeCAD's 3D view as the toolpaths play, with
   where it starts; the toolpath being cut is highlighted,
 * play / pause, step back / forward, previous / next toolpath, a scrub bar and a speed selector,
 * an estimated run time per toolpath and in total (feed, rapid, dwell, tool-change allowances),
+* collision / gouge checks (rapids through stock or low, cuts deeper than the flute, shank in stock, cuts below
+  the stock bottom) listed with red markers in the 3D view; click one to jump to it,
 * the bit, the move being cut and every toolpath's lines drawn in the 3D view.
 
 The cutting model lives in simulation.py (numpy height-map, no FreeCAD needed); this file is only
@@ -24,6 +26,7 @@ import freeshapeoko_path
 if freeshapeoko_path.mod_path() not in sys.path:
     sys.path.insert(0, freeshapeoko_path.mod_path())
 
+import collisions
 import simulation as simmod
 
 DOCK_NAME = "FreeShapeokoSimulate"
@@ -86,6 +89,22 @@ class SimOverlay:
         self.lines_sep = coin.SoSeparator()
         self.lines_switch.addChild(self.lines_sep)
         self.root.addChild(self.lines_switch)
+        # collision markers
+        self.mark_switch = coin.SoSwitch()
+        self.mark_switch.whichChild = coin.SO_SWITCH_ALL
+        mk = coin.SoSeparator()
+        mm = coin.SoMaterial()
+        mm.diffuseColor.setValue(1.0, 0.0, 0.0)
+        mm.emissiveColor.setValue(1.0, 0.0, 0.0)
+        ms = coin.SoDrawStyle()
+        ms.pointSize.setValue(9)
+        self.mark_coords = coin.SoCoordinate3()
+        self.mark_points = coin.SoPointSet()
+        self.mark_points.numPoints.setValue(0)
+        for n in (mm, ms, self.mark_coords, self.mark_points):
+            mk.addChild(n)
+        self.mark_switch.addChild(mk)
+        self.root.addChild(self.mark_switch)
         # current move
         mv = coin.SoSeparator()
         mat = coin.SoMaterial()
@@ -196,6 +215,11 @@ class SimOverlay:
     def set_lines_visible(self, on):
         coin = self._coin()
         self.lines_switch.whichChild = coin.SO_SWITCH_ALL if on else coin.SO_SWITCH_NONE
+
+    def set_markers(self, points):
+        if points:
+            self.mark_coords.point.setValues(0, len(points), [tuple(float(v) for v in p) for p in points])
+        self.mark_points.numPoints.setValue(len(points))
 
     # -- move + bit ----------------------------------------------------------------------------
     def set_move(self, move):
@@ -308,6 +332,21 @@ class SimulatePanel(QtGui.QWidget):
         self.total_label.setFont(f)
         lay.addWidget(self.total_label)
 
+        # collision / gouge checks
+        self.check_box = QtGui.QGroupBox("Collision and gouge checks")
+        cl = QtGui.QVBoxLayout(self.check_box)
+        self.check_summary = QtGui.QLabel("")
+        self.check_summary.setWordWrap(True)
+        cl.addWidget(self.check_summary)
+        self.issue_list = QtGui.QListWidget()
+        self.issue_list.setMinimumHeight(70)
+        self.issue_list.setWordWrap(True)
+        self.issue_list.setToolTip("Click a problem to jump to it; red dots in the 3D view mark every place")
+        self.issue_list.itemClicked.connect(self._on_issue_clicked)
+        cl.addWidget(self.issue_list)
+        self.issues = []
+        lay.addWidget(self.check_box)
+
         # transport
         tr = QtGui.QHBoxLayout()
         st = self.style()
@@ -367,6 +406,27 @@ class SimulatePanel(QtGui.QWidget):
                                    "automatically coarsened to stay fast.")
         self.resolution.currentIndexChanged.connect(lambda _i: self.rebuild())
         form.addRow("Resolution", self.resolution)
+        cs = collisions.load_settings()
+        self.chk_enable = QtGui.QCheckBox("Check for collisions and gouges")
+        self.chk_enable.setChecked(cs.enabled)
+        self.chk_enable.setToolTip("Rapids through stock or too low, cuts deeper than the flutes, the shank in "
+                                   "stock, cuts below the stock bottom. Also run when posting and in Send to Machine.")
+        self.chk_enable.toggled.connect(self._on_check_settings)
+        form.addRow(self.chk_enable)
+        self.chk_clear = QtGui.QDoubleSpinBox()
+        self.chk_clear.setRange(0, 50)
+        self.chk_clear.setSuffix(" mm")
+        self.chk_clear.setValue(cs.clearance)
+        self.chk_clear.setToolTip("Sideways rapids closer than this to the stock top are flagged")
+        self.chk_clear.editingFinished.connect(self._on_check_settings)
+        self.chk_bottom = QtGui.QDoubleSpinBox()
+        self.chk_bottom.setRange(0, 20)
+        self.chk_bottom.setSuffix(" mm")
+        self.chk_bottom.setValue(cs.bottom_tol)
+        self.chk_bottom.setToolTip("Overcut into the spoilboard allowed before it is flagged")
+        self.chk_bottom.editingFinished.connect(self._on_check_settings)
+        form.addRow("Safe clearance", self.chk_clear)
+        form.addRow("Bottom tolerance", self.chk_bottom)
         rapid, change, spin = simmod.load_settings()
         self.rapid = QtGui.QDoubleSpinBox()
         self.rapid.setRange(500, 20000)
@@ -452,6 +512,7 @@ class SimulatePanel(QtGui.QWidget):
             self.header.setText(self.header.text() + "<br><i>No 3D view to draw in.</i>")
         self._hide_job_stock(True)
         self._rebuild_lines()
+        self._run_checks()
         self._sync_all(full=True)
         return True
 
@@ -483,6 +544,43 @@ class SimulatePanel(QtGui.QWidget):
         self.total_label.setText("Estimated run time: %s  (%d toolpath%s, %d tool change%s)" % (
             simmod.format_duration(sim.total_seconds()), len(sim.active()), "" if len(sim.active()) == 1 else "s",
             n_tc, "" if n_tc == 1 else "s"))
+
+    def check_settings(self):
+        return collisions.Settings(self.chk_clear.value(), self.chk_bottom.value(), 0.1, self.chk_enable.isChecked())
+
+    def _run_checks(self):
+        st = self.check_settings()
+        self.issues = collisions.check_simulation(self.ctrl.sim, st) if self.ctrl is not None else []
+        self.issue_list.clear()
+        errors = sum(1 for i in self.issues if i.severity == collisions.ERROR)
+        warns = len(self.issues) - errors
+        if not st.enabled:
+            self.check_summary.setText("Checks are off.")
+        elif not self.issues:
+            self.check_summary.setText("<span style='color:#2e7d32'>&#10004; No collisions or gouges found.</span>")
+        else:
+            self.check_summary.setText("<span style='color:#c62828'><b>%d problem%s</b></span>: %d error%s, %d warning%s" % (
+                len(self.issues), "" if len(self.issues) == 1 else "s", errors, "" if errors == 1 else "s",
+                warns, "" if warns == 1 else "s"))
+        for i in self.issues:
+            it = QtGui.QListWidgetItem(("\u26d4 " if i.severity == collisions.ERROR else "\u26a0 ") + i.message())
+            it.setForeground(QtGui.QBrush(QtGui.QColor(198, 40, 40) if i.severity == collisions.ERROR
+                                          else QtGui.QColor(180, 110, 0)))
+            self.issue_list.addItem(it)
+        if self.overlay.root is not None:
+            self.overlay.set_markers([p for i in self.issues for p in i.positions])
+
+    def _on_check_settings(self, *_a):
+        if self.ctrl is None:
+            return
+        collisions.save_settings(self.check_settings())
+        self._run_checks()
+
+    def _on_issue_clicked(self, item):
+        row = self.issue_list.row(item)
+        if 0 <= row < len(self.issues) and self.ctrl is not None:
+            self._pause()
+            self._seek(self.issues[row].step)
 
     def _rebuild_lines(self, *_a):
         if self.ctrl is None or self.overlay.root is None:
@@ -577,6 +675,7 @@ class SimulatePanel(QtGui.QWidget):
         self.ctrl.set_enabled(labels)
         self._refresh_times()
         self._rebuild_lines()
+        self._run_checks()
         self._sync_all(full=True)
 
     def _set_all(self, on):

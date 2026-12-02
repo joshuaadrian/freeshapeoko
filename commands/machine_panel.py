@@ -1456,6 +1456,26 @@ class MachinePanel(QtGui.QWidget):
             pass
         return None, None
 
+    def _collision_warnings(self):
+        """Rapids through stock, flute depth, shank, below-bottom (collisions.py) for the loaded G-code, using the
+        active document's job for stock and bits when the cuts fit inside it."""
+        try:
+            import collisions
+            doc = App.ActiveDocument
+            job = None
+            if doc is not None:
+                for o in doc.Objects:
+                    if o.Name.startswith("Job") and hasattr(o, "Operations"):
+                        job = o
+                        break
+            issues = collisions.check_gcode(self.job_lines or [], job)
+            issues.sort(key=lambda i: i.severity != collisions.ERROR)
+            return ["{}: {}".format("Collision" if i.severity == collisions.ERROR else "Check", i.message())
+                    for i in issues]
+        except Exception as e:
+            App.Console.PrintLog("FreeShapeoko: G-code collision check skipped: {}\n".format(e))
+            return []
+
     def _analyze_job(self):
         if self.job_lines is None:
             return
@@ -1468,6 +1488,7 @@ class MachinePanel(QtGui.QWidget):
         wco = c.status.wco if c.connected else None
         warns = gcode_check.check_bounds(info, wa, wco, c.travel() if c.connected else None,
                                          c.homed if c.connected else False)
+        warns = list(warns) + self._collision_warnings()
         self.job_info, self.job_warnings = info, warns
         size = info.size()
         rows = ["<b>{}</b> lines, est. time {}".format(info.lines,
