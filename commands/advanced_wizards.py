@@ -463,6 +463,56 @@ class ChamferCommand(_Base):
             _error("Chamfer", e)
 
 
+class TextOnPathCommand(_Base):
+    menu = "Text on Path..."
+    tip = "Letters along a selected curve (line, arc, circle, sketch), each turned to follow it"
+    icon = "TextOnPath.svg"
+
+    def IsActive(self):
+        return App.ActiveDocument is not None
+
+    def Activated(self):
+        sel = Gui.Selection.getSelection()
+        if not sel:
+            QtGui.QMessageBox.information(None, self.menu, "Select the curve the text should follow first.")
+            return
+        self.run(cam_ops.find_job(), sel)
+
+    def run(self, job, sel):
+        import text_path
+        d = WizardDialog(self.menu, "Places the text along the selected curve, each letter turned to the curve's "
+                         "direction. Carve or pocket the result with the usual wizards.", job)
+        d.add_line("text", "Text:", "Hello")
+        d.add_len("size", "Letter height:", 12.0, minimum=0.1)
+        d.add_font("font", "Font:", cam_ops.default_font())
+        d.add_pct("start", "Position on path:", 50, "Where the text sits along the curve (0-100 %)")
+        d.fields["start"][1].setRange(0.0, 100.0)
+        d.add_combo("align", "Text is:", [("Centred on that point", "center"), ("Starting there", "start"),
+                                          ("Ending there", "end")])
+        d.add_len("offset", "Distance from path:", 0.0, "Baseline above (+) or below (-) the curve",
+                  minimum=-1000.0)
+        d.add_len("spacing", "Extra letter spacing:", 0.0, minimum=-100.0)
+        d.add_check("flip", "Other side (run the path backwards, e.g. along the bottom of a circle)")
+        d.finish()
+        if not d.exec_():
+            return
+        try:
+            doc = App.ActiveDocument
+            feat, placed, dropped = text_path.make_text_on_path(
+                doc, d.v("text"), d.v("font"), d.v("size"), sel[0], start_pct=d.v("start"), align=d.v("align"),
+                offset_mm=d.v("offset"), spacing_mm=d.v("spacing"), flip=d.v("flip"))
+            msg = "FreeShapeoko: {} letter(s) placed on the path".format(placed)
+            if dropped:
+                msg += "; {} ran off its end (move the text or make it smaller)".format(dropped)
+                App.Console.PrintWarning(msg + "\n")
+            else:
+                App.Console.PrintMessage(msg + "\n")
+            Gui.Selection.clearSelection()
+            Gui.Selection.addSelection(feat)
+        except Exception as e:
+            _error("Text on Path", e)
+
+
 class AddTextCommand(_Base):
     menu = "Add Text..."
     tip = "Add text on the stock top for V-carving or pocketing"
@@ -722,5 +772,6 @@ Gui.addCommand("FreeShapeoko_Adaptive", AdaptiveCommand())
 Gui.addCommand("FreeShapeoko_FlatVCarve", FlatVCarveCommand())
 Gui.addCommand("FreeShapeoko_AddText", AddTextCommand())
 Gui.addCommand("FreeShapeoko_Chamfer", ChamferCommand())
+Gui.addCommand("FreeShapeoko_TextOnPath", TextOnPathCommand())
 Gui.addCommand("FreeShapeoko_3DRoughWizard", Rough3DCommand())
 Gui.addCommand("FreeShapeoko_3DFinishWizard", Finish3DCommand())

@@ -121,7 +121,7 @@ def _old_style_job():
     feeds_speeds.set_job_choice(job, "hardwood", "carbide_compact_router")
     return doc, job
 
-CCPRO_COMMANDS = ["FreeShapeoko_Chamfer"]
+CCPRO_COMMANDS = ["FreeShapeoko_Chamfer", "FreeShapeoko_TextOnPath"]
 
 
 def _make_old_fixture(path):
@@ -677,7 +677,7 @@ try:
         for n, c in dt.DRAW_COMMANDS + dt.EDIT_COMMANDS:
             r = c.GetResources()
             assert os.path.exists(r["Pixmap"]) and r["MenuText"], n
-        assert set(commands.get_draw_commands() + commands.get_edit_commands()) - {"Separator", "FreeShapeoko_AddText"} == set(names)
+        assert set(commands.get_draw_commands() + commands.get_edit_commands()) - {"Separator", "FreeShapeoko_AddText", "FreeShapeoko_TextOnPath"} == set(names)
         P("DRAW commands registered:", len(names))
         view = Gui.activeView()
         P("DRAW view:", type(view).__name__ if view is not None else None)
@@ -1166,6 +1166,26 @@ try:
         P("CCP chamfer:", [(o.Name, o.Comment, len(o.Path.Commands)) for o in ch])
         assert ch and "inside" in ch[0].Comment and "1.50 mm" in ch[0].Comment and len(ch[0].Path.Commands) > 4
         assert any(tp.label == ch[0].Label for tp in sim.from_job(job, corner=None, load=None).toolpaths)
+        # Text on Path along a circle, then V-carved like any text
+        import math
+        circ = doc.addObject("Part::Feature", "Ring")
+        circ.Shape = Part.Wire([Part.makeCircle(35, App.Vector(60, 50, 0))])
+        doc.recompute()
+        assert "FreeShapeoko_TextOnPath" in commands.get_draw_commands()
+        def fake_text(self):
+            self.fields["text"][1].setText("FREE")
+            self.fields["size"][1].setValue(self.um.mm_to_display(10.0))
+            self.fields["start"][1].setValue(75)
+            assert self.fields["font"][1].count() > 0
+            return 1
+        aw.WizardDialog.exec_ = fake_text
+        aw.TextOnPathCommand().run(job, [circ])
+        tp = [o for o in doc.Objects if o.Name.startswith("TextOnPath")]
+        P("CCP text on path:", [(o.Label, len(o.Shape.Faces)) for o in tp])
+        assert tp and len(tp[0].Shape.Faces) >= 4
+        cs = [f.CenterOfMass for f in tp[0].Shape.Faces]
+        assert all(35 < math.hypot(c.x - 60, c.y - 50) < 47 and c.y > 70 for c in cs), cs
+        assert Gui.Selection.getSelection() == [tp[0]]
         exceptions = [l for l in open(LOGPATH) if "Traceback" in l]
         assert not exceptions, exceptions
         P("CCPOK")
