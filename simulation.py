@@ -660,12 +660,24 @@ def corner_settings():
         return None
 
 
-def from_job(job, cell=1.0, rapid_mm_min=None, max_cells=160_000, corner="settings"):
+def from_job(job, cell=1.0, rapid_mm_min=None, max_cells=160_000, corner="settings", load="settings"):
     """Simulation of the job's usable operations in run order. Needs FreeCAD. *corner*: adaptive corner feed
     settings applied before simulating (as the post does), None for off, "settings" for Post Settings'."""
     import cam_ops
     if corner == "settings":
         corner = corner_settings()
+    if load == "settings":
+        import load_feed
+        load = load_feed.job_settings()
+    lf = None
+    if load:
+        import load_feed
+        try:
+            from rotary import get_job as _rot
+            if not _rot(job).get("enabled"):
+                lf = load_feed.for_job(job, load)
+        except Exception:
+            lf = load_feed.for_job(job, load)
     import FreeCAD as App
     bb = job.Stock.Shape.BoundBox
     safe = 10.0
@@ -682,6 +694,8 @@ def from_job(job, cell=1.0, rapid_mm_min=None, max_cells=160_000, corner="settin
         if corner:
             import corner_feed
             cmds, _st = corner_feed.apply(cmds, pos, corner, _feed_of(tc))
+        if lf is not None:
+            cmds, _st = lf.apply(cmds, pos, bit, _feed_of(tc))
         moves, pos = moves_from_commands(cmds, pos, default_feed=_feed_of(tc))
         moves = split_moves(moves, 4.0)
         toolpaths.append(Toolpath(op.Label, bit, moves, getattr(tc, "Label", ""),

@@ -11,6 +11,7 @@ import re
 import shlex
 
 import corner_feed
+import load_feed
 
 TOOL_CHANGE_MODES = {
     "m6": "M6 (sender pauses for the tool change)",
@@ -63,7 +64,8 @@ DEFAULTS = {
     "startup": "",               # G-code lines after the setup block (one per line)
     "footer": "",                # G-code lines at the very end, before M2
     "tool_blocks": [],           # [{"match": "*" | "1,2" | "name", "before": text, "after": text}]
-    "corner_feed": dict(corner_feed.DEFAULTS),   # adaptive corner feed (corner_feed.py)
+    "corner_feed": dict(corner_feed.DEFAULTS),
+    "load_feed": dict(load_feed.DEFAULTS),       # load-based adaptive feed (load_feed.py)   # adaptive corner feed (corner_feed.py)
 }
 
 # Machine start-up sequences offered in the dialog (text goes into the "Startup" box).
@@ -142,6 +144,7 @@ def normalized(settings):
             rules.append(rule)
     s["tool_blocks"] = rules
     s["corner_feed"] = corner_feed.normalized(s["corner_feed"] if isinstance(s["corner_feed"], dict) else None)
+    s["load_feed"] = load_feed.normalized(s.get("load_feed") if isinstance(s.get("load_feed"), dict) else None)
     return s
 
 
@@ -268,6 +271,10 @@ def build_args(settings, imperial=False, accessories=None):
     if cf["enabled"]:
         args.append("--corner-feed={:g},{:g},{:g},{:g}".format(cf["min_pct"], cf["angle"], cf["distance"],
                                                                cf["radius"]))
+    lf = s["load_feed"]
+    if lf["enabled"]:
+        args.append("--load-feed={:g},{:g},{:g},{:g}".format(lf["min_pct"], lf["max_pct"], lf["nominal"],
+                                                             lf["step"]))
     blocks = encode_blocks(s)
     if blocks:
         args.append("--blocks=" + blocks)

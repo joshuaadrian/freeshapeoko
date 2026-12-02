@@ -2496,6 +2496,37 @@ class TestPostSettings(unittest.TestCase):
         low = feed_check.job_feed_warnings(self.job, corner=dict(cf, min_pct=10))
         self.assertTrue(any("in corners" in w and "rubbing" in w for w in low), low)
 
+    def test_load_based_feed(self):
+        import post_settings as ps
+        import simulation as sim
+        cam = self.cam
+        pocket = cam.create_pocket(self.job, [self._square_sketch(30, 70)], cam.find_tool("201"), 3.0)
+        pocket = pocket[0] if isinstance(pocket, tuple) else pocket
+        self.doc.recompute()
+        f0 = pocket.ToolController.HorizFeed.Value
+
+        def feeds(g):
+            return sorted({round(float(l.split("F")[1].split()[0]), 1) for l in g.splitlines()
+                           if l.startswith(("G1", "G2", "G3")) and " F" in l and ("X" in l or "Y" in l)})
+        off = self._post(dict(ps.DEFAULTS))
+        lf = {"enabled": True, "min_pct": 60, "max_pct": 150, "nominal": 50, "step": 2.0}
+        self.assertIn("--load-feed=60,150,50,2", ps.build_args(dict(ps.DEFAULTS, load_feed=lf)))
+        on = self._post(dict(ps.DEFAULTS, load_feed=lf))
+        f_on = feeds(on)
+        f_off = feeds(off)
+        self.assertIn(round(f0, 1), f_off)
+        self.assertTrue(set(f_on) - set(f_off), f_on)
+        self.assertTrue(any(round(f0 * 0.6, 1) - 0.1 <= v < f0 for v in f_on), f_on)   # slotting passes
+        self.assertGreaterEqual(min(f_on), round(min(f_off) * 0.6, 1) - 0.1)
+        self.assertLessEqual(max(f_on), round(f0 * 1.5, 1) + 0.1)
+        # the cut itself is the same: same final XY points
+        xy = lambda g: [l for l in g.splitlines() if l.startswith("G0")]
+        self.assertEqual(xy(on), xy(off))
+        # Simulate's run time follows
+        t_off = sim.from_job(self.job, corner=None, load=None).total_seconds()
+        t_on = sim.from_job(self.job, corner=None, load=lf).total_seconds()
+        self.assertNotAlmostEqual(t_on, t_off, places=0)
+
     def test_rotary_job_posts_a_moves(self):
         import math
         import re

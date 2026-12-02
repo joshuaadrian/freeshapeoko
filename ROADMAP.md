@@ -389,7 +389,7 @@ a real Shapeoko.
 
 #### Machine Optimization
 - [ ] Vibration analysis and feed optimization
-- [ ] Adaptive feed rates based on load
+- [x] Adaptive feed rates based on load ✅ (Post Settings ▸ Adaptive feed by load: the job is replayed on Simulate's stock model and every ~2 mm of cut gets a feed from the bit's radial engagement - sqrt(nominal / engagement), clamped to slowest/fastest, 5 % steps - so full slots slow down and light finishing passes / air speed up; earlier operations' cuts are remembered; Simulate's run time uses the same feeds. Limits: radial engagement only (depth of cut is not part of the load), ~1 mm height-map resolution, off for rotary jobs)
 - [x] Tool wear tracking ✅ (FreeShapeoko ▸ Tool Wear: cutting time and distance per bit - only moves below the stock top, entry moves clipped - recorded automatically when a job finishes in Shapeoko Control or from a G-code file you ran in another sender; bits are matched by Carbide 3D part number or name from the post's TC comments; optional life in cutting minutes with warnings at 80% / 100% in the dialog, the Shapeoko Control log and Save G-code preflight; reset / forget per bit)
 
 ---

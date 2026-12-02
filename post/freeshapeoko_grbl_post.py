@@ -43,6 +43,11 @@ try:                                   # rotary (wrapped) jobs, see rotary.py
 except Exception:
     _rotary = None
 
+try:                                   # load-based adaptive feed, see load_feed.py
+    import load_feed as _load_feed
+except Exception:
+    _load_feed = None
+
 try:                                   # adaptive corner feed, see corner_feed.py
     import corner_feed as _corner_feed
 except Exception:
@@ -101,6 +106,8 @@ BITSETTER_INSTALLED = False  # tool changes stay M6 T# for the sender's BitSette
 ROTARY = None       # rotary.py settings while posting a rotary job
 ROTARY_LETTER = "A"
 CORNER_FEED = None  # {"min_pct", "angle", "distance", "radius"} when --corner-feed is given
+LOAD_FEED = None    # {"min_pct", "max_pct", "nominal", "step"} when --load-feed is given
+_LOAD = [None]      # the LoadFeed (height map) while posting a job
 BLOCKS = {}  # {"startup": text, "footer": text, "tool_blocks": [{"match", "before", "after"}]}
 
 # GRBL machine limits (Shapeoko typical)
@@ -117,7 +124,7 @@ def parse_arguments(args):
     global UNITS, UNIT_SPEED_FORMAT, UNIT_FORMAT, PRECISION
     global SAFE_Z, SPINDLE_WAIT, USE_COMMENTS, USE_LINE_NUMBERS
     global USE_BITSETTER, OMIT_TOOL_CHANGE, M6_AS_PAUSE, HEADER_LINES, RETURN_HOME
-    global ROUTER_MODE, BITSETTER_INSTALLED, BLOCKS, CORNER_FEED
+    global ROUTER_MODE, BITSETTER_INSTALLED, BLOCKS, CORNER_FEED, LOAD_FEED
 
     parser = argparse.ArgumentParser(prog="freeshapeoko_grbl", add_help=False)
     parser.add_argument("--precision", type=int, default=4)
@@ -138,6 +145,7 @@ def parse_arguments(args):
     parser.add_argument("--bitsetter-installed", action="store_true", default=False)
     parser.add_argument("--blocks", type=str, default="")
     parser.add_argument("--corner-feed", type=str, default="")
+    parser.add_argument("--load-feed", type=str, default="")
 
     import shlex
     try:
@@ -178,6 +186,7 @@ def parse_arguments(args):
     BITSETTER_INSTALLED = bool(opts.bitsetter_installed)
     BLOCKS = _decode_blocks(opts.blocks)
     CORNER_FEED = _decode_corner(opts.corner_feed)
+    LOAD_FEED = _decode_load(opts.load_feed)
 
 
 def _decode_corner(text):
@@ -189,6 +198,35 @@ def _decode_corner(text):
         return {"enabled": True, "min_pct": v[0], "angle": v[1], "distance": v[2], "radius": v[3]}
     except (ValueError, IndexError):
         return None
+
+
+def _decode_load(text):
+    """--load-feed=min_pct,max_pct,nominal_pct,step_mm -> settings dict, or None (off)."""
+    if not text:
+        return None
+    try:
+        v = [float(x) for x in text.split(",")]
+        return {"enabled": True, "min_pct": v[0], "max_pct": v[1], "nominal": v[2],
+                "step": v[3] if len(v) > 3 else 2.0}
+    except (ValueError, IndexError):
+        print("freeshapeoko_grbl: ignoring bad --load-feed value {!r}".format(text))
+        return None
+
+
+def _load_commands(commands, pos, tc):
+    """The op's commands with load-based feeds (unchanged when off / no stock)."""
+    lf = _LOAD[0]
+    if lf is None:
+        return commands
+    try:
+        import simulation as _sim
+        feed = getattr(tc, "HorizFeed", 0) if tc is not None else 0
+        feed = float(getattr(feed, "Value", feed) or 0)
+        out, _stats = lf.apply(commands, pos, _sim._bit_from_tc(tc), feed)
+        return [Path.Command(c.Name, c.Parameters) for c in out]
+    except Exception as e:
+        print("freeshapeoko_grbl: load feed skipped ({})".format(e))
+        return commands
 
 
 def _corner_commands(commands, pos, tc):
@@ -511,8 +549,15 @@ def export(objectslist, filename, argstring):
             # rotary's degrees on stock GRBL, A on some 4-axis builds) and mix inch feeds with degrees.
             _IMPERIAL_REQUESTED[0] = UNITS == "G20"
             UNITS, UNIT_FORMAT, UNIT_SPEED_FORMAT = "G21", "mm", "mm/min"
+        _LOAD[0] = None
+        if LOAD_FEED and _load_feed is not None and _rotary is not None and not ROTARY:
+            try:
+                _LOAD[0] = _load_feed.for_job(_rotary.job_of(objectslist), LOAD_FEED)
+            except Exception as e:
+                print("freeshapeoko_grbl: load feed off ({})".format(e))
         return _export(objectslist, filename, None)
     finally:
+        _LOAD[0] = None
         SAFE_Z = base_safe
         UNITS, UNIT_FORMAT, UNIT_SPEED_FORMAT = base_units
         _IMPERIAL_REQUESTED[0] = False
@@ -644,6 +689,7 @@ def _export(objectslist, filename, argstring):
             gcode.append(f"; Operation: {obj.Label}")
 
         op_cmds = _corner_commands(obj.Path.Commands, (current_x, current_y, current_z), current_tc)
+        op_cmds = _load_commands(op_cmds, (current_x, current_y, current_z), current_tc)
         if ROTARY:
             hf = getattr(current_tc, "HorizFeed", 0) if current_tc is not None else 0
             op_cmds, rot_pos = _rotary.wrap_commands(op_cmds, rot_pos, ROTARY,

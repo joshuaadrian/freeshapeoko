@@ -346,6 +346,16 @@ try:
         P("POSTDLG corner ->", cfs)
         assert cfs == {"enabled": True, "min_pct": 40.0, "angle": 80.0, "distance": 2.0, "radius": 2.0}
         assert "--corner-feed=40,80,2,2" in post_settings.build_args(dlg.settings())
+        assert not dlg.load_box.isChecked()
+        dlg.load_box.setChecked(True)
+        dlg.load_min.setValue(70)
+        dlg.load_max.setValue(130)
+        lfs = dlg.settings()["load_feed"]
+        P("POSTDLG load ->", lfs)
+        assert lfs == {"enabled": True, "min_pct": 70.0, "max_pct": 130.0, "nominal": 50.0, "step": 2.0}
+        assert "--load-feed=70,130,50,2" in post_settings.build_args(dlg.settings())
+        dlg.set_settings(post_settings.normalized({"load_feed": {"enabled": True, "nominal": 30}}))
+        assert dlg.load_box.isChecked() and dlg.load_nominal.value() == 30
         dlg.set_settings(post_settings.preset("carbide_motion"))
         assert not dlg.custom_box.isChecked() and dlg.settings()["tool_blocks"] == []
         from commands.tiled_post import TiledPostDialog

@@ -97,6 +97,7 @@ class PostSettingsDialog(QtGui.QDialog):
         self.tool_change.currentIndexChanged.connect(self._update_acc)
 
         self._build_corner(lay)
+        self._build_load(lay)
         self._build_custom(lay)
 
         bb = QtGui.QDialogButtonBox(QtGui.QDialogButtonBox.Save | QtGui.QDialogButtonBox.Cancel)
@@ -145,6 +146,44 @@ class PostSettingsDialog(QtGui.QDialog):
         return {"enabled": self.corner_box.isChecked(), "min_pct": self.corner_pct.value(),
                 "angle": self.corner_angle.value(), "distance": self.corner_dist.value(),
                 "radius": self.corner_radius.value()}
+
+    # -- load-based adaptive feed ----------------------------------------------------
+    def _build_load(self, lay):
+        self.load_box = QtGui.QGroupBox("Adaptive feed by load (faster in light cuts, slower in full slots)")
+        self.load_box.setCheckable(True)
+        self.load_box.setChecked(False)
+        self.load_box.setToolTip("The job is replayed on Simulate's stock model: where the bit is only lightly "
+                                 "engaged (finishing passes, small stepovers, air) the feed goes up; where it is "
+                                 "buried (slotting) it goes down. Simulate's run time uses the same feeds.")
+        f = QtGui.QFormLayout(self.load_box)
+        self.load_min = QtGui.QSpinBox()
+        self.load_min.setRange(20, 100)
+        self.load_min.setSuffix(" %")
+        self.load_min.setToolTip("Lowest feed, as a percentage of the toolpath's feed (full slot)")
+        f.addRow("Slowest:", self.load_min)
+        self.load_max = QtGui.QSpinBox()
+        self.load_max.setRange(100, 300)
+        self.load_max.setSuffix(" %")
+        self.load_max.setToolTip("Highest feed, as a percentage of the toolpath's feed (light cuts and air)")
+        f.addRow("Fastest:", self.load_max)
+        self.load_nominal = QtGui.QSpinBox()
+        self.load_nominal.setRange(5, 100)
+        self.load_nominal.setSuffix(" %")
+        self.load_nominal.setToolTip("Engagement your feeds are set for (50 % = a half-diameter side cut). At this "
+                                     "engagement the feed is unchanged.")
+        f.addRow("Feeds are set for engagement:", self.load_nominal)
+        self.load_step = QtGui.QDoubleSpinBox()
+        self.load_step.setRange(0.5, 20.0)
+        self.load_step.setDecimals(1)
+        self.load_step.setSuffix(" mm")
+        self.load_step.setToolTip("Cuts are checked (and may change feed) every this many mm")
+        f.addRow("Check every:", self.load_step)
+        lay.addWidget(self.load_box)
+
+    def _load_settings(self):
+        return {"enabled": self.load_box.isChecked(), "min_pct": self.load_min.value(),
+                "max_pct": self.load_max.value(), "nominal": self.load_nominal.value(),
+                "step": self.load_step.value()}
 
     # -- custom G-code: startup, footer, per-tool blocks ------------------------------
     def _build_custom(self, lay):
@@ -288,6 +327,12 @@ class PostSettingsDialog(QtGui.QDialog):
         self.corner_angle.setValue(int(round(cf.get("angle", 60))))
         self.corner_dist.setValue(float(cf.get("distance", 2.0)))
         self.corner_radius.setValue(float(cf.get("radius", 2.0)))
+        lf = s.get("load_feed") or {}
+        self.load_box.setChecked(bool(lf.get("enabled")))
+        self.load_min.setValue(int(round(lf.get("min_pct", 60))))
+        self.load_max.setValue(int(round(lf.get("max_pct", 150))))
+        self.load_nominal.setValue(int(round(lf.get("nominal", 50))))
+        self.load_step.setValue(float(lf.get("step", 2.0)))
         self.note.setText(post_settings.SENDERS.get(s["sender"], {}).get("note", ""))
         self._loading = False
 
@@ -311,6 +356,7 @@ class PostSettingsDialog(QtGui.QDialog):
             "footer": self.footer.toPlainText(),
             "tool_blocks": self._tool_blocks(),
             "corner_feed": self._corner_settings(),
+            "load_feed": self._load_settings(),
         })
 
 
