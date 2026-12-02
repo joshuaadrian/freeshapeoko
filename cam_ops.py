@@ -724,6 +724,127 @@ def create_chamfer(job, source_objs, vbit, width_mm, side="Outside", stepdown_mm
     return finalize(job, op), used
 
 
+def texture_strokes(segments, depth_mm, stroke_mm, randomness, rng):
+    """Scoop strokes along line segments [(u0, u1, v)]: each stroke is (u_start, u_end, v, depth). Lengths,
+    gaps and depths vary by *randomness* (0 = regular, 1 = very irregular)."""
+    out = []
+    rnd = max(0.0, min(1.0, float(randomness)))
+    for u0, u1, v in segments:
+        u = u0 + rng.uniform(0.0, 0.5) * stroke_mm * rnd
+        while True:
+            ln = stroke_mm * (1.0 + rnd * rng.uniform(-0.5, 0.5))
+            if u + ln > u1:
+                ln = u1 - u
+                if ln < stroke_mm * 0.4:
+                    break
+            d = depth_mm * (1.0 - rnd * rng.uniform(0.0, 0.5))
+            out.append((u, u + ln, v, d))
+            u += ln + stroke_mm * (0.15 + 0.35 * rnd * rng.random())
+            if u >= u1:
+                break
+    return out
+
+
+def texture_gcode(faces, tool, depth_mm, spacing_mm, stroke_mm, randomness, angle_deg, seed, top_z, clearance_z,
+                  safe_z, hfeed, vfeed, step_mm=0.5):
+    """Carbide Create Pro-style texture: rows of short ball-nose scoops (each dips to its depth along a
+    half-sine and comes back to the surface) across the area, rows *spacing_mm* apart at *angle_deg*,
+    alternating direction. The bit stays inside the outline (inset by its radius). Deterministic for a
+    seed. Returns (gcode_lines, stroke_count)."""
+    import random
+    import Part
+    rng = random.Random(int(seed))
+    radius = float(tool.get("geometry", {}).get("diameter", 3.175)) / 2.0
+    area = []
+    for f in faces:
+        try:
+            g = f.makeOffset2D(-radius, join=0)
+            area.extend(g.Faces)
+        except Exception:
+            continue
+    if not area:
+        return [], 0
+    a = math.radians(angle_deg)
+    ca, sa = math.cos(a), math.sin(a)
+    to_xy = lambda u, v: (u * ca - v * sa, u * sa + v * ca)
+    corners = []
+    for f in area:
+        bb = f.BoundBox
+        for x in (bb.XMin, bb.XMax):
+            for y in (bb.YMin, bb.YMax):
+                corners.append((x * ca + y * sa, -x * sa + y * ca))
+    umin, umax = min(c[0] for c in corners) - 1, max(c[0] for c in corners) + 1
+    vmin, vmax = min(c[1] for c in corners), max(c[1] for c in corners)
+    rows = []
+    v = vmin + spacing_mm / 2.0
+    k = 0
+    while v <= vmax:
+        vj = v + (rng.uniform(-0.25, 0.25) * spacing_mm * randomness)
+        p0, p1 = to_xy(umin, vj), to_xy(umax, vj)
+        line = Part.makeLine(App.Vector(p0[0], p0[1], 0), App.Vector(p1[0], p1[1], 0))
+        segs = []
+        for f in area:
+            try:
+                for e in f.common(line).Edges:
+                    us = sorted(pt.x * ca + pt.y * sa for pt in (e.Vertexes[0].Point, e.Vertexes[-1].Point))
+                    if us[1] - us[0] > 1e-3:
+                        segs.append((us[0], us[1], vj))
+            except Exception:
+                continue
+        segs.sort()
+        strokes = texture_strokes(segs, depth_mm, stroke_mm, randomness, rng)
+        if k % 2:
+            strokes = [(s1, s0, vv, d) for s0, s1, vv, d in reversed(strokes)]
+        rows.append(strokes)
+        v += spacing_mm
+        k += 1
+    lines = []
+    hop = top_z + 1.0
+    n = 0
+    for strokes in rows:
+        for s0, s1, vv, d in strokes:
+            x0, y0 = to_xy(s0, vv)
+            lines.append("G0 Z{:.4f}".format(clearance_z if not lines else hop))
+            lines.append("G0 X{:.4f} Y{:.4f}".format(x0, y0))
+            lines.append("G1 Z{:.4f} F{:.4f}".format(top_z, vfeed))
+            m = max(4, int(math.ceil(abs(s1 - s0) / step_mm)))
+            for i in range(1, m + 1):
+                t = i / m
+                x, y = to_xy(s0 + (s1 - s0) * t, vv)
+                z = top_z - d * math.sin(math.pi * t)
+                lines.append("G1 X{:.4f} Y{:.4f} Z{:.4f} F{:.4f}".format(x, y, z, hfeed))
+            n += 1
+    if lines:
+        lines.append("G0 Z{:.4f}".format(safe_z))
+    return lines, n
+
+
+def create_texture(job, source_objs, tool, depth_mm=1.0, spacing_mm=None, stroke_mm=12.0, randomness=0.5,
+                   angle_deg=0.0, seed=1, name="Texture", feed=None, plunge=None):
+    """Texture toolpath (Custom op) over the selected closed shapes. Returns (op, stroke count)."""
+    import Path.Op.Custom as PathCustom
+    faces = faces_from_objects(source_objs)
+    if not faces:
+        raise RuntimeError("Select closed sketches, faces or text to texture")
+    dia = float(tool.get("geometry", {}).get("diameter", 3.175))
+    spacing_mm = float(spacing_mm or dia * 0.8)
+    if spacing_mm <= 0 or stroke_mm <= 0 or depth_mm <= 0:
+        raise ValueError("Depth, spacing and stroke length must be positive")
+    rec = rec_for(job, tool, {"feed_mm_min": feed, "plunge_mm_min": plunge})
+    tc = get_or_create_tc(job, tool, rec)
+    top_z = job.Stock.Shape.BoundBox.ZMax
+    lines, n = texture_gcode(faces, tool, depth_mm, spacing_mm, stroke_mm, randomness, angle_deg, seed, top_z,
+                             top_z + 5.0, top_z + 3.0, tc.HorizFeed.Value, tc.VertFeed.Value)
+    if not n:
+        raise RuntimeError("The area is too small for this bit (it stays inside the outline)")
+    op = new_op(PathCustom.Create, name, job, tc)
+    op.Source = "Text"
+    op.Gcode = lines
+    op.Comment = "Texture: {} strokes, {:.2f} mm deep, rows {:.2f} mm apart at {:g} deg, seed {}".format(
+        n, depth_mm, spacing_mm, angle_deg, seed)
+    return finalize(job, op), n
+
+
 FONT_CANDIDATES = [
     "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
     "/System/Library/Fonts/Supplemental/Arial.ttf",

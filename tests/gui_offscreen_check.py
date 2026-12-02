@@ -44,7 +44,7 @@ finishing in Shapeoko Control records wear (temp log file, your real log is not 
 
 ccpro: Carbide Create Pro parity commands - icons + toolbar/menu; Chamfer wizard (V-bit, width, inside/outside)
 builds a Custom op that simulates; Text on Path round a circle; Trace Image of a drawn PNG (live outline count,
-invert, width / position) pocketed.
+invert, width / position) pocketed; Texture wizard (ball bit, depth, angle, seed) builds a simulated op.
 
 update: Check for Updates button + dialog against a temporary git remote: badge (red dot, 'Update available
 (N new)' text / tooltip) appears when the background check finds commits and clears after the update or when
@@ -122,7 +122,7 @@ def _old_style_job():
     feeds_speeds.set_job_choice(job, "hardwood", "carbide_compact_router")
     return doc, job
 
-CCPRO_COMMANDS = ["FreeShapeoko_Chamfer", "FreeShapeoko_TextOnPath", "FreeShapeoko_TraceImage"]
+CCPRO_COMMANDS = ["FreeShapeoko_Chamfer", "FreeShapeoko_TextOnPath", "FreeShapeoko_TraceImage", "FreeShapeoko_Texture"]
 
 
 def _make_old_fixture(path):
@@ -1220,6 +1220,19 @@ try:
         op, _r = cam_ops.create_pocket(job, [feat], cam_ops.find_tool("102"), 1.0, name="TracePocket")
         doc.recompute()
         assert len(op.Path.Commands) > 10
+        # Texture over the square
+        def fake_texture(self):
+            assert self.tool("bit")["type"] == "BallEnd"
+            self.fields["depth"][1].setValue(self.um.mm_to_display(0.8))
+            self.fields["seed"][1].setValue(42)
+            self.fields["angle"][1].setValue(30)
+            return 1
+        aw.WizardDialog.exec_ = fake_texture
+        tex = aw.TextureCommand().run(job, [sq])
+        doc.recompute()
+        P("CCP texture:", tex and tex.Comment, tex and len(tex.Path.Commands))
+        assert tex is not None and "seed 42" in tex.Comment and "30 deg" in tex.Comment and len(tex.Path.Commands) > 50
+        assert any(tp.label == tex.Label for tp in sim.from_job(job, corner=None, load=None).toolpaths)
         exceptions = [l for l in open(LOGPATH) if "Traceback" in l]
         assert not exceptions, exceptions
         P("CCPOK")

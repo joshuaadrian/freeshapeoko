@@ -585,6 +585,42 @@ class TraceImageCommand(_Base):
             _error("Trace Image", e)
 
 
+class TextureCommand(_Base):
+    menu = "Texture..."
+    tip = "Decorative texture: rows of short ball-nose scoops across the selected area (like Carbide Create " \
+          "Pro's Texture toolpath)"
+    icon = "Texture.svg"
+
+    def run(self, job, sel):
+        d = WizardDialog(self.menu, "Covers the selected closed shapes with rows of short scoops (hand-tooled "
+                         "look). The bit stays inside the outline. Change the seed for a different pattern.", job)
+        d.add_tool("bit", "Ball-end bit:", ("BallEnd", "EndMill"), "101", primary=True)
+        d.add_len("depth", "Depth:", 1.0, "Deepest point of a scoop", minimum=0.01)
+        d.add_len("spacing", "Row spacing:", 2.5, "Distance between rows of scoops", minimum=0.1)
+        d.add_len("stroke", "Scoop length:", 12.0, minimum=0.5)
+        d.add_pct("random", "Randomness:", 50, "0 % = regular rows, 100 % = very irregular")
+        d.fields["random"][1].setRange(0.0, 100.0)
+        d.add_pct("angle", "Row angle:", 0, "Direction of the rows")
+        d.fields["angle"][1].setRange(-180.0, 180.0)
+        d.fields["angle"][1].setSuffix(" \u00b0")
+        d.add_pct("seed", "Pattern seed:", 1, "Another number gives another random pattern")
+        d.fields["seed"][1].setRange(0.0, 99999.0)
+        d.fields["seed"][1].setSuffix("")
+        d.add_feeds()
+        d.finish()
+        if not d.exec_():
+            return
+        try:
+            feed, plunge = d.feeds()
+            op, _n = cam_ops.create_texture(job, sel, d.tool("bit"), d.v("depth"), d.v("spacing"), d.v("stroke"),
+                                            d.v("random") / 100.0, d.v("angle"), int(d.v("seed")),
+                                            feed=feed, plunge=plunge)
+            _done([op])
+            return op
+        except Exception as e:
+            _error("Texture", e)
+
+
 class AddTextCommand(_Base):
     menu = "Add Text..."
     tip = "Add text on the stock top for V-carving or pocketing"
@@ -846,5 +882,6 @@ Gui.addCommand("FreeShapeoko_AddText", AddTextCommand())
 Gui.addCommand("FreeShapeoko_Chamfer", ChamferCommand())
 Gui.addCommand("FreeShapeoko_TextOnPath", TextOnPathCommand())
 Gui.addCommand("FreeShapeoko_TraceImage", TraceImageCommand())
+Gui.addCommand("FreeShapeoko_Texture", TextureCommand())
 Gui.addCommand("FreeShapeoko_3DRoughWizard", Rough3DCommand())
 Gui.addCommand("FreeShapeoko_3DFinishWizard", Finish3DCommand())

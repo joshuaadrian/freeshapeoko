@@ -1841,6 +1841,50 @@ class TestAdvancedOps(unittest.TestCase):
             cam.create_chamfer(self.job, [], vbit, 1.0)
 
 
+    def test_texture_toolpath(self):
+        import math as _m
+        import re as _re
+        import random
+        import simulation as sim
+        cam = self.cam
+        ball = cam.find_tool("101")                   # 1/8" ball
+        op, n = cam.create_texture(self.job, [self._square_sketch(30, 70)], ball, depth_mm=1.0, spacing_mm=3.0,
+                                   stroke_mm=8.0, randomness=0.5, angle_deg=0.0, seed=7)
+        self.doc.recompute()
+        top = self.job.Stock.Shape.BoundBox.ZMax
+        pts = [tuple(float(v) for v in m.groups()) for l in op.Gcode
+               for m in [_re.match(r"G1 X(-?[\d.]+) Y(-?[\d.]+) Z(-?[\d.]+)", l)] if m]
+        self.assertGreater(n, 20)
+        r = 3.175 / 2
+        self.assertGreaterEqual(min(p[0] for p in pts), 30 + r - 1e-3)   # bit stays inside the outline
+        self.assertLessEqual(max(p[1] for p in pts), 70 - r + 1e-3)
+        self.assertGreaterEqual(min(p[2] for p in pts), top - 1.0 - 1e-6)
+        self.assertLess(min(p[2] for p in pts), top - 0.9)
+        rows = sorted({round(p[1], 3) for p in pts})
+        self.assertTrue(10 <= len(rows) <= 14, rows)                      # ~ (40 - 2r) / 3 rows
+        # same seed -> same pattern; another seed -> another one
+        op2, _ = cam.create_texture(self.job, [self._square_sketch(30, 70)], ball, 1.0, 3.0, 8.0, 0.5, 0.0, 7,
+                                    name="Texture2")
+        op3, _ = cam.create_texture(self.job, [self._square_sketch(30, 70)], ball, 1.0, 3.0, 8.0, 0.5, 0.0, 8,
+                                    name="Texture3")
+        self.assertEqual(list(op2.Gcode), list(op.Gcode))
+        self.assertNotEqual(list(op3.Gcode), list(op.Gcode))
+        # regular, rotated 90 deg: rows run along Y
+        op4, _ = cam.create_texture(self.job, [self._square_sketch(30, 70)], ball, 0.5, 4.0, 10.0, 0.0, 90.0, 1,
+                                    name="Texture4")
+        p4 = [tuple(float(v) for v in m.groups()) for l in op4.Gcode
+              for m in [_re.match(r"G1 X(-?[\d.]+) Y(-?[\d.]+) Z(-?[\d.]+)", l)] if m]
+        self.assertLessEqual(len({round(p[0], 3) for p in p4}), 10)
+        self.doc.recompute()
+        labels = [tp.label for tp in sim.from_job(self.job, corner=None, load=None).toolpaths]
+        self.assertIn("Texture", labels)
+        strokes = cam.texture_strokes([(0.0, 100.0, 0.0)], 1.0, 10.0, 0.0, random.Random(1))
+        self.assertEqual(len(strokes), 9)                                  # 10 mm + 1.5 mm gap, regular
+        self.assertTrue(all(abs(b - a - 10.0) < 1e-9 and d == 1.0 for a, b, _v, d in strokes[:8]))
+        self.assertAlmostEqual(strokes[-1][1], 100.0)                      # the last one is shortened to fit
+        with self.assertRaises(RuntimeError):
+            cam.create_texture(self.job, [self._square_sketch(30, 31)], cam.find_tool("202"), name="TooSmall")
+
 
 @unittest.skipUnless(FREECAD_AVAILABLE, "FreeCAD not available")
 class TestRelief(unittest.TestCase):

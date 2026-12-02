@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>FreeShapeoko Texture</title>
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <rect x="4" y="6" width="56" height="52" rx="4" fill="#e3c08f" stroke="#2b3642" stroke-width="3" />
+    <path d="M10,16 L24,16 M30,17 L44,17 M48,16 L54,16 M12,28 L20,28 M26,29 L42,29 M46,28 L54,28 M10,40 L26,40 M32,41 L40,41 M44,40 L54,40 M14,51 L28,51 M34,52 L52,52" fill="none" stroke="#8a5a2b" stroke-width="4.5" />
+  </g>
+</svg>
