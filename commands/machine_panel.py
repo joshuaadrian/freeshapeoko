@@ -22,6 +22,7 @@ if freeshapeoko_path.mod_path() not in sys.path:
 
 from machine import grbl, probing, gcode_check
 from machine import settings as msettings
+from machine import workzero
 from machine.stream import JobStream
 
 try:
@@ -197,9 +198,32 @@ class MachinePanel(QtGui.QWidget):
         row.addWidget(self.goto_btn)
         row.addWidget(self.wcs)
         g.addLayout(row, 4, 0, 1, 4)
+        row = QtGui.QHBoxLayout()
+        row.addWidget(QtGui.QLabel("Saved zeros:"))
+        self.zero_list = QtGui.QComboBox()
+        self.zero_list.setMinimumWidth(120)
+        self.zero_list.setToolTip("Work zeros saved by name (machine coordinates; need a homed machine)")
+        row.addWidget(self.zero_list, 1)
+        self.zero_save_btn = self._btn("Save...", self._save_zero,
+                                       "Save the current work zero of the active G54-G59 under a name")
+        self.zero_restore_btn = self._btn("Restore", self._restore_zero,
+                                          "Write the selected saved zero back into its G54-G59 (G10 L2)")
+        self.zero_delete_btn = self._btn("Delete", self._delete_zero)
+        self.zero_with_z = QtGui.QCheckBox("incl. Z")
+        self.zero_with_z.setToolTip("Also restore Z zero. Only if the same bit is in the collet at the "
+                                    "same length; otherwise probe Z again.")
+        for w in (self.zero_save_btn, self.zero_restore_btn, self.zero_delete_btn, self.zero_with_z):
+            row.addWidget(w)
+        g.addLayout(row, 5, 0, 1, 4)
         self.info_label = QtGui.QLabel("")
         self.info_label.setWordWrap(True)
-        g.addWidget(self.info_label, 5, 0, 1, 4)
+        g.addWidget(self.info_label, 6, 0, 1, 4)
+        self.modal_label = QtGui.QLabel("")
+        self.modal_label.setWordWrap(True)
+        self.modal_label.setToolTip("GRBL parser state ($G): work coordinate system, units, distance mode, ...")
+        self.modal_label.setStyleSheet("color: #616161;")
+        g.addWidget(self.modal_label, 7, 0, 1, 4)
+        self._fill_zero_list()
         outer.addWidget(dro)
 
         self.tabs = QtGui.QTabWidget()
@@ -631,6 +655,7 @@ class MachinePanel(QtGui.QWidget):
                 except Exception:
                     pass
             else:
+                QtCore.QTimer.singleShot(1500, lambda: self._guard(self.ctl.refresh_modal))
                 self.log("All lines sent; the machine finishes the last moves.", "#2e7d32")
                 QtGui.QMessageBox.information(self, "Job finished",
                                               "All lines were sent. Turn the router off once the "
@@ -689,6 +714,16 @@ class MachinePanel(QtGui.QWidget):
         if st.buffer:
             bits.append("Buffer: {} blocks / {} bytes free".format(*st.buffer))
         self.info_label.setText("  |  ".join(bits))
+        modal = c.modal or ""
+        if modal != getattr(self, "_shown_modal", None):
+            self._shown_modal = modal
+            text = workzero.describe_modal(modal)
+            warn = workzero.modal_warnings(modal)
+            self.modal_label.setText(("Modal: " + text if text else "") +
+                                     ("\n\u26a0 " + " ".join(warn) if warn else ""))
+            active = c.active_wcs()
+            if self.wcs.currentText() != active and not self.wcs.view().isVisible():
+                self.wcs.setCurrentIndex(max(0, self.wcs.findText(active)))
         self.probe_pin.setText("Probe: TOUCHING" if "P" in (st.pins or "") else "Probe: open")
         if self.br_enable.isChecked():
             self.router_label.setText("Router: {}".format(
@@ -723,6 +758,10 @@ class MachinePanel(QtGui.QWidget):
             b.setEnabled(zero_ok)
         self.goto_btn.setEnabled(conn and idle and not busy)
         self.wcs.setEnabled(conn and idle and not busy)
+        has_zero = self.zero_list.count() > 0
+        self.zero_save_btn.setEnabled(conn and idle and not busy and c.homed)
+        self.zero_restore_btn.setEnabled(conn and idle and not busy and c.homed and has_zero)
+        self.zero_delete_btn.setEnabled(has_zero)
         probe_ok = conn and idle and (not busy or (waiting and not c.macro_running))
         self.probe_btn.setEnabled(probe_ok)
         self.bs_set_btn.setEnabled(conn and idle and c.homed and not c.job_active)
@@ -780,7 +819,66 @@ class MachinePanel(QtGui.QWidget):
             QtCore.QTimer.singleShot(500, self._analyze_job)
 
     def _set_wcs(self, *a):
-        self._guard(self.ctl.send, self.wcs.currentText())
+        self._guard(self.ctl.set_wcs, self.wcs.currentText())
+
+    # ---- saved zeros ---------------------------------------------------------------------
+    def _fill_zero_list(self, select=None):
+        self.zero_list.clear()
+        for name, entry in sorted((self.cfg.get("saved_zeros") or {}).items()):
+            self.zero_list.addItem(name, name)
+            self.zero_list.setItemData(self.zero_list.count() - 1,
+                                       workzero.describe_zero(name, entry, self.to_disp, " " + self.ulabel),
+                                       QtCore.Qt.ToolTipRole)
+        if select:
+            self.zero_list.setCurrentIndex(max(0, self.zero_list.findData(select)))
+
+    def _save_zero(self):
+        c = self.ctl
+        if not c.homed:
+            self.warn_box("Save zero", "Home the machine first: a saved zero is stored in machine "
+                          "coordinates, which only repeat after homing.")
+            return
+        wcs = c.active_wcs()
+        name, ok = QtGui.QInputDialog.getText(self, "Save zero", "Name for the {} work zero "
+                                              "(e.g. 'Spoilboard corner' or 'Jig A'):".format(wcs))
+        if not ok or not name.strip():
+            return
+        name = name.strip()
+        if name in (self.cfg.get("saved_zeros") or {}) and QtGui.QMessageBox.question(
+                self, "Save zero", "Replace the saved zero '{}'?".format(name)) != QtGui.QMessageBox.Yes:
+            return
+        entry = workzero.zero_entry(c.current_offset(wcs), wcs)
+        workzero.save_zero(self.cfg, name, entry)
+        msettings.save(self.cfg)
+        self._fill_zero_list(name)
+        self.log("Saved zero " + workzero.describe_zero(name, entry, self.to_disp, " " + self.ulabel), "#2e7d32")
+
+    def _restore_zero(self):
+        name = self.zero_list.currentData()
+        entry = (self.cfg.get("saved_zeros") or {}).get(name)
+        if not entry:
+            return
+        axes = "XYZ" if self.zero_with_z.isChecked() else "XY"
+        if QtGui.QMessageBox.question(
+                self, "Restore zero", "Set {} {} zero to the saved '{}'?{}".format(
+                    entry.get("wcs", "G54"), axes, name,
+                    "" if "Z" in axes else "\nZ zero stays as it is (probe Z for this bit).")) != QtGui.QMessageBox.Yes:
+            return
+        line = self._guard(self.ctl.restore_zero, entry, axes)
+        if line:
+            self.zero_set_session = True
+            self.log("Restored '{}': {}".format(name, line), "#2e7d32")
+            if self.job_lines is not None:
+                QtCore.QTimer.singleShot(500, self._analyze_job)
+
+    def _delete_zero(self):
+        name = self.zero_list.currentData()
+        if not name or QtGui.QMessageBox.question(
+                self, "Delete zero", "Delete the saved zero '{}'?".format(name)) != QtGui.QMessageBox.Yes:
+            return
+        workzero.delete_zero(self.cfg, name)
+        msettings.save(self.cfg)
+        self._fill_zero_list()
 
     def _goto_zero(self):
         self._macro(probing.go_to_zero(self.ctl.status, self.ctl.homed), "Go to zero")

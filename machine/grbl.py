@@ -782,6 +782,52 @@ class GrblController:
         if self.job_active and not self.stream.waiting_for_user:
             raise RuntimeError("cannot zero while a job runs")
         self.send(zero_command(axes))
+        self.refresh_modal()
+
+    # ---- modal state / work coordinate systems ---------------------------------------
+    def refresh_modal(self):
+        """Ask for the parser state ($G) and the stored offsets ($#); the answers update
+        self.modal and self.offsets from the reader thread."""
+        if not self.connected or self.job_active:
+            return
+        self.send("$G")
+        self.send("$#")
+
+    def active_wcs(self):
+        for w in (self.modal or "").split():
+            if w in ("G54", "G55", "G56", "G57", "G58", "G59"):
+                return w
+        return "G54"
+
+    def current_offset(self, wcs=None):
+        """Machine-coordinate offset (x, y, z) of a work coordinate system (default: active)."""
+        wcs = wcs or self.active_wcs()
+        off = self.offsets.get(wcs)
+        if off and len(off) >= 3:
+            return tuple(off[:3])
+        return tuple(self.wco)
+
+    def set_wcs(self, wcs):
+        if self.job_active:
+            raise RuntimeError("cannot change the work coordinate system while a job runs")
+        wcs = wcs.upper()
+        if wcs not in ("G54", "G55", "G56", "G57", "G58", "G59"):
+            raise ValueError("bad work coordinate system " + wcs)
+        self.send(wcs)
+        self.refresh_modal()
+
+    def restore_zero(self, entry, axes="XYZ", wcs=None):
+        """Write a saved work zero back (G10 L2). Needs a homed machine: saved zeros are
+        machine coordinates, which only repeat after homing."""
+        from machine.workzero import restore_command
+        if self.job_active:
+            raise RuntimeError("cannot restore a zero while a job runs")
+        if not self.homed:
+            raise RuntimeError("Home the machine first: saved zeros are machine coordinates")
+        line = restore_command(entry, wcs=wcs, axes=axes)
+        self.send(line)
+        self.refresh_modal()
+        return line
 
     def spindle_off(self):
         """M5 now when possible; during a feed hold use the spindle-stop override instead."""

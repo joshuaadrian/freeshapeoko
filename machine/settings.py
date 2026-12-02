@@ -32,6 +32,7 @@ DEFAULTS = {
     "toolchange_position": "bitsetter",     # bitsetter | front | stay
     "last_file": "",
     "show_job_lines": False,
+    "saved_zeros": {},          # name -> machine/workzero.zero_entry()
 }
 
 JOG_FEEDS = {"slow": 500.0, "normal": 2000.0, "fast": 5000.0}   # mm/min (Z capped by $112)

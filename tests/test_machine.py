@@ -544,6 +544,81 @@ class TestAccessoriesControl(unittest.TestCase):
         self.assertFalse(any("M6" in l for l in fake.lines_received))
 
 
+class TestWorkZero(unittest.TestCase):
+    """$G modal display, G54-G59 switching, saved zeros (save / restore XY or XYZ via G10 L2)."""
+
+    def setUp(self):
+        self.fake = self.c = None
+
+    def tearDown(self):
+        if self.c:
+            self.c.disconnect()
+        if self.fake:
+            self.fake.stop()
+
+    def test_modal_words(self):
+        from machine import workzero
+        gc = "G0 G55 G17 G21 G90 G94 M5 M9 T2 F1200 S18000"
+        m = workzero.parse_modal(gc)
+        self.assertEqual((m["wcs"], m["units"], m["distance"], m["spindle"], m["tool"]),
+                         ("G55", "G21", "G90", "M5", 2.0))
+        text = workzero.describe_modal(gc)
+        self.assertTrue(text.startswith("G55 | mm (G21) | absolute (G90) | rapid (G0)"), text)
+        self.assertIn("T2 F1200 S18000", text)
+        self.assertEqual(workzero.modal_warnings(gc), [])
+        self.assertEqual(len(workzero.modal_warnings("G1 G54 G20 G91 G93")), 3)
+        self.assertEqual(workzero.describe_modal(""), "")
+
+    def test_restore_command_and_store(self):
+        from machine import workzero
+        e = workzero.zero_entry((-200.5, -300.25, -50.0), "g56")
+        self.assertEqual(workzero.restore_command(e), "G10 L2 P3 X-200.5 Y-300.25 Z-50")
+        self.assertEqual(workzero.restore_command(e, wcs="G54", axes="XY"), "G10 L2 P1 X-200.5 Y-300.25")
+        cfg = {}
+        workzero.save_zero(cfg, " Jig A ", e)
+        self.assertIn("Jig A", cfg["saved_zeros"])
+        with self.assertRaises(ValueError):
+            workzero.save_zero(cfg, "  ", e)
+        workzero.delete_zero(cfg, "Jig A")
+        self.assertEqual(cfg["saved_zeros"], {})
+        self.assertIn("saved_zeros", __import__("machine.settings", fromlist=["x"]).DEFAULTS)
+
+    def test_wcs_switch_save_and_restore(self):
+        from machine import workzero
+        self.fake, self.c = make(homing=True)
+        c, fake = self.c, self.fake
+        self.assertTrue(wait_for(lambda: c.modal.startswith("G0 G54")))
+        with self.assertRaises(RuntimeError):            # not homed: machine coords are meaningless
+            c.restore_zero(workzero.zero_entry((0, 0, 0)))
+        self.assertEqual(c.send("$H", wait=True), "ok")
+        self.assertTrue(wait_for(lambda: c.state == "Idle"))
+        c.set_wcs("G55")
+        self.assertTrue(wait_for(lambda: c.active_wcs() == "G55"))
+        c.jog(-100, -50, -20, 2000)
+        self.assertTrue(wait_for(lambda: abs(fake.mpos[2] - (-21.0)) < 1e-6))
+        c.zero("XYZ")
+        self.assertTrue(wait_for(lambda: c.offsets.get("G55") == (-101.0, -51.0, -21.0)), c.offsets)
+        self.assertEqual(fake.coords[54], [0.0, 0.0, 0.0])           # G54 untouched
+        entry = workzero.zero_entry(c.current_offset(), c.active_wcs())
+        self.assertEqual((entry["wcs"], entry["x"], entry["z"]), ("G55", -101.0, -21.0))
+        # move on and zero somewhere else, then bring the saved XY back (Z stays)
+        c.jog(-30, -30, -5, 2000)
+        self.assertTrue(wait_for(lambda: abs(fake.mpos[2] - (-26.0)) < 1e-6))
+        c.zero("XYZ")
+        self.assertTrue(wait_for(lambda: fake.coords[55][0] == -131.0))
+        line = c.restore_zero(entry, "XY")
+        self.assertEqual(line, "G10 L2 P2 X-101 Y-51")
+        self.assertTrue(wait_for(lambda: fake.coords[55] == [-101.0, -51.0, -26.0]), fake.coords[55])
+        c.restore_zero(entry, "XYZ")
+        self.assertTrue(wait_for(lambda: fake.coords[55] == [-101.0, -51.0, -21.0]))
+        self.assertTrue(wait_for(lambda: c.offsets.get("G55") == (-101.0, -51.0, -21.0)))
+        c.set_wcs("G54")
+        self.assertTrue(wait_for(lambda: c.active_wcs() == "G54"))
+        self.assertTrue(wait_for(lambda: tuple(c.wco) == (0.0, 0.0, 0.0)))
+        with self.assertRaises(ValueError):
+            c.set_wcs("G60")
+
+
 def run_tests():
     suite = unittest.defaultTestLoader.loadTestsFromModule(sys.modules[__name__])
     r = unittest.TextTestRunner(verbosity=2).run(suite)

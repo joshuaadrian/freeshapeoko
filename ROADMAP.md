@@ -303,7 +303,7 @@ a real Shapeoko.
   
 - [ ] **Work coordinate systems**
   - [x] Set G54-G59 (select active WCS, zero buttons use G10 L20 P0)
-  - [ ] Save/load zero positions
+  - [x] Save/load zero positions (named, per G54-G59, stored in machine coordinates; restore XY or XYZ with G10 L2; needs homing)
   - [ ] Preview work envelope relative to machine (job bounds are checked against the soft limits)
 
 #### Tool Management
@@ -340,10 +340,10 @@ a real Shapeoko.
   - [x] Estimated time remaining
   - [ ] 3D toolpath preview with current position
   
-- [ ] **State display**
+- [x] **State display**
   - [x] GRBL state (Idle, Run, Hold, Alarm) with alarm/error text
   - [x] Buffer fill (when $10 reports it)
-  - [ ] Modal G-code state (available via $G in the console, not shown in the panel)
+  - [x] Modal G-code state ($G shown in plain words under the DRO, refreshed after zeroing, WCS changes and jobs; warns about G20 / G91 / G93; WCS box follows the machine)
 
 ### Implementation Notes
 - **Licensing**: Will use MIT or BSD-licensed communication libraries

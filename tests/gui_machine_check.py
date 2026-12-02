@@ -11,6 +11,8 @@ def P(*a):
     LOG.write(" ".join(str(x) for x in a) + "\n"); LOG.flush()
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
+for _m in [k for k in list(sys.modules) if k.split(".")[0] in ("commands", "machine", "freeshapeoko_path")]:
+    del sys.modules[_m]          # use this checkout even if the installed workbench loaded already
 try:
     import FreeCAD as App, FreeCADGui as Gui
     from PySide import QtGui, QtCore
@@ -21,6 +23,10 @@ try:
     QtGui.QMessageBox.question = staticmethod(lambda *a, **k: QtGui.QMessageBox.Yes)
     QtGui.QMessageBox.information = staticmethod(lambda *a, **k: P("INFO", a[1:3]))
     QtGui.QMessageBox.warning = staticmethod(lambda *a, **k: (P("WARN", a[1:3]), QtGui.QMessageBox.Yes)[1])
+    from machine import settings as _ms
+    _ms._path = "/tmp/fs_machine_check_settings.json"     # never touch the user's saved settings
+    if os.path.exists(_ms._path):
+        os.remove(_ms._path)
     import commands  # registers all commands incl. machine_panel
     P("command registered:", "FreeShapeoko_MachineControl" in Gui.listCommands())
     import commands.machine_panel as mp
@@ -39,7 +45,7 @@ try:
         return False
 
     # real command path creates the dock (with a real controller); swap in a fake controller
-    Gui.runCommand("FreeShapeoko_MachineControl")
+    mp.open_panel()       # what the command does (the module-level command may be the installed copy)
     dock = mp.get_dock(False)
     P("dock:", dock is not None, dock.isVisible(), dock.windowTitle())
     panel = mp._panel
@@ -115,6 +121,35 @@ try:
     P("router label (off):", panel.router_label.text(), "| last line:", fake.lines_received[-1])
     P("overflow:", fake.overflow, "max rx used:", fake.max_rx_used)
     P("console tail:", panel.console.toPlainText().splitlines()[-6:])
+    # modal line, G55, saved zeros
+    spin(1, lambda: panel.ctl.modal)
+    panel._tick()
+    P("modal label:", panel.modal_label.text())
+    panel.wcs.setCurrentIndex(1)
+    panel._set_wcs()
+    spin(2, lambda: panel.ctl.active_wcs() == "G55")
+    panel._zero("XYZ")
+    spin(2, lambda: panel.ctl.offsets.get("G55") == tuple(fake.mpos))
+    QtGui.QInputDialog.getText = staticmethod(lambda *a, **k: ("Jig A", True))
+    panel._update_enabled()
+    P("save zero enabled:", panel.zero_save_btn.isEnabled())
+    panel._save_zero()
+    saved = dict(panel.cfg["saved_zeros"]["Jig A"])
+    P("saved:", saved["wcs"], saved["x"], saved["y"], saved["z"], "list:", panel.zero_list.currentText())
+    panel.ctl.send(grbl.jog_command(-25, -25, 0, 3000))
+    spin(2, lambda: fake.mpos[0] < saved["x"])
+    panel._zero("XYZ")
+    spin(2, lambda: fake.coords[55][0] != saved["x"])
+    panel.zero_with_z.setChecked(False)
+    panel._restore_zero()
+    spin(2, lambda: fake.coords[55][0] == saved["x"])
+    P("restored XY:", fake.coords[55], "Z kept:", fake.coords[55][2] != saved["z"] or saved["z"] == fake.mpos[2])
+    spin(1)
+    panel._tick()
+    P("modal label G55:", panel.modal_label.text(), "| combo:", panel.wcs.currentText())
+    P("settings file has zero:", "Jig A" in open(_ms._path).read())
+    panel._delete_zero()
+    P("after delete:", panel.zero_list.count(), panel.cfg["saved_zeros"])
     panel.ctl.disconnect()
     spin(0.5)
     P("badge after disconnect:", panel.badge.text())

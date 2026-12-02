@@ -49,7 +49,9 @@ class FakeGrbl:
         self.overflow = False
         self.lines_received = []
         self.mpos = [-400.0, -400.0, -10.0]
-        self.wco = [0.0, 0.0, 0.0]
+        self.coords = {n: [0.0, 0.0, 0.0] for n in range(54, 60)}   # G54..G59 offsets (machine)
+        self.active_wcs = 54
+        self.wco = self.coords[54]        # the active system's list (same object)
         self.units = 21
         self.distance = 90
         self.motion = 0
@@ -233,12 +235,15 @@ class FakeGrbl:
                 self.emit("$%d=%s" % (k, ("%.3f" % self.settings[k]) if isinstance(self.settings[k], float) else self.settings[k]))
             return self.ok()
         if line == "$G":
-            self.emit("[GC:G%d G54 G17 G%d G%d G94 M%d M9 T0 F%d S%d]" % (
-                self.motion, self.units, self.distance, 3 if self.spindle_on else 5, self.feed,
-                self.spindle))
+            self.emit("[GC:G%d G%d G17 G%d G%d G94 M%d M9 T0 F%d S%d]" % (
+                self.motion, self.active_wcs, self.units, self.distance, 3 if self.spindle_on else 5,
+                self.feed, self.spindle))
             return self.ok()
         if line == "$#":
-            self.emit("[G54:%s]" % ",".join("%.3f" % v for v in self.wco))
+            for n in range(54, 60):
+                self.emit("[G%d:%s]" % (n, ",".join("%.3f" % v for v in self.coords[n])))
+            self.emit("[G28:0.000,0.000,0.000]")
+            self.emit("[G30:0.000,0.000,0.000]")
             self.emit("[G92:0.000,0.000,0.000]")
             self.emit("[TLO:0.000]")
             self.emit("[PRB:0.000,0.000,0.000:0]")
@@ -352,16 +357,26 @@ class FakeGrbl:
             self.spindle_on = False
         if self.check_mode:
             return self.ok()
+        for v in gs:
+            if v in (54, 55, 56, 57, 58, 59):
+                with self.lock:
+                    self.active_wcs = int(v)
+                    self.wco = self.coords[int(v)]
+                    self.wco_dirty = True
         if 10 in gs:
             L = dict(ws).get("L")
+            P = int(dict(ws).get("P", 0) or 0)
+            if P > 6:
+                return self.err(29)
+            target = self.coords[53 + P] if P else self.wco
             scale = 25.4 if self.units == 20 else 1.0
             for i, ax in enumerate("XYZ"):
                 for l, v in ws:
                     if l == ax:
                         if L == 20:
-                            self.wco[i] = self.mpos[i] - v * scale
+                            target[i] = self.mpos[i] - v * scale
                         elif L == 2:
-                            self.wco[i] = v * scale
+                            target[i] = v * scale
             self.wco_dirty = True
             return self.ok()
         if 4 in gs:
@@ -439,7 +454,7 @@ class FakeGrbl:
 
     def set_wco(self, wco):
         with self.lock:
-            self.wco = list(wco)
+            self.wco[:] = list(wco)
             self.wco_dirty = True
 
 
