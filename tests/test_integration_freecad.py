@@ -2338,6 +2338,45 @@ class TestPostSettings(unittest.TestCase):
         self.assertNotIn("M6", om)
         self.assertEqual((om.count("G4 P7\n"), om.count("G4 P8\n")), (2, 2))
 
+    def test_conditional_blocks(self):
+        import post_settings as ps
+        self._two_tool_job()                                   # T1 = #301 V-bit, T2 = #302 V-bit
+        base = dict(ps.DEFAULTS)
+        s = dict(base,
+                 startup="G54\n#if tool_count > 1\nM8 ; multi-tool job\n#else\nM9 ; single tool\n#endif",
+                 footer="#if metric and not bitsetter\n(metric footer)\n#endif\n#if imperial\n(inch footer)\n#endif",
+                 tool_blocks=[{"match": "*", "before":
+                               "#if first_tool\n(first {tool_index}/{tool_count} prev {prev_tool})\n"
+                               "#elif tool_changed and not last_tool\n(middle)\n#else\n(last, prev {prev_tool})\n#endif",
+                               "after": '#if tool_type == "vbit" and tool_dia > 3\n(vbit {tool_dia})\n#endif'}])
+        g = self._post(s)
+        lines = g.splitlines()
+        self.assertIn("M8 ; multi-tool job", g)
+        self.assertNotIn("single tool", g)
+        self.assertNotIn("#if", g)
+        self.assertNotIn("#endif", g)
+        self.assertIn("(metric footer)", g)
+        self.assertNotIn("inch footer", g)
+        m6 = [j for j, l in enumerate(lines) if l.startswith("M6 T")]
+        self.assertEqual(len(m6), 2)
+        first = [l for l in lines if l.startswith("(first ")]
+        last = [l for l in lines if l.startswith("(last,")]
+        self.assertEqual(first, ["(first 1/%d prev 0)" % len([1 for _ in m6])])
+        self.assertEqual(last, ["(last, prev 1)"])
+        self.assertNotIn("(middle)", g)                               # two tool changes: first and last only
+        self.assertLess(lines.index(first[0]), m6[0])
+        self.assertLess(m6[0], lines.index(last[0]))
+        self.assertEqual(sum(1 for l in lines if l.startswith("(vbit ")), 2)    # tool_type read from the bit
+        # a single-tool job takes the other branch
+        one = self._post(dict(s, tool_change="none"))
+        self.assertIn("M8 ; multi-tool job", one)                      # tool_count is the job's, whatever the mode
+        # a broken condition is reported in the file as a comment, the job still posts
+        bad = self._post(dict(base, startup="G54\n#if nonsense == 1\nG4 P9\n#endif"))
+        self.assertIn("; Custom block skipped:", bad)
+        self.assertIn("unknown name 'nonsense'", bad)
+        self.assertTrue(bad.rstrip().endswith("M2 ; Program end"))
+        self.assertNotIn("G4 P9", bad)
+
     def test_tiled_post(self):
         import re
         import post_settings as ps
@@ -2612,6 +2651,8 @@ def run_tests():
     suite.addTests(loader.loadTestsFromModule(test_tiling))
     import test_simulation
     suite.addTests(loader.loadTestsFromModule(test_simulation))
+    import test_post_template
+    suite.addTests(loader.loadTestsFromModule(test_post_template))
     import test_collisions
     suite.addTests(loader.loadTestsFromModule(test_collisions))
     

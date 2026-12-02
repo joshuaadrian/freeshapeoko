@@ -5,7 +5,7 @@ import sys
 
 import FreeCAD as App
 import FreeCADGui as Gui
-from PySide import QtGui
+from PySide import QtCore, QtGui
 
 import freeshapeoko_path
 if freeshapeoko_path.mod_path() not in sys.path:
@@ -120,8 +120,13 @@ class PostSettingsDialog(QtGui.QDialog):
         names = ", ".join("{%s}" % k for k in list(post_settings.PLACEHOLDERS))
         tnames = ", ".join("{%s}" % k for k in list(post_settings.TOOL_PLACEHOLDERS))
         help_ = QtGui.QLabel("One G-code line per row. These go into every posted file. Placeholders: %s. "
-                             "In tool blocks also: %s. Use ( ) or ; for comments." % (names, tnames))
+                             "In tool blocks also: %s. Use ( ) or ; for comments.<br>"
+                             "<b>Conditions</b> (like Carbide Create Pro's <i>if</i> in onSection / onOpen): put "
+                             "<tt>#if first_tool</tt>, <tt>#elif tool_type == \"vbit\"</tt>, <tt>#else</tt> and "
+                             "<tt>#endif</tt> on their own lines; in the tool table separate lines with |. "
+                             "Operators: == != &lt; &gt; and or not in, contains(a, b), lower(a)." % (names, tnames))
         help_.setWordWrap(True)
+        help_.setTextFormat(QtCore.Qt.RichText)
         help_.setStyleSheet("color: #666; font-size: 10px;")
         body.addWidget(help_)
 

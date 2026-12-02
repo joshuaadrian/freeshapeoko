@@ -26,7 +26,7 @@ FreeShapeoko extends FreeCAD's powerful CAM capabilities with Shapeoko-specific 
 - Dedicated toolbar and menu
 - Wizards can open as pop-up dialogs (default) or docked in FreeCAD's Tasks panel (FreeShapeoko ▸ Wizards in Tasks Panel)
 - Import Carbide Create projects (.c2d): stock, vectors and contour / pocket / V-carve toolpaths (FreeShapeoko ▸ Import Carbide Create, or File ▸ Open)
-- Post Settings has a Custom G-code section: startup sequence, footer and per-tool blocks (before / after each tool change) with {job}, {date}, {tool}, {rpm}... placeholders and safety warnings
+- Post Settings has a Custom G-code section: startup sequence, footer and per-tool blocks (before / after each tool change) with {job}, {date}, {tool}, {rpm}... placeholders and safety warnings. Blocks can be conditional: lines `#if first_tool`, `#elif tool_type == "vbit"`, `#else`, `#endif` (in the tool table separate lines with `|`) choose what is posted, using tool_index / first_tool / last_tool / prev_tool / tool_type / tool_dia / rpm / metric / bitsetter / material and `contains()` / `lower()`
 - Tiled Post splits a too-big job into tiles along Y, along X or as an X×Y grid, one G-code file per tile
 - Clean integration with existing Path workbench
 

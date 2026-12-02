@@ -70,6 +70,7 @@ STARTUP_PRESETS = [
     ("Select work offset G54", "G54"),
     ("Safe reset + G54", "G40\nG49\nG80\nG54"),
     ("Dust shoe / vacuum on (M8 coolant output)", "M8 ; Dust collection on"),
+    ("Conditional: G54, dust on only for multi-tool jobs", "G54\n#if tool_count > 1\nM8 ; Dust collection on\n#endif"),
 ]
 FOOTER_PRESETS = [
     ("None", ""),
@@ -85,6 +86,11 @@ PLACEHOLDERS = {
     "units": "mm or in",
     "safe_z": "safe Z in output units",
     "tool_count": "number of tool changes in the job",
+    "metric": "true for mm output (use in #if lines)",
+    "imperial": "true for inch output",
+    "router": "legacy, manual or bitrunner",
+    "bitsetter": "true when a BitSetter is installed",
+    "material": "the job's material id (e.g. softwood)",
 }
 TOOL_PLACEHOLDERS = {
     "tool": "tool number (T#)",
@@ -93,6 +99,12 @@ TOOL_PLACEHOLDERS = {
     "rpm": "spindle speed",
     "feed": "cutting feed",
     "plunge": "plunge feed",
+    "tool_index": "1 for the first tool change, 2 for the next ...",
+    "first_tool": "true at the job's first tool change",
+    "last_tool": "true at the job's last tool change",
+    "prev_tool": "the previous tool number (0 at the first)",
+    "tool_changed": "true when this tool differs from the previous one",
+    "tool_type": "endmill, vbit, ballend, chamfer, surfacing or drill",
 }
 
 
@@ -147,7 +159,12 @@ def tool_rule_matches(match, number, name=""):
 
 
 def expand(text, ctx):
-    """Replace {placeholders} from *ctx*; unknown names and stray braces are left as written."""
+    """Replace {placeholders} from *ctx*; unknown names and stray braces are left as written.
+    #if / #elif / #else / #endif lines are applied first (post_template.py)."""
+    import post_template
+    out, err = post_template.safe_render(text, ctx)
+    if not err:
+        return out
     return re.sub(r"\{(\w+)\}", lambda m: str(ctx[m.group(1)]) if m.group(1) in ctx else m.group(0),
                   str(text or ""))
 
@@ -161,7 +178,12 @@ def block_warnings(settings):
         blocks.append(("Tool %s (after)" % r["match"], r["after"]))
     known = set(PLACEHOLDERS) | set(TOOL_PLACEHOLDERS)
     out = []
+    import post_template
     for label, text in blocks:
+        names = set(PLACEHOLDERS) if label.split()[0] in ("Startup", "Footer") else known
+        for prob in post_template.validate(text, names):
+            out.append("%s: %s" % (label, prob))
+        text = "\n".join(ln for ln in text.split("\n") if not post_template.DIRECTIVE.match(ln))
         code = "\n".join(re.sub(r"\([^)]*\)", "", ln).split(";", 1)[0] for ln in text.split("\n"))
         up = code.upper()
         if re.search(r"\bG91\b", up):

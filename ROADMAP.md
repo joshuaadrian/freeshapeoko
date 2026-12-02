@@ -94,7 +94,7 @@ The first release establishes the core infrastructure:
   - Sender-specific optimizations
   - Configuration templates
   
-- [x] **Advanced formatting options** ✅ (header note with placeholders, line numbers, comments on/off, decimals, return-home toggle; Post Settings ▸ Custom G-code: startup sequence + presets, footer + presets, per-tool blocks before/after each tool change matched by tool number or name; {job} {date} {time} {units} {safe_z} {tool_count} {tool} {tool_name} {tool_dia} {rpm} {feed} {plunge}; warnings for G91, G20/G21, M2/M30, spindle codes, offsets; conditional blocks beyond tool match not done)
+- [x] **Advanced formatting options** ✅ (header note with placeholders, line numbers, comments on/off, decimals, return-home toggle; Post Settings ▸ Custom G-code: startup sequence + presets, footer + presets, per-tool blocks before/after each tool change matched by tool number or name; {job} {date} {time} {units} {safe_z} {tool_count} {tool} {tool_name} {tool_dia} {rpm} {feed} {plunge}; warnings for G91, G20/G21, M2/M30, spindle codes, offsets; conditional blocks: `#if` / `#elif` / `#else` / `#endif` lines in every block (like Carbide Create Pro's `if` in its JavaScript post) on first_tool, last_tool, tool_index, prev_tool, tool_changed, tool_type, tool_dia, rpm, metric, router, bitsetter, material ...; `post_template.py` evaluates them safely; a broken condition posts a comment instead of failing the job. Not verified against a real CC Pro post file)
 
 #### User Experience
 - [x] **Post-processor configuration UI** ✅ (Post Settings dialog, saved in preferences, used by Post & Save)

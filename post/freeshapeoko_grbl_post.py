@@ -25,6 +25,19 @@ import Path
 import argparse
 import datetime
 
+try:                                   # conditional blocks (#if / #elif / #else / #endif), see post_template.py
+    import post_template
+except ImportError:
+    try:
+        import os as _os
+        import sys as _sys
+        _root = _os.path.dirname(_os.path.dirname(_os.path.realpath(__file__)))
+        if _root not in _sys.path:
+            _sys.path.insert(0, _root)
+        import post_template
+    except Exception:
+        post_template = None
+
 # Import PostUtils - FreeCAD 1.x vs 0.21 compatibility
 try:
     # FreeCAD 1.x
@@ -175,6 +188,17 @@ def _job_label(objectslist):
     return ""
 
 
+def _job_material(objectslist):
+    for o in objectslist:
+        try:
+            for d in o.Document.Objects:
+                if hasattr(d, "Operations") and "FreeShapeokoMaterial" in d.PropertiesList:
+                    return d.FreeShapeokoMaterial or ""
+        except Exception:
+            pass
+    return ""
+
+
 def _expand(text, ctx):
     """{placeholder} substitution; unknown names and stray braces stay as written."""
     import re
@@ -182,8 +206,34 @@ def _expand(text, ctx):
                   str(text or ""))
 
 
-def _tool_ctx(base, tc, tool_number):
+def _tool_type(tc):
+    """Best-effort 'endmill' / 'vbit' / 'ballend' / ... from the tool bit's shape or the library entry."""
+    tool = getattr(tc, "Tool", None)
+    text = " ".join(str(getattr(tool, a, "") or "") for a in ("ShapeType", "Shape", "Label")) + " " + \
+        str(getattr(tc, "Label", "") or "")
+    t = text.lower().replace("-", "").replace(" ", "").replace("_", "")
+    for key, name in (("vbit", "vbit"), ("ballnose", "ballend"), ("ballend", "ballend"), ("ball", "ballend"),
+                      ("chamfer", "chamfer"), ("engrav", "vbit"), ("surfac", "surfacing"), ("flycutter", "surfacing"),
+                      ("drill", "drill")):
+        if key in t:
+            return name
+    return "endmill"
+
+
+def _tool_ctx(base, tc, tool_number, event=None):
+    """Context for tool blocks. event = (n, sequence): the n-th tool change of the job (1-based) and every
+    tool-change's tool number in order, for first_tool / last_tool / prev_tool / tool_index."""
     ctx = dict(base)
+    n, seq = event or (0, [])
+    prev = 0
+    if n > 1 and n - 2 < len(seq):
+        try:
+            prev = int(seq[n - 2] or 0)
+        except Exception:
+            prev = 0
+    ctx.update({"tool_index": n, "first_tool": n <= 1, "last_tool": bool(seq) and n >= len(seq),
+                "prev_tool": prev, "tool_changed": int(tool_number or 0) != prev,
+                "tool_type": _tool_type(tc)})
     tool = getattr(tc, "Tool", None)
     dia = 0.0
     try:
@@ -206,14 +256,27 @@ def _speed_mm(v):
         return 0.0
 
 
+def _render_block(text, ctx):
+    """Conditionals + placeholders; a broken condition posts a comment instead of failing the job."""
+    if post_template is None:
+        if any(ln.lstrip().startswith("#") and ln.lstrip()[1:].lstrip().lower().startswith(("if", "elif", "else", "endif"))
+               for ln in str(text or "").split("\n")):
+            return "; Custom block skipped: conditional blocks need post_template.py next to the post"
+        return _expand(text, ctx)
+    out, err = post_template.safe_render(text, ctx)
+    if err:
+        return "; Custom block skipped: " + err.replace("\n", " ")
+    return out
+
+
 def _block_lines(text, ctx, label):
-    lines = [ln for ln in _expand(text, ctx).split("\n") if ln.strip()]
+    lines = [ln for ln in _render_block(text, ctx).split("\n") if ln.strip()]
     if not lines:
         return []
     return ["; " + label] + lines
 
 
-def _tool_block_lines(when, tc, tool_number, base):
+def _tool_block_lines(when, tc, tool_number, base, event=None):
     out = []
     name = getattr(tc, "Label", "") or ""
     for rule in BLOCKS.get("tool_blocks", []):
@@ -229,7 +292,7 @@ def _tool_block_lines(when, tc, tool_number, base):
         else:
             hit = m.lower() in name.lower()
         if hit:
-            out += _block_lines(text, _tool_ctx(base, tc, tool_number),
+            out += _block_lines(text, _tool_ctx(base, tc, tool_number, event),
                                 "Custom {} tool change T{}".format(when, tool_number))
     return out
 
@@ -426,6 +489,11 @@ def export(objectslist, filename, argstring):
                 "time": now.strftime("%H:%M"), "units": UNIT_FORMAT, "safe_z": format_coord(SAFE_Z),
                 "tool_count": sum(1 for o in objectslist if hasattr(o, "Path")
                                   for c in o.Path.Commands if c.Name == "M6")}
+    tool_sequence = [c.Parameters.get("T") for o in objectslist if hasattr(o, "Path")
+                     for c in o.Path.Commands if c.Name == "M6"]
+    tool_event_no = 0
+    base_ctx.update({"metric": UNIT_FORMAT == "mm", "imperial": UNIT_FORMAT != "mm", "router": ROUTER_MODE,
+                     "bitsetter": BITSETTER_INSTALLED, "material": _job_material(objectslist)})
     for h in HEADER_LINES:
         gcode.append("; " + _expand(h, base_ctx))
     if HEADER_LINES:
@@ -529,8 +597,10 @@ def export(objectslist, filename, argstring):
                 # Track tool changes
                 if command.Name == "M6":
                     current_tool = command.Parameters.get("T", current_tool)
-                    gcode.extend(_tool_block_lines("before", current_tc, int(current_tool or 0), base_ctx))
-                    pending_after = _tool_block_lines("after", current_tc, int(current_tool or 0), base_ctx)
+                    tool_event_no += 1
+                    event = (tool_event_no, tool_sequence)
+                    gcode.extend(_tool_block_lines("before", current_tc, int(current_tool or 0), base_ctx, event))
+                    pending_after = _tool_block_lines("after", current_tc, int(current_tool or 0), base_ctx, event)
                     
                     # Handle tool change based on flags
                     if OMIT_TOOL_CHANGE:
