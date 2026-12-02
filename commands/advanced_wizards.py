@@ -51,6 +51,11 @@ class WizardDialog(QtGui.QDialog):
         self.layout_.addLayout(self.form)
         self.primary = None
 
+    def exec_(self):
+        """Modal dialog, or docked in the Tasks panel when that preference is on (same return value)."""
+        from commands import task_dock
+        return task_dock.exec_dialog(self, lambda: QtGui.QDialog.exec_(self))
+
     # -- builders -------------------------------------------------------------------
     def add_tool(self, key, label, types, default_part, primary=False):
         combo = QtGui.QComboBox()

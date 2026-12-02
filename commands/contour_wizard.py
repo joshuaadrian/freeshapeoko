@@ -10,6 +10,7 @@ depth, stepdown, feeds, and holding tabs.
 import os
 import json
 import FreeCAD as App
+from commands import task_dock
 import FreeCADGui as Gui
 from PySide import QtGui, QtCore
 
@@ -59,7 +60,7 @@ class ContourWizardCommand:
             return
 
         dialog = ContourWizardDialog(job, selection)
-        if dialog.exec_():
+        if task_dock.exec_dialog(dialog):
             self.create_contour_operation(job, dialog.get_settings())
 
     def IsActive(self):

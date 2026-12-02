@@ -9,6 +9,7 @@ This module provides all the commands available in the FreeShapeoko workbench.
 # Import all command modules to register them with FreeCAD
 # These imports must succeed for the workbench to function
 try:
+    import commands.task_dock
     import commands.new_project
     import commands.new_shapeoko_job
     import commands.stub_commands
@@ -89,6 +90,7 @@ def get_menu_commands():
         "FreeShapeoko_TiledPost",
         "Separator",
         "FreeShapeoko_ToggleToolbars",
+        "FreeShapeoko_WizardsInTaskPanel",
         "Separator",
         "FreeShapeoko_MachineControl",
     ]

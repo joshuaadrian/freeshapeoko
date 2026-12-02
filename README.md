@@ -24,6 +24,8 @@ FreeShapeoko extends FreeCAD's powerful CAM capabilities with Shapeoko-specific 
 #### ✅ FreeCAD Workbench
 - Fully compatible with FreeCAD Addon Manager
 - Dedicated toolbar and menu
+- Wizards can open as pop-up dialogs (default) or docked in FreeCAD's Tasks panel (FreeShapeoko ▸ Wizards in Tasks Panel)
+- Tiled Post splits a too-big job into tiles along Y, along X or as an X×Y grid, one G-code file per tile
 - Clean integration with existing Path workbench
 
 #### ✅ GRBL Post-Processor

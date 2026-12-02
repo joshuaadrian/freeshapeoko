@@ -1,6 +1,6 @@
 """GUI-mode smoke check (run by hand, not part of run_tests).
 
-  FS_CASE=new|old|vcarve|vcarvewiz|wizards|relief [FS_ROOT=checkout] QT_QPA_PLATFORM=offscreen \\
+  FS_CASE=new|old|vcarve|vcarvewiz|wizards|relief|dock [FS_ROOT=checkout] QT_QPA_PLATFORM=offscreen \\
     /Applications/FreeCAD.app/Contents/MacOS/FreeCAD tests/gui_offscreen_check.py
 
 Results go to /tmp/fsgui5.out (offscreen GL cannot paint, so repaint/updateGui are stubbed).
@@ -300,6 +300,88 @@ try:
         exceptions = [l for l in open("/tmp/fsgui5.out") if "Traceback" in l or "Error" in l]
         P("WIZ exceptions:", exceptions or "none")
         P("WOK")
+    elif which == "dock":
+        # Drives DockedDialog without its nested event loop (block=False): in an offscreen FreeCAD started
+        # with a script, QTimers stop firing after a nested loop or two, so a timer-driven blocking test hangs.
+        import threading
+        threading.Timer(120, lambda: (P("DOCK TIMEOUT"), os._exit(1))).start()
+        from PySide import QtGui
+        from commands import task_dock
+        from commands import advanced_wizards as aw
+        from commands.new_project import NewProjectCommand
+        doc = App.newDocument("GuiD"); App.setActiveDocument("GuiD")
+        job = NewProjectCommand()._create_job_with_stock(doc, {"length": 100, "width": 100, "height": 20})
+        old = task_dock.enabled()
+        try:
+            task_dock.set_enabled(True)
+            assert task_dock.enabled() and task_dock.can_dock()
+            d = aw.WizardDialog("Dock Test", "intro", job)
+            d.add_len("depth", "Depth:", 3.0)
+            d.finish()
+            panel = task_dock.DockedDialog(d)
+            assert panel.run(block=False) is None
+            state = (bool(Gui.Control.activeDialog()), all(b.isHidden() for b in task_dock._ok_cancel_buttons(d)),
+                     d.isWindow(), task_dock.can_dock())
+            P("DOCK shown", state)
+            assert state == (True, True, False, False)
+            d.fields["depth"][1].setValue(d.um.mm_to_display(4.0))
+            assert panel.accept() is True
+            P("DOCK accept", panel.result, d.v("depth"), bool(Gui.Control.activeDialog()), d.isWindow())
+            assert panel.result == 1 and abs(d.v("depth") - 4.0) < 0.02 and not Gui.Control.activeDialog()
+            assert not any(b.isHidden() for b in task_dock._ok_cancel_buttons(d))   # restored, still alive
+
+            d2 = aw.WizardDialog("Dock Cancel", "", job)
+            d2.finish()
+            p2 = task_dock.DockedDialog(d2)
+            p2.run(block=False)
+            assert p2.reject() is True
+            P("DOCK cancel", p2.result, bool(Gui.Control.activeDialog()))
+            assert p2.result == 0 and not Gui.Control.activeDialog()
+
+            class Picky(QtGui.QDialog):          # accept() refuses once (validation), then accepts
+                tries = 0
+                def accept(self):
+                    Picky.tries += 1
+                    if Picky.tries > 1:
+                        QtGui.QDialog.accept(self)
+            pk = Picky()
+            QtGui.QVBoxLayout(pk).addWidget(QtGui.QDialogButtonBox(QtGui.QDialogButtonBox.Ok))
+            p3 = task_dock.DockedDialog(pk)
+            p3.run(block=False)
+            first = p3.accept(); still = bool(Gui.Control.activeDialog()); second = p3.accept()
+            P("DOCK picky", first, still, second, p3.result, bool(Gui.Control.activeDialog()))
+            assert (first, still, second, p3.result) == (False, True, True, 1) and not Gui.Control.activeDialog()
+
+            # busy Tasks panel -> exec_dialog falls back to the modal path
+            class Busy:
+                def __init__(self):
+                    self.form = QtGui.QWidget()
+            Gui.Control.showDialog(Busy())
+            calls = []
+            d4 = aw.WizardDialog("Fallback", "", job)
+            r4 = task_dock.exec_dialog(d4, modal_exec=lambda: calls.append("modal") or 1)
+            Gui.Control.closeDialog()
+            P("DOCK fallback", r4, calls)
+            assert r4 == 1 and calls == ["modal"]
+
+            task_dock.set_enabled(False)          # default: plain modal dialog, no Tasks panel
+            calls = []
+            r5 = task_dock.exec_dialog(d4, modal_exec=lambda: calls.append("modal") or 1)
+            assert r5 == 1 and calls == ["modal"] and not Gui.Control.activeDialog()
+            # the WizardDialog.exec_ override routes through exec_dialog
+            seen = []
+            orig = task_dock.exec_dialog
+            task_dock.exec_dialog = lambda dlg, modal_exec=None, force=None: seen.append(dlg) or 7
+            try:
+                assert d4.exec_() == 7 and seen == [d4]
+            finally:
+                task_dock.exec_dialog = orig
+        finally:
+            task_dock.set_enabled(old)
+        exceptions = [l for l in open("/tmp/fsgui5.out") if "Traceback" in l]
+        P("DOCK exceptions:", exceptions or "none")
+        assert not exceptions
+        P("DOCKOK")
     elif which == "new":
         import Part, cam_ops
         from commands.new_project import NewProjectCommand

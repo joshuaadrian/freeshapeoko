@@ -10,6 +10,7 @@ and optional finish pass.
 import os
 import json
 import FreeCAD as App
+from commands import task_dock
 import FreeCADGui as Gui
 from PySide import QtGui, QtCore
 
@@ -61,7 +62,7 @@ class PocketWizardCommand:
             return
 
         dialog = PocketWizardDialog(job, selection)
-        if dialog.exec_():
+        if task_dock.exec_dialog(dialog):
             self.create_pocket_operation(job, dialog.get_settings())
 
     def IsActive(self):

@@ -9,6 +9,7 @@ Creates drilling operations from sketch circles with peck drilling option.
 import os
 import json
 import FreeCAD as App
+from commands import task_dock
 import FreeCADGui as Gui
 from PySide import QtGui, QtCore
 
@@ -69,7 +70,7 @@ class DrillingWizardCommand:
             return
 
         dialog = DrillingWizardDialog(job, selection, hole_count)
-        if dialog.exec_():
+        if task_dock.exec_dialog(dialog):
             self.create_drilling_operation(job, dialog.get_settings())
 
     def IsActive(self):

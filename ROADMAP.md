@@ -59,7 +59,7 @@ The first release establishes the core infrastructure:
 
 #### Simplified Workflow Completion
 - [ ] **Complete task panel integration**
-  - Proper docking in FreeCAD UI
+  - [x] Proper docking in FreeCAD UI ✅ (opt-in: FreeShapeoko ▸ Wizards in Tasks Panel docks the Contour, Pocket, Drilling, V-Carve, Adaptive, Text, Relief, 3D and Tiled Post wizards in the Tasks panel with FreeCAD's OK/Cancel; falls back to the dialog when another task is open)
   - Step highlighting and progress tracking
   - Context-sensitive help
   

@@ -5,6 +5,7 @@ import os
 import sys
 
 import FreeCAD as App
+from commands import task_dock
 import FreeCADGui as Gui
 from PySide import QtGui
 
@@ -139,7 +140,7 @@ class TiledPostCommand:
             QtGui.QMessageBox.warning(None, "No Job", "Create a project or job first.")
             return
         d = TiledPostDialog(job)
-        if not d.exec_():
+        if not task_dock.exec_dialog(d):
             return
         tile, overlap = d.values_mm()
         axis = d.axis.currentData() or "Y"
