@@ -169,9 +169,16 @@ class FreeShapeokoWorkbench(Gui.Workbench):
             App.Console.PrintLog("".join(traceback.format_stack()))
             return
         
+        # FreeCAD's startup autoload does Activated -> Deactivated -> Activated within the same
+        # second on the same instance. Redo the state-restoring work, but only log once.
+        import time
+        now = time.monotonic()
+        bounce = (now - getattr(freeshapeoko_path, "_last_activated_at", -100.0)) < 3.0
+        freeshapeoko_path._last_activated_at = now
+        say = App.Console.PrintLog if bounce else App.Console.PrintMessage
         freeshapeoko_path.set_activation_state(True)
         self._is_activated = True
-        App.Console.PrintMessage("FreeShapeoko workbench activated\n")
+        say("FreeShapeoko workbench activated\n")
         
         # Apply toolbar visibility settings
         try:
@@ -189,7 +196,7 @@ class FreeShapeokoWorkbench(Gui.Workbench):
             # Set up light theme if enabled
             theme_status = prefs.setup_light_theme()
             if "applied" in theme_status.lower():
-                App.Console.PrintMessage(f"FreeShapeoko: {theme_status}\n")
+                say(f"FreeShapeoko: {theme_status}\n")
         except Exception as e:
             App.Console.PrintLog(f"Could not set up autoload or theme: {e}\n")
         
@@ -199,7 +206,7 @@ class FreeShapeokoWorkbench(Gui.Workbench):
             if shapeoko_mode.is_simplified_mode():
                 # Note: In a full implementation, this would dock the panel
                 # For now, we just log that it would be shown
-                App.Console.PrintMessage("Simplified mode is enabled\n")
+                say("Simplified mode is enabled\n")
                 
                 # Show FreeShapeoko start page
                 try:

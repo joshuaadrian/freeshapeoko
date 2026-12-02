@@ -167,7 +167,9 @@ class WizardDialog(QtGui.QDialog):
             self.feed.setValue(feeds_speeds.feed_to_display(self.um, rec["feed_mm_min"]))
             self.plunge.setValue(feeds_speeds.feed_to_display(self.um, rec["plunge_mm_min"]))
         if "stepdown" in self.fields:
-            self.fields["stepdown"][1].setValue(self.um.mm_to_display(rec["depth_per_pass_mm"]))
+            fn = getattr(self, "stepdown_fn", None)
+            mm = fn(tool, rec) if fn else rec["depth_per_pass_mm"]
+            self.fields["stepdown"][1].setValue(self.um.mm_to_display(mm))
         if "stepover" in self.fields:
             self.fields["stepover"][1].setValue(rec["stepover_pct"])
 
@@ -315,8 +317,10 @@ class Rough3DCommand(_Base):
     def run(self, job, sel):
         d = WizardDialog(self.menu, "Select your 3D model (solid or mesh) before starting. Removes "
                          "material above the model in layers and leaves stock for the finish pass.", job)
+        d.stepdown_fn = cam_ops.rough_stepdown      # deeper layers than a full-slot cut: far fewer moves
         d.add_tool("rough", "Roughing bit:", ("EndMill",), "201", primary=True)
-        d.add_len("stepdown", "Stepdown:", 1.5, minimum=0.0)
+        d.add_len("stepdown", "Stepdown:", 1.5, "Layer depth. Fewer, deeper layers mean far fewer moves "
+                  "(1 mm layers can make 100k+ moves on a large part)", minimum=0.0)
         d.add_pct("stepover", "Stepover:", 40)
         d.add_len("leave", "Stock to leave:", 0.5, minimum=0.0)
         d.add_feeds()

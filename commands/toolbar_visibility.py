@@ -111,7 +111,7 @@ class ToolbarVisibilityCommand:
                     if toolbar_name in cam_toolbar_names or "FreeShapeoko" in toolbar_name:
                         toolbar.setVisible(True)
 
-            App.Console.PrintMessage(
+            App.Console.PrintLog(
                 f"Toolbar visibility updated: {'Simplified' if simplified_mode else 'Full CAM'} mode\n"
             )
 

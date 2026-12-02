@@ -1499,6 +1499,23 @@ class TestAdvancedOps(unittest.TestCase):
         self.assertTrue(all(p[2] >= -5.0 for p in centre), min([p[2] for p in centre] or [0]))
         self.assertIn("G1", _post_gcode(self.job, self.test_dir))
 
+    def test_3d_rough_defaults_keep_move_count_low(self):
+        """Default step-down is deeper than the full-slot DOC and Tolerance is 0.2 mm: a typical
+        part must stay far below the 169k moves seen with 1 mm layers / 0.1 mm tolerance."""
+        cam = self.cam
+        self._dome()
+        tool = cam.find_tool("201")
+        rec = cam.rec_for(self.job, tool)
+        sd = cam.rough_stepdown(tool, rec)
+        self.assertGreater(sd, rec["depth_per_pass_mm"])
+        self.assertLessEqual(sd, tool["geometry"]["diameter"] / 2.0 + 1e-6)
+        op, _ = cam.create_3d_rough(self.job, tool)           # all defaults
+        self.assertAlmostEqual(op.Tolerance, 0.2, places=3)
+        self.assertAlmostEqual(op.StepDown.Value, sd, places=2)
+        self.assertEqual(op.StepOver, int(round(rec["stepover_pct"])))
+        self.assertGreater(len(op.Path.Commands), 50)
+        self.assertLess(len(op.Path.Commands), 50000)
+
     def _ocl_finish(self, method):
         cam = self.cam
         if not cam.ocl_available():

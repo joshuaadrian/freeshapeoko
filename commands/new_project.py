@@ -148,6 +148,12 @@ class NewProjectCommand:
             # FreeCAD 0.21: PathJob.Create(name, objects_list)
             # Job.Create automatically creates a default stock with 1mm extents
             job = PathJob.Create("Job", [placeholder])
+            # Non-GUI Create leaves the Job without its CAM view provider: editing any op then fails
+            try:
+                from commands.op_view import attach_job_view_provider
+                attach_job_view_provider(job)
+            except Exception as e:
+                App.Console.PrintLog(f"Could not attach job view provider: {e}\n")
             
             # Remove the default stock and create explicit stock with correct dimensions
             # Stock dimensions are already in mm (internal FreeCAD units)

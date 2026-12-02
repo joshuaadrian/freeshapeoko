@@ -445,9 +445,23 @@ def model_zmin(job):
     return max(min(zs), stock_z) if zs else stock_z
 
 
+ROUGH_TOLERANCE_MM = 0.2
+
+
+def rough_stepdown(tool, rec):
+    """Adaptive roughing runs at ~40 % radial engagement, so it can take deeper layers than the
+    full-slot DOC in rec: 2.5x, capped at half the bit diameter. Layers dominate the move count
+    (1 mm -> ~64k moves on a 150 mm dome, 3 mm -> ~12k)."""
+    dia = tool.get("geometry", {}).get("diameter", 6.35)
+    return round(max(rec["depth_per_pass_mm"], min(0.5 * dia, 2.5 * rec["depth_per_pass_mm"])), 2)
+
+
 def create_3d_rough(job, tool, final_depth_mm=None, stepdown_mm=None, stepover_pct=None,
-                    stock_to_leave_mm=0.5, name="Rough3D", feed=None, plunge=None):
-    """Model-aware adaptive clearing of everything above the model, leaving stock_to_leave."""
+                    stock_to_leave_mm=0.5, name="Rough3D", feed=None, plunge=None,
+                    tolerance_mm=ROUGH_TOLERANCE_MM):
+    """Model-aware adaptive clearing of everything above the model, leaving stock_to_leave.
+    Tolerance 0.2 mm (Adaptive's default 0.1 doubles the move count and is far finer than the
+    0.5 mm left for finishing); step-down defaults to rough_stepdown()."""
     import Path.Op.Adaptive as PathAdaptive
     rec = rec_for(job, tool, {"feed_mm_min": feed, "plunge_mm_min": plunge})
     tc = get_or_create_tc(job, tool, rec)
@@ -458,8 +472,9 @@ def create_3d_rough(job, tool, final_depth_mm=None, stepdown_mm=None, stepover_p
     op.StepOver = int(round(stepover_pct or rec["stepover_pct"]))
     op.StockToLeave = float(stock_to_leave_mm)
     op.ZStockToLeave = float(stock_to_leave_mm)
+    op.Tolerance = float(tolerance_mm)
     final = final_depth_mm if final_depth_mm is not None else model_zmin(job)
-    set_depths(op, 0.0, -abs(final), stepdown_mm or rec["depth_per_pass_mm"])
+    set_depths(op, 0.0, -abs(final), stepdown_mm or rough_stepdown(tool, rec))
     return finalize(job, op), rec
 
 
