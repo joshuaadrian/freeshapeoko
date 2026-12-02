@@ -517,6 +517,10 @@ class NewProjectDialog(QtGui.QDialog):
         """Handle stock preset selection."""
         if self._updating_units:
             return
+        # setup_ui selects a preset before the size fields exist; they are
+        # initialised from the same values right after, so skip until then.
+        if not hasattr(self, "height_spin"):
+            return
         
         preset_data = self.preset_combo.itemData(index)
         
