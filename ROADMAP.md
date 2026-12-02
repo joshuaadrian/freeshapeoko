@@ -6,7 +6,7 @@ This document outlines the planned features and development phases for FreeShape
 
 Bring the streamlined, Pro-level workflow of Carbide Create Pro to FreeCAD users, while leveraging FreeCAD's powerful parametric modeling and advanced CAM capabilities. All without forking FreeCAD.
 
-## 🏁 Phase 1: Foundation (v0.1.0) ✅ CURRENT
+## 🏁 Phase 1: Foundation (v0.1.0) ✅
 
 **Status**: ✅ Complete
 
@@ -118,7 +118,7 @@ The first release establishes the core infrastructure:
 
 ---
 
-## 🎨 Phase 3: Pro-Style Operation Wizards (v0.3.0)
+## 🎨 Phase 3: Pro-Style Operation Wizards (v0.3.0) ✅ built (awaiting real-machine testing)
 
 **Target**: Q2 2027  
 **Focus**: Simplified operation creation inspired by Carbide Create Pro
@@ -169,6 +169,14 @@ The first release establishes the core infrastructure:
   - Dwell option for chip clearing
   - Tool selection from library
 
+#### Added beyond the original plan ✅
+- [x] **Rough / Adaptive Clear wizard** (Adaptive clearing, stock to leave, optional rest pass)
+- [x] **Flat-bottom V-carve** (flat endmill floor + smooth V-bit contour wall passes)
+- [x] **Add Text** (ShapeString on the stock top for V-carve / pocket)
+- [x] **Contour Offset field** (Profile OffsetExtra, unit-aware)
+- [x] **Simulate** (FreeCAD CAM simulator, stock colored by material)
+- [x] **Router dial hint** in every wizard and in posted G-code
+
 ### Implementation Strategy
 - Wizards create standard FreeCAD Path operations under the hood
 - Operations remain editable using native Path tools
@@ -197,7 +205,7 @@ The first release establishes the core infrastructure:
 ### Planned Features
 
 #### 3D Rough Wizard
-- [ ] **Adaptive roughing**
+- [x] **Adaptive roughing** ✅ (3D Rough Wizard: model-aware Adaptive, stock to leave, deeper default stepdown)
   - Analyze 3D model geometry
   - Select roughing tool from library
   - Calculate optimal stepover/stepdown
@@ -211,10 +219,10 @@ The first release establishes the core infrastructure:
   - Material-specific defaults
 
 #### 3D Finish Wizard
-- [ ] **High-quality finishing**
+- [x] **High-quality finishing** ✅ (3D Finish Wizard: Surface drop-cutter raster or Waterline via OpenCamLib; contour fallback without it)
   - Select ball end mill
   - Calculate stepover for desired surface quality
-  - Multi-axis strategies (3+2, full 3D)
+  - Multi-axis strategies (3+2, full 3D) — not planned yet (3-axis only)
   - Optimize for Shapeoko's rigidity
   
 - [ ] **Quality presets**
@@ -223,14 +231,14 @@ The first release establishes the core infrastructure:
   - Scallop height calculation
 
 #### Material Library Integration
-- [ ] **Material-specific parameters**
+- [x] **Material-specific parameters** ✅ (data/materials.json + data/routers.json: feeds, speeds and router dial per material/bit; chosen in New Project)
   - Wood species (hardwood, softwood, plywood, MDF)
   - Plastics (acrylic, HDPE, etc.)
   - Soft metals (aluminum, brass)
   - Recommended tools, feeds, speeds per material
 
 ### Advanced Features
-- [ ] **Rest machining**
+- [x] **Rest machining** ✅ (2D: Rough / Adaptive Clear rest pass cuts only what the roughing bit left)
   - Automatically avoid already-cleared areas
   - Multi-tool strategies (large roughing, small detail)
   
@@ -356,7 +364,7 @@ The first release establishes the core infrastructure:
 
 #### Integration
 - [ ] Carbide Create file import
-- [ ] DXF/SVG import with auto-setup
+- [x] DXF/SVG import with auto-setup ✅ (Import SVG/DXF wizard)
 - [ ] Integration with other FreeCAD workbenches
 
 #### Machine Optimization
