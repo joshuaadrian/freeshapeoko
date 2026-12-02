@@ -39,7 +39,7 @@ def _data_dir():
 
 def _load(name):
     if name not in _cache:
-        with open(os.path.join(_data_dir(), name), "r") as f:
+        with open(os.path.join(_data_dir(), name), "r", encoding="utf-8") as f:
             _cache[name] = json.load(f)
     return _cache[name]
 

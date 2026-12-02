@@ -371,7 +371,7 @@ class DrillingWizardDialog(QtGui.QDialog):
         """Load Carbide 3D tool library."""
         try:
             tools_path = freeshapeoko_path.resource_path("Resources", "tools", "carbide3d_tools.json")
-            with open(tools_path, "r") as f:
+            with open(tools_path, "r", encoding="utf-8") as f:
                 data = json.load(f)
                 return data.get("tools", [])
         except Exception as e:

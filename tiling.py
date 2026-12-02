@@ -294,6 +294,6 @@ def tile_job(job, tile_len_mm, overlap_mm, base_path, settings=None, axis="Y", t
     parts = split_gcode_tiles(gcode, tiles, (bb.XMin * k, bb.YMin * k), overlap_note=note)
     paths = tile_file_names(base_path, len(parts))
     for path, text in zip(paths, parts):
-        with open(path, "w") as f:
+        with open(path, "w", encoding="utf-8") as f:
             f.write(text)
     return paths

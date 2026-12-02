@@ -60,7 +60,7 @@ def path():
 def load():
     cfg = copy.deepcopy(DEFAULTS)
     try:
-        with open(path()) as f:
+        with open(path(), encoding="utf-8") as f:
             data = json.load(f)
         for k, v in data.items():
             if k in cfg:
@@ -75,7 +75,7 @@ def load():
 
 def save(cfg):
     try:
-        with open(path(), "w") as f:
+        with open(path(), "w", encoding="utf-8") as f:
             json.dump(cfg, f, indent=2)
     except Exception:
         pass

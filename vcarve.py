@@ -164,28 +164,74 @@ def split_sources(objs):
     return faces, open_wires, skipped
 
 
-def _offset_empty(face, r):
-    try:
-        off = face.makeOffset2D(-r, join=0)
-        return sum(f.Area for f in off.Faces) < 1e-6
-    except Exception:
-        return True
+def _boundary_segments(face, deflection):
+    """Face boundary (outer wire and holes) as a polyline: array of segments [x1, y1, x2, y2]."""
+    segs = []
+    for w in face.Wires:
+        pts = w.discretize(Deflection=deflection)
+        for a, b in zip(pts, pts[1:] + pts[:1]):
+            if (a.x - b.x) ** 2 + (a.y - b.y) ** 2 > 1e-18:
+                segs.append((a.x, a.y, b.x, b.y))
+    return segs
 
 
 def inscribed_radius(face, tol=0.01):
-    """Radius of the largest circle that fits inside *face* (holes respected), by bisection
-    on inward 2D offsets."""
+    """Radius of the largest circle that fits inside *face* (holes respected).
+
+    Pure geometry on the discretised boundary (a coarse-to-fine search for the point farthest from
+    the boundary): OpenCascade's 2D offset - the obvious way to do this - can crash the whole app on
+    some glyph outlines, so it is not used here."""
+    import numpy as np
     bb = face.BoundBox
-    lo, hi = 0.0, 0.5 * min(bb.XLength, bb.YLength) + tol
-    if hi <= tol:
+    if min(bb.XLength, bb.YLength) <= tol:
         return 0.0
-    while hi - lo > tol:
-        mid = 0.5 * (lo + hi)
-        if _offset_empty(face, mid):
-            hi = mid
-        else:
-            lo = mid
-    return lo
+    seg = np.array(_boundary_segments(face, min(tol * 0.25, 0.01)), dtype=float)
+    if len(seg) < 3:
+        return 0.0
+    x1, y1, x2, y2 = seg[:, 0], seg[:, 1], seg[:, 2], seg[:, 3]
+    dx, dy = x2 - x1, y2 - y1
+    len2 = np.maximum(dx * dx + dy * dy, 1e-18)
+
+    def depth(px, py):
+        """Distance to the boundary for points inside the face, -1 outside (even-odd rule)."""
+        px = px[:, None]
+        py = py[:, None]
+        t = np.clip(((px - x1) * dx + (py - y1) * dy) / len2, 0.0, 1.0)
+        d = np.sqrt((px - (x1 + t * dx)) ** 2 + (py - (y1 + t * dy)) ** 2).min(axis=1)
+        cross = ((y1 > py) != (y2 > py)) & (px < x1 + (py - y1) * dx / np.where(dy == 0, 1e-18, dy))
+        inside = (cross.sum(axis=1) % 2) == 1
+        return np.where(inside, d, -1.0)
+
+    n = 48
+    cell = max(bb.XLength, bb.YLength) / n
+    gx, gy = np.meshgrid(np.linspace(bb.XMin, bb.XMax, n + 1), np.linspace(bb.YMin, bb.YMax, n + 1))
+    px, py = gx.ravel(), gy.ravel()
+    d = depth(px, py)
+    best = float(d.max())
+    if best <= 0:                       # thin shape that falls between grid points: densify
+        n = 400
+        cell = max(bb.XLength, bb.YLength) / n
+        gx, gy = np.meshgrid(np.linspace(bb.XMin, bb.XMax, n + 1), np.linspace(bb.YMin, bb.YMax, n + 1))
+        px, py = gx.ravel(), gy.ravel()
+        d = depth(px, py)
+        best = float(d.max())
+        if best <= 0:
+            return 0.0
+    # candidates: every grid point within one cell-diagonal of the best (several glyph blobs can compete)
+    keep = np.argsort(-d)[:24]
+    cx, cy = px[keep], py[keep]
+    while cell > tol * 0.2:
+        k = 7
+        off = np.linspace(-cell, cell, k)
+        ox, oy = np.meshgrid(off, off)
+        qx = (cx[:, None] + ox.ravel()[None, :]).ravel()
+        qy = (cy[:, None] + oy.ravel()[None, :]).ravel()
+        d = depth(qx, qy)
+        best = max(best, float(d.max()))
+        keep = np.argsort(-d)[:24]
+        cx, cy = qx[keep], qy[keep]
+        cell = 2.0 * cell / (k - 1)
+    return best
 
 
 def bit_geometry(vbit):
