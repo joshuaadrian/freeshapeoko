@@ -364,19 +364,88 @@ def flat_bottom_inset(max_depth_mm, vbit):
     return abs(max_depth_mm) * math.tan(math.radians(angle / 2.0))
 
 
+def vbit_limits(vbit):
+    """(tan(half angle), tip radius, deepest wall the cone can cut) for a V-bit tool dict."""
+    g = vbit.get("geometry", {})
+    tan_a = math.tan(math.radians(float(g.get("angle", 90))) / 2.0)
+    tip_r = float(g.get("tip_diameter", 0.1)) / 2.0
+    radius = float(g.get("diameter", 6.35)) / 2.0
+    return tan_a, tip_r, max(0.0, (radius - tip_r) / tan_a)
+
+
+def _loop_points(wire, deflection=0.005):
+    pts = [(p.x, p.y) for p in wire.discretize(Deflection=deflection)]
+    if pts and (abs(pts[0][0] - pts[-1][0]) > 1e-6 or abs(pts[0][1] - pts[-1][1]) > 1e-6):
+        pts.append(pts[0])
+    return pts
+
+
+def _signed_area(pts):
+    return 0.5 * sum(pts[k][0] * pts[k + 1][1] - pts[k + 1][0] * pts[k][1] for k in range(len(pts) - 1))
+
+
+def vcarve_wall_gcode(faces, vbit, max_depth_mm, stepdown_mm, top_z, clearance_z, safe_z, hfeed, vfeed):
+    """Continuous contour passes for the walls of a flat-bottom V-carve.
+
+    The V-bit tip rides the outline inset by d*tan(angle/2) (+ tip radius) at Z=-d, so the cone
+    flank lies exactly on the sloped wall plane. Passes step down to max depth; the last pass at
+    full depth leaves a smooth plane that meets the flat floor (no medial-axis spokes). Outer
+    loops run counter-clockwise and islands clockwise (climb with a clockwise spindle).
+    Returns (gcode_lines, pass_depths)."""
+    tan_a, tip_r, _reach = vbit_limits(vbit)
+    n = max(1, int(math.ceil(max_depth_mm / max(stepdown_mm, 0.05) - 1e-9)))
+    depths = [max_depth_mm * (k + 1) / n for k in range(n)]
+    lines = []
+    approach = top_z + 1.0
+    for d in depths:
+        inset = d * tan_a + tip_r
+        loops = []
+        for f in faces:
+            try:
+                off = f.makeOffset2D(-inset, join=0)
+            except Exception:
+                continue            # shape narrower than 2*inset: nothing to cut at this depth
+            for of in off.Faces:
+                for w in of.Wires:
+                    pts = _loop_points(w)
+                    if len(pts) < 4:
+                        continue
+                    ccw = _signed_area(pts) > 0
+                    want_ccw = w.isSame(of.OuterWire)
+                    loops.append(pts if ccw == want_ccw else pts[::-1])
+        for pts in loops:
+            lines.append("G0 Z{:.4f}".format(clearance_z if not lines else safe_z))
+            lines.append("G0 X{:.4f} Y{:.4f}".format(*pts[0]))
+            lines.append("G0 Z{:.4f}".format(approach))
+            lines.append("G1 Z{:.4f} F{:.4f}".format(-d, vfeed))
+            for x, y in pts[1:]:
+                lines.append("G1 X{:.4f} Y{:.4f} F{:.4f}".format(x, y, hfeed))   # F on every move, like FreeCAD's own ops
+            lines.append("G0 Z{:.4f}".format(safe_z))
+    return lines, depths
+
+
 def create_flat_bottom_vcarve(job, source_objs, vbit, flat_tool, max_depth_mm, stepdown_mm=None,
-                              stepover_pct=None, name="FlatVCarve"):
-    """V-bit carves the walls down to max depth; a flat endmill pockets the floor inside the
-    wall line at max depth. Returns (vcarve_op, pocket_op or None, area_feature)."""
+                              stepover_pct=None, name="FlatVCarve", wall_stepdown_mm=1.0):
+    """Flat-bottom V-carve: a flat endmill pockets the floor at max depth, then the V-bit walks
+    the outline in continuous inset contour passes (see vcarve_wall_gcode) so the sloped wall
+    is smooth and meets the floor. Returns (walls_op, pocket_op or None, area_feature)."""
     import Path.Op.PocketShape as PathPocketShape
+    import Path.Op.Custom as PathCustom
     doc = job.Document
     faces = faces_from_objects(source_objs)
     if not faces:
         raise RuntimeError("Select closed sketches, faces or text for V-carving")
+    _tan, _tip, reach = vbit_limits(vbit)
+    if max_depth_mm > reach:
+        App.Console.PrintWarning(
+            "FreeShapeoko: this V-bit's cone only reaches {:.2f} mm deep; max depth reduced from {:.2f} mm\n"
+            .format(reach, max_depth_mm))
+        max_depth_mm = reach
     area = face_feature(doc, faces, name + "Area")
-    vop, _ = create_vcarve(job, area, vbit, max_depth_mm, name + "_Walls")
     floor = face_feature(doc, faces, name + "Floor", inset=flat_bottom_inset(max_depth_mm, vbit))
     pocket = None
+    top_z = job.Stock.Shape.BoundBox.ZMax
+    clearance, safe = top_z + 5.0, top_z + 3.0
     if floor is not None:
         rec = rec_for(job, flat_tool)
         tc = get_or_create_tc(job, flat_tool, rec)
@@ -385,13 +454,16 @@ def create_flat_bottom_vcarve(job, source_objs, vbit, flat_tool, max_depth_mm, s
         set_depths(pocket, 0.0, -abs(max_depth_mm), stepdown_mm or rec["depth_per_pass_mm"])
         pocket.StepOver = int(round(stepover_pct or rec["stepover_pct"]))
         finalize(job, pocket)
-        # clear the floor first, then let the V-bit finish the walls
-        try:
-            ops = [o for o in job.Operations.Group if o is not pocket and operation_is_usable(o)]
-            idx = ops.index(vop)
-            job.Operations.Group = ops[:idx] + [pocket] + ops[idx:]
-        except Exception:
-            pass
+        clearance, safe = pocket.ClearanceHeight.Value, pocket.SafeHeight.Value
+    vrec = rec_for(job, vbit)
+    vtc = get_or_create_tc(job, vbit, vrec)
+    lines, depths = vcarve_wall_gcode(faces, vbit, max_depth_mm, wall_stepdown_mm, top_z, clearance, safe,
+                                      vtc.HorizFeed.Value, vtc.VertFeed.Value)
+    vop = new_op(PathCustom.Create, name + "_Walls", job, vtc)
+    vop.Source = "Text"
+    vop.Gcode = lines
+    vop.Comment = "V-bit wall passes at depths " + ", ".join("{:.2f}".format(d) for d in depths) + " mm"
+    finalize(job, vop)
     return vop, pocket, area
 
 

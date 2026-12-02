@@ -100,6 +100,8 @@ try:
         sk = doc.getObject("Sq")
         vop, pocket, _ = cam_ops.create_flat_bottom_vcarve(
             job, [sk], cam_ops.find_tool("301"), cam_ops.find_tool("102"), 3.0)
+        P("VCREATE walls op proxy:", type(vop.ViewObject.Proxy).__name__, "class", type(vop.Proxy).__name__)
+        assert type(vop.ViewObject.Proxy).__name__ == "ViewProvider"
         P("VCREATE walls", len(vop.Path.Commands), "floor", len(pocket.Path.Commands) if pocket else 0)
         n2 = repair_document(doc)
         P("VAFTER repaired (expect 0, already attached in finalize):", n2)

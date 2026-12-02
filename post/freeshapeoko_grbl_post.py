@@ -458,9 +458,10 @@ def process_command(command, current_tool, spindle_on, current_tc=None):
             # Use HorizFeed for horizontal moves, VertFeed for plunge moves
             # For now, default to HorizFeed (most common)
             feed_rate = getattr(current_tc, "HorizFeed", 0)
-            if "Z" in params and params.get("Z", 0) < 0:
-                # Plunge move - use VertFeed if available
+            if "Z" in params and params.get("Z", 0) < 0 and "X" not in params and "Y" not in params:
+                # Pure plunge move - use VertFeed if available
                 feed_rate = getattr(current_tc, "VertFeed", feed_rate)
+            feed_rate = float(getattr(feed_rate, "Value", feed_rate))  # Quantity -> float (same units as op F)
             
             if feed_rate > 0:
                 params = dict(params)  # Make a copy

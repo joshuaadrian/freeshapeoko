@@ -18,6 +18,7 @@ import sys
 import os
 import unittest
 import tempfile
+import math
 import shutil
 
 # Add parent directory to path
@@ -1478,12 +1479,64 @@ class TestAdvancedOps(unittest.TestCase):
         self.assertGreater(len(vop.Path.Commands), 0)
         self.assertIsNotNone(pocket)
         self.assertGreater(len(pocket.Path.Commands), 0)
-        self.assertGreaterEqual(min(p[2] for p in _cut_points(vop)), -3.0 - 0.01)
+        self.assertEqual(type(vop.Proxy).__name__, "ObjectCustom")      # contour passes, not medial axis
+        wall = _cut_points(vop)
+        self.assertAlmostEqual(min(p[2] for p in wall), -3.0, places=3)
         self.assertAlmostEqual(min(p[2] for p in _cut_points(pocket)), -3.0, places=2)
         inset = cam.flat_bottom_inset(3.0, cam.find_tool("301"))
         self.assertAlmostEqual(inset, 3.0, places=4)  # 90 deg bit: inset == depth
+        tip_r = cam.find_tool("301")["geometry"].get("tip_diameter", 0.1) / 2.0
         self.assertLessEqual(max(p[0] for p in _cut_points(pocket)), 80 - inset + 0.01)
-        self.assertIn("G1", _post_gcode(self.job, self.test_dir))
+        # walls: at Z=-d the tip rides the outline inset by d*tan(45 deg)+tip radius (square, so
+        # distance to the outline is just the smaller of the four gaps) and never goes deeper in
+        for x, y, z in wall:
+            gap = min(x - 20, 80 - x, y - 20, 80 - y)
+            self.assertAlmostEqual(gap, -z * 1.0 + tip_r, places=2)
+            self.assertLessEqual(gap, inset + tip_r + 0.01)
+        # the deepest pass sits on the max-depth inset, so the wall meets the floor edge
+        deepest = [p for p in wall if p[2] < -2.99]
+        self.assertTrue(all(abs(min(x - 20, 80 - x, y - 20, 80 - y) - (inset + tip_r)) < 0.01
+                            for x, y, _z in deepest))
+        names = [op.Name for op in self.job.Operations.Group]
+        self.assertLess(names.index(pocket.Name), names.index(vop.Name))   # floor first, then walls
+        gcode = _post_gcode(self.job, self.test_dir)
+        self.assertIn("G1", gcode)
+        self.assertNotRegex(gcode, r"G8[0-9]")
+
+    def test_flat_bottom_vcarve_circle_has_no_spokes(self):
+        """Walls follow the outline: each pass is one constant-radius loop, plunges only at the
+        loop start (no radial medial-axis moves)."""
+        cam = self.cam
+        sk = self.doc.addObject("Sketcher::SketchObject", "Circ")
+        sk.addGeometry(Part.Circle(App.Vector(50, 50, 0), App.Vector(0, 0, 1), 30))
+        self.doc.recompute()
+        vop, pocket, _a = cam.create_flat_bottom_vcarve(
+            self.job, [sk], cam.find_tool("301"), cam.find_tool("102"), 3.0, wall_stepdown_mm=1.0)
+        self.assertIsNotNone(pocket)
+        tip_r = cam.find_tool("301")["geometry"].get("tip_diameter", 0.1) / 2.0
+        by_z = {}
+        for x, y, z in _cut_points(vop):
+            by_z.setdefault(round(z, 3), []).append(math.hypot(x - 50, y - 50))
+        self.assertEqual(sorted(by_z), [-3.0, -2.0, -1.0])
+        for z, radii in by_z.items():
+            expect = 30 - (-z) - tip_r
+            self.assertLess(max(radii) - min(radii), 0.02)              # constant radius: no radial moves
+            self.assertAlmostEqual(sum(radii) / len(radii), expect, places=2)
+        # smooth: small steps, and the only Z-only moves are the plunges (one per pass)
+        pts = _cut_points(vop)
+        steps = [math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(pts, pts[1:]) if a[2] == b[2]]
+        self.assertLess(max(steps), 2.5)
+        plunges = [c for c in vop.Path.Commands if c.Name == "G1" and set(c.Parameters) <= {"Z", "F"}]
+        self.assertEqual(len(plunges), 3)
+        self.assertNotRegex(_post_gcode(self.job, self.test_dir), r"G8[0-9]")
+
+    def test_flat_bottom_vcarve_clamps_to_bit_reach(self):
+        cam = self.cam
+        vbit = cam.find_tool("302")                       # 60 deg: reach = (r - tip_r) / tan(30)
+        _t, _r, reach = cam.vbit_limits(vbit)
+        vop, pocket, _a = cam.create_flat_bottom_vcarve(
+            self.job, [self._square_sketch(10, 90)], vbit, cam.find_tool("102"), reach + 3.0)
+        self.assertAlmostEqual(min(p[2] for p in _cut_points(vop)), -reach, places=2)
 
     def test_text_for_vcarve(self):
         cam = self.cam

@@ -16,6 +16,7 @@ _GUI_MODULES = {
     "PathAdaptive": "Path.Op.Gui.Adaptive",
     "ObjectSurface": "Path.Op.Gui.Surface",
     "ObjectWaterline": "Path.Op.Gui.Waterline",
+    "ObjectCustom": "Path.Op.Gui.Custom",
 }
 
 

@@ -251,18 +251,21 @@ class FlatVCarveCommand(_Base):
     icon = "VCarve.svg"
 
     def run(self, job, sel):
-        d = WizardDialog(self.menu, "For wide letters and shapes: the V-bit stops at the max depth and "
-                         "a flat endmill clears the flat floor inside it.", job)
+        d = WizardDialog(self.menu, "For wide letters and shapes: a flat endmill clears the flat floor at the max depth, then "
+                         "the V-bit follows the outline in smooth contour passes down to it.", job)
         d.add_tool("vbit", "V-bit:", ("VBit",), "301", primary=True)
         d.add_tool("flat", "Floor clearing bit:", ("EndMill",), "102")
         d.add_len("depth", "Max depth:", 3.0, "Depth of the flat floor", minimum=0.0)
         d.add_len("stepdown", "Floor stepdown:", 1.0, minimum=0.0)
+        d.add_len("wall_step", "Wall pass stepdown:", 1.0, "Depth between V-bit contour passes along the wall",
+                  minimum=0.0)
         d.finish()
         if not d.exec_():
             return
         try:
             vop, pocket, _a = cam_ops.create_flat_bottom_vcarve(job, sel, d.tool("vbit"), d.tool("flat"),
-                                                                d.v("depth"), d.v("stepdown"))
+                                                                d.v("depth"), d.v("stepdown"),
+                                                                wall_stepdown_mm=d.v("wall_step") or 1.0)
             if pocket is None:
                 App.Console.PrintWarning("FreeShapeoko: shape too narrow for a flat floor at that depth; "
                                          "only the V-carve was created\n")
