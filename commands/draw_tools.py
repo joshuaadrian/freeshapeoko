@@ -687,6 +687,7 @@ def start_draw(kind, job=None, doc=None):
     if doc is None:
         QtGui.QMessageBox.information(None, "Draw", "Open or create a project first.")
         return None
+    _stop_select_tool()
     if job is None:
         job = cam_ops.find_job(doc)
     if Gui.Control.activeDialog():
@@ -713,6 +714,15 @@ def _active_doc():
     return App.ActiveDocument
 
 
+def _stop_select_tool():
+    """Choosing another tool turns the Select tool off."""
+    try:
+        import commands.select_tool as st
+        st.stop_active()
+    except Exception:
+        pass
+
+
 class _Cmd:
     menu = ""
     tip = ""
@@ -725,6 +735,7 @@ class _Cmd:
         return _active_doc() is not None
 
     def Activated(self):
+        _stop_select_tool()
         try:
             self.run()
         except Exception as e:

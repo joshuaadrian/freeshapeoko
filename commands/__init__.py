@@ -24,6 +24,7 @@ try:
     import commands.advanced_wizards
     import commands.relief_wizard
     import commands.draw_tools
+    import commands.select_tool
     import commands.post_settings_dialog
     import commands.tiled_post
     import commands.post_gcode
@@ -43,6 +44,7 @@ except Exception as e:
 def get_draw_commands():
     """Draw toolbar / submenu (Carbide Create 'Create Vectors' tools)."""
     return [
+        "FreeShapeoko_Select",
         "FreeShapeoko_DrawRect",
         "FreeShapeoko_DrawCircle",
         "FreeShapeoko_DrawEllipse",
