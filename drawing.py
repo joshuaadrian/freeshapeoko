@@ -451,6 +451,40 @@ def _slot_outline(doc, line_edge, dist, sharp):
     return Part.Wire(edges)
 
 
+def _offset_safe_source(doc, obj):
+    """OpenCascade's 2D offset segfaults on some spline outlines (holed TrueType letters, see
+    cam_ops.safe_face). For such sources the offset runs on a hidden polyline copy instead
+    (still a live feature, but it no longer follows later edits of the original)."""
+    import Part
+    import cam_ops
+    shape = obj.Shape
+    splines = ("Part::GeomBSplineCurve", "Part::GeomBezierCurve")
+    try:
+        has_spline = any(e.Curve.TypeId in splines for e in shape.Edges)
+    except Exception:
+        has_spline = True
+    if not has_spline:
+        return obj
+    if shape.Faces:
+        parts = [cam_ops.safe_face(f.copy()) for f in shape.Faces]
+    else:
+        parts = []
+        for w in shape.Wires:
+            pts = w.discretize(Deflection=0.01)
+            if w.isClosed() and pts[0].distanceToPoint(pts[-1]) > 1e-9:
+                pts.append(pts[0])
+            parts.append(Part.makePolygon(pts))
+    feat = doc.addObject("Part::Feature", "OffsetSource")
+    feat.Shape = Part.makeCompound(parts) if len(parts) > 1 else parts[0]
+    feat.Label = "%s (offset source)" % obj.Label
+    try:
+        feat.ViewObject.Visibility = False
+    except Exception:
+        pass
+    doc.recompute()
+    return feat
+
+
 def offset(doc, obj, dist, inside=False, sharp=False, keep_original_visible=True):
     """2D offset. Outside grows closed shapes; open paths get an outline around them. Parametric
     (Part::Offset2D) except for a lone straight line, which gets a plain slot-shaped outline."""
@@ -465,13 +499,18 @@ def offset(doc, obj, dist, inside=False, sharp=False, keep_original_visible=True
         doc.recompute()
         return feat
     o = doc.addObject("Part::Offset2D", "Offset")
-    o.Source = obj
+    o.Source = _offset_safe_source(doc, obj)
     o.Value = -dist if inside else dist
     o.Join = 2 if sharp else 0
     o.Fill = False
     o.Mode = "Pipe"
     o.Label = "%s offset of %s" % ("Inside" if inside else "Outside", obj.Label)
     doc.recompute()
+    if sharp and (o.Shape.isNull() or not o.Shape.Edges):
+        # mitred corners can fail on curvy outlines (text): fall back to rounded corners
+        o.Join = 0
+        o.Label += " (rounded corners)"
+        doc.recompute()
     if o.Shape.isNull() or not o.Shape.Edges:
         doc.removeObject(o.Name)
         raise ValueError("The offset produced nothing (inside offset larger than the shape?)")

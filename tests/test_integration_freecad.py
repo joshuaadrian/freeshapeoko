@@ -642,7 +642,7 @@ class TestPostProcessor(unittest.TestCase):
         self.assertGreater(len(post_data), 0, "export() returned empty list")
         
         # Write G-code to file
-        with open(output_file, 'w') as f:
+        with open(output_file, 'w', encoding="utf-8") as f:
             for subpart, gcode in post_data:
                 f.write(gcode)
         
@@ -650,7 +650,7 @@ class TestPostProcessor(unittest.TestCase):
         self.assertTrue(os.path.exists(output_file), "G-code file not created")
         
         # Read and verify G-code content
-        with open(output_file, 'r') as f:
+        with open(output_file, 'r', encoding="utf-8") as f:
             gcode_content = f.read()
         
         self.assertGreater(len(gcode_content), 100, "G-code output too short")
@@ -808,12 +808,12 @@ class TestImperialUnits(unittest.TestCase):
         
         # Export G-code
         post_data = post_processor.export()
-        with open(output_file, 'w') as f:
+        with open(output_file, 'w', encoding="utf-8") as f:
             for subpart, gcode in post_data:
                 f.write(gcode)
         
         # Read and verify
-        with open(output_file, 'r') as f:
+        with open(output_file, 'r', encoding="utf-8") as f:
             gcode_content = f.read()
         
         # Check for G20 (imperial)
@@ -1013,16 +1013,16 @@ class TestDrillingOperation(unittest.TestCase):
             
             # post_data is list of (subpart, gcode) tuples
             if isinstance(post_data, list):
-                with open(output_file, 'w') as f:
+                with open(output_file, 'w', encoding="utf-8") as f:
                     for subpart, gcode in post_data:
                         f.write(gcode)
             else:
                 # Fallback: write directly
-                with open(output_file, 'w') as f:
+                with open(output_file, 'w', encoding="utf-8") as f:
                     f.write(str(post_data))
             
             # Read posted G-code
-            with open(output_file, 'r') as f:
+            with open(output_file, 'r', encoding="utf-8") as f:
                 gcode_content = f.read()
             
             print(f"\n[Drilling G-code Verification]")
@@ -2277,6 +2277,54 @@ class TestVCarveWizard(unittest.TestCase):
         ops, info = vcarve.build(self.job, [text], {"vbit": "302"})
         self.assertGreater(len(ops[0].Path.Commands), 20)
         self.assertGreater(info["faces"], 1)
+
+    def test_holed_letters_never_crash_the_offset(self):
+        """Face.makeOffset2D segfaulted FreeCAD (exit 139, Apple Silicon) on holed TrueType letters
+        (B b d g p q 6 8 9 in Arial); cam_ops.safe_face rebuilds spline outlines as polylines. A native
+        crash kills the whole run, so just surviving this loop is the assertion."""
+        import vcarve
+        font = self.cam.default_font()
+        if not font:
+            self.skipTest("no font")
+        text = self.cam.make_text(self.doc, "Bbdgpq689", 20.0, font, 5, 10)
+        raw = [f for f in text.Shape.Faces]
+        self.assertGreater(len(raw), 4)
+        faces = self.cam.faces_from_objects([text])
+        self.assertEqual(len(faces), len(raw))
+        for before, after in zip(raw, faces):
+            self.assertAlmostEqual(after.Area, before.Area, delta=before.Area * 0.01)
+            self.assertEqual(len(after.Wires), len(before.Wires))
+            self.assertFalse(any(e.Curve.TypeId == "Part::GeomBSplineCurve" for e in after.Edges))
+            self.assertGreater(vcarve.inscribed_radius(after), 0.2)
+            for r in (0.1, 0.4, 1.0):
+                try:
+                    after.makeOffset2D(-r, join=0)          # raised errors are fine, a segfault is not
+                except Exception:
+                    pass
+        faces2, _open, _skipped = vcarve.split_sources([text])
+        self.assertEqual(len(faces2), len(raw))
+        self.assertFalse(any(e.Curve.TypeId == "Part::GeomBSplineCurve" for f in faces2 for e in f.Edges))
+        small = self.cam.make_text(self.doc, "g8", 20.0, font, 5, 60)
+        ops, info = vcarve.build(self.job, [small], {"vbit": "302", "use_max_depth": True, "max_depth": 1.5,
+                                                     "clear_flats": True})
+        self.assertGreater(len(ops), 1)
+        self.assertEqual(info["faces"], 2)
+
+    def test_safe_face_keeps_lines_and_arcs(self):
+        cam = self.cam
+        rect = Part.Face(Part.makePolygon([App.Vector(0, 0, 0), App.Vector(10, 0, 0), App.Vector(10, 5, 0),
+                                           App.Vector(0, 5, 0), App.Vector(0, 0, 0)]))
+        self.assertIs(cam.safe_face(rect), rect)
+        disc = Part.Face(Part.Wire(Part.makeCircle(5)))
+        self.assertIs(cam.safe_face(disc), disc)
+        pts = [App.Vector(0, 0, 0), App.Vector(10, 4, 0), App.Vector(20, 0, 0), App.Vector(10, -6, 0)]
+        spline = Part.BSplineCurve()
+        spline.buildFromPoles(pts, True, 3)              # periodic = closed blob
+        w = Part.Wire([spline.toShape()])
+        face = Part.Face(w)
+        safe = cam.safe_face(face)
+        self.assertFalse(any(e.Curve.TypeId == "Part::GeomBSplineCurve" for e in safe.Edges))
+        self.assertAlmostEqual(safe.Area, face.Area, delta=face.Area * 0.01)
 
     def test_rebuild_replaces_ops_in_place(self):
         import vcarve

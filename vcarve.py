@@ -139,7 +139,7 @@ def split_sources(objs):
                     continue        # solids: only the top faces
                 c = f.copy()
                 c.translate(App.Vector(0, 0, -c.BoundBox.ZMax))   # lay it on Z 0
-                flat.append(c)
+                flat.append(cam_ops.safe_face(c))
             faces.extend(flat)
             continue
         wires = list(shape.Wires)
@@ -158,7 +158,7 @@ def split_sources(objs):
             for f in made.Faces:
                 c = f.copy()
                 c.translate(App.Vector(0, 0, -c.BoundBox.ZMax))
-                faces.append(c)
+                faces.append(cam_ops.safe_face(c))
         except Exception as e:
             App.Console.PrintWarning("FreeShapeoko: could not make faces from closed paths: {}\n".format(e))
     return faces, open_wires, skipped

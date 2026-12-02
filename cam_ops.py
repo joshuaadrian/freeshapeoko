@@ -217,8 +217,44 @@ def rec_for(job, tool, overrides=None):
 # 2D geometry
 # ---------------------------------------------------------------------------------------
 
+_SPLINE_TYPES = ("Part::GeomBSplineCurve", "Part::GeomBezierCurve")
+
+
+def safe_face(face, deflection=0.01):
+    """A face OpenCASCADE can offset without crashing.
+
+    FreeCAD's 2D offset (Face.makeOffset2D, used for inscribed radius, flat-floor insets and rest
+    machining) segfaults on some faces whose outlines are B-spline curves, notably holed TrueType
+    letters (B b d g p q 6 8 9 in Arial) on Apple Silicon: a native crash, not a Python error, so it
+    cannot be caught. Planar faces with spline edges are therefore rebuilt from polylines
+    (`deflection` mm chord error, 0.01 mm by default), which never crashed in testing. Faces made only
+    of lines and arcs are returned unchanged.
+    """
+    import Part
+    try:
+        if face.Surface.TypeId != "Part::GeomPlane":
+            return face
+        if not any(e.Curve.TypeId in _SPLINE_TYPES for e in face.Edges):
+            return face
+        wires = []
+        for w in face.Wires:
+            pts = w.discretize(Deflection=deflection)
+            if len(pts) < 3:
+                return face
+            if pts[0].distanceToPoint(pts[-1]) > 1e-9:
+                pts.append(pts[0])
+            wires.append(Part.makePolygon(pts))
+        made = Part.makeFace(wires, "Part::FaceMakerBullseye")
+        if made.isNull() or not made.Faces or abs(made.Area - face.Area) > 0.02 * max(face.Area, 1e-9):
+            return face
+        return made.Faces[0] if len(made.Faces) == 1 else face
+    except Exception:
+        return face
+
+
 def faces_from_objects(objs):
-    """Planar faces from closed sketches / Part objects with faces (ShapeString text too)."""
+    """Planar faces from closed sketches / Part objects with faces (ShapeString text too).
+    Spline outlines are made offset-safe (see safe_face)."""
     import Part
     faces = []
     for obj in objs:
@@ -226,13 +262,13 @@ def faces_from_objects(objs):
         if shape is None or shape.isNull():
             continue
         if shape.Faces:
-            faces.extend(f.copy() for f in shape.Faces)
+            faces.extend(safe_face(f.copy()) for f in shape.Faces)
             continue
         wires = [w for w in shape.Wires if w.isClosed()]
         if wires:
             try:
                 made = Part.makeFace(wires, "Part::FaceMakerBullseye")
-                faces.extend(made.Faces)
+                faces.extend(safe_face(f) for f in made.Faces)
             except Exception as e:
                 App.Console.PrintWarning("FreeShapeoko: could not make a face from {}: {}\n".format(obj.Label, e))
     return faces

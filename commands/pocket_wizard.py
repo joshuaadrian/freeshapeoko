@@ -144,6 +144,9 @@ class PocketWizardCommand:
                                 wires = Part.sortEdges(edges)
                                 face = Part.makeFace(wires, 'Part::FaceMakerBullseye')
                             
+                            import cam_ops
+                            face = cam_ops.safe_face(face)      # spline outlines: avoid the OCC offset crash
+
                             # Create a Part::Feature to hold the face
                             face_name = f"PocketFace_{obj.Label}"
                             face_obj = doc.addObject("Part::Feature", face_name)
@@ -402,7 +405,7 @@ class PocketWizardDialog(QtGui.QDialog):
         """Load Carbide 3D tool library."""
         try:
             tools_path = freeshapeoko_path.resource_path("Resources", "tools", "carbide3d_tools.json")
-            with open(tools_path, "r") as f:
+            with open(tools_path, "r", encoding="utf-8") as f:
                 data = json.load(f)
                 return data.get("tools", [])
         except Exception as e:

@@ -313,6 +313,22 @@ class TestEditTools(DrawBase):
         with self.assertRaises(ValueError):
             self.d.offset(self.doc, ln, 2.0, inside=True)
 
+    def test_offset_of_holed_text_does_not_crash(self):
+        """OCC's 2D offset segfaults on spline glyph outlines (B b d g p q 6 8 9); drawing.offset works on a
+        polyline copy for such sources. Surviving the loop is the main assertion."""
+        font = self.cam.default_font()
+        if not font:
+            self.skipTest("no system font")
+        tx = self.cam.make_text(self.doc, "Bbdgpq&8", 20.0, font, 5, 20)
+        out = self.d.offset(self.doc, tx, 1.0)
+        self.assertGreater(self.area(out), self.area(tx))
+        inn = self.d.offset(self.doc, tx, 0.3, inside=True)
+        self.assertLess(self.area(inn), self.area(tx))
+        sharp = self.d.offset(self.doc, tx, 1.0, sharp=True)         # falls back to round corners if needed
+        self.assertTrue(sharp.Shape.Edges)
+        with self.assertRaises(ValueError):
+            self.d.offset(self.doc, tx, 6.0, inside=True)
+
     def test_array(self):
         a = self.rect(10, 10, 10, 10)
         arr = self.d.array(self.doc, a, 3, 2, 25.0, 30.0)
