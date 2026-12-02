@@ -49,6 +49,18 @@ class SimulateCommand:
             return
         if doc.mustExecute():
             doc.recompute()
+        try:
+            import sys
+            import freeshapeoko_path
+            if freeshapeoko_path.mod_path() not in sys.path:
+                sys.path.insert(0, freeshapeoko_path.mod_path())
+            import cam_ops
+            cam_ops.prune_invalid_operations(job)
+            if not any(cam_ops.operation_is_usable(op) for op in job.Operations.Group):
+                App.Console.PrintWarning("FreeShapeoko: no valid toolpaths to simulate\n")
+                return
+        except Exception as e:
+            App.Console.PrintLog("FreeShapeoko: could not prune operations: {}\n".format(e))
         _load_cam_gui()
         # The CAM simulator's renderer has no stock-color API, so color the Stock object
         # in the normal 3D view from the job's material instead.

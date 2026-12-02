@@ -1450,6 +1450,27 @@ class TestAdvancedOps(unittest.TestCase):
         self.assertNotRegex(gcode, r"G8[0-9]")
         self.assertIn("(Set router dial to", gcode)
 
+    def test_prune_invalid_operations(self):
+        cam = self.cam
+        area = cam.face_feature(self.doc, cam.faces_from_objects([self._square_sketch()]))
+        vop, _ = cam.create_vcarve(self.job, area, cam.find_tool("301"), 2.0)
+        self.assertTrue(cam.operation_is_usable(vop))
+        class _Nameless:
+            Name = None
+            Document = None
+            ToolController = None
+        self.assertFalse(cam.operation_is_usable(_Nameless()))
+        # A leftover Part object in Operations has a name but no tool controller (and a
+        # deleted object is already dropped from Group; its Name raises ReferenceError).
+        ghost = self.doc.addObject("Part::Box", "GhostOp")
+        self.job.Operations.Group = list(self.job.Operations.Group) + [ghost]
+        dropped = cam.prune_invalid_operations(self.job)
+        self.assertEqual(dropped, 1)
+        names = [op.Name for op in self.job.Operations.Group]
+        self.assertTrue(all(names))
+        self.assertIn(vop.Name, names)
+        self.assertTrue(all(cam.operation_is_usable(op) for op in self.job.Operations.Group))
+
     def test_flat_bottom_vcarve(self):
         cam = self.cam
         vop, pocket, _area = cam.create_flat_bottom_vcarve(

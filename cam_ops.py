@@ -147,14 +147,57 @@ def set_depths(op, start, final, stepdown=None):
         op.StepDown = stepdown
 
 
+def operation_is_usable(op):
+    """False if *op* was removed from the document, has no Name, or has no tool controller.
+
+    SimulatorGL.SimPlay calls PathDressup.toolController(op) -> baseOp, which does
+    ``"Dressup" in path.Name`` and TypeErrors when Name is None."""
+    try:
+        if op is None:
+            return False
+        name = op.Name
+        if not name:
+            return False
+        doc = op.Document
+        if doc is None or doc.getObject(name) is not op:
+            return False
+        tc = getattr(op, "ToolController", None)
+        if tc is None:
+            return False
+        _ = tc.Name
+        return True
+    except Exception:
+        return False
+
+
+def prune_invalid_operations(job):
+    """Drop removed / nameless operations from job.Operations.Group. Returns how many were dropped."""
+    group = list(job.Operations.Group)
+    keep = [op for op in group if operation_is_usable(op)]
+    dropped = len(group) - len(keep)
+    if dropped:
+        job.Operations.Group = keep
+        App.Console.PrintWarning(
+            "FreeShapeoko: removed {} invalid operation(s) from the Job (they cannot be simulated)\n".format(dropped)
+        )
+    return dropped
+
+
 def finalize(job, op):
     if op not in job.Operations.Group:
         job.Proxy.addOperation(op, before=None)
+    prune_invalid_operations(job)
+    try:
+        if App.GuiUp:
+            from commands.op_view import attach_job_view_provider
+            attach_job_view_provider(job)  # no-op if the Job already has a proper provider
+    except Exception as e:
+        App.Console.PrintLog("FreeShapeoko: job view provider skipped: {}\n".format(e))
     job.Document.recompute()
     try:
         if App.GuiUp:
-            from commands.op_view import repair_document
-            repair_document(job.Document)
+            from commands.op_view import attach_view_provider
+            attach_view_provider(op)
     except Exception as e:
         App.Console.PrintLog("FreeShapeoko: view provider repair skipped: {}\n".format(e))
     if len(op.Path.Commands) == 0:
@@ -344,7 +387,7 @@ def create_flat_bottom_vcarve(job, source_objs, vbit, flat_tool, max_depth_mm, s
         finalize(job, pocket)
         # clear the floor first, then let the V-bit finish the walls
         try:
-            ops = [o for o in job.Operations.Group if o not in (pocket,)]
+            ops = [o for o in job.Operations.Group if o is not pocket and operation_is_usable(o)]
             idx = ops.index(vop)
             job.Operations.Group = ops[:idx] + [pocket] + ops[idx:]
         except Exception:
