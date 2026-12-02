@@ -204,7 +204,10 @@ class FreeShapeokoWorkbench(Gui.Workbench):
                 # Show FreeShapeoko start page
                 try:
                     import start_page
-                    start_page.show_start_page()
+                    # Only show/raise the start page when no project is open,
+                    # so switching workbenches keeps the current project tab.
+                    if not App.listDocuments():
+                        start_page.show_start_page()
                     # Hide stock start page in simplified mode
                     start_page.hide_stock_start_page()
                 except Exception as e:
