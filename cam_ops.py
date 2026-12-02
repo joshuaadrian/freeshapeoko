@@ -159,9 +159,12 @@ def set_depths(op, start, final, stepdown=None):
 def _single_base(op):
     """The one object a dressup wraps (op.Base), or None. A Profile's Base is a list of (object, subs)."""
     base = getattr(op, "Base", None)
-    if base is None or isinstance(base, (list, tuple)):
+    if base is None or base is op or isinstance(base, (list, tuple)) or not hasattr(base, "Path"):
         return None
-    return base if hasattr(base, "Path") else None
+    # Same guard as post._dressup_base: Mock auto-attributes are not document objects.
+    if not isinstance(getattr(base, "Name", None), str):
+        return None
+    return base
 
 
 def tool_controller_of(op):
@@ -182,8 +185,12 @@ def shadowed_ops(ops):
     names = set()
     for op in ops:
         base = _single_base(op)
-        while base is not None:
-            names.add(base.Name)
+        seen = set()
+        while base is not None and id(base) not in seen:
+            seen.add(id(base))
+            name = getattr(base, "Name", None)
+            if isinstance(name, str):
+                names.add(name)
             base = _single_base(base)
     return {op.Name for op in ops if op.Name in names}
 

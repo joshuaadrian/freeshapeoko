@@ -271,7 +271,11 @@ def _job_label(objectslist):
 def _dressup_base(obj):
     """The single operation a dressup wraps (a Profile's Base is a list of (object, subs): not a dressup)."""
     base = getattr(obj, "Base", None)
-    if base is None or isinstance(base, (list, tuple)) or not hasattr(base, "Path"):
+    if base is None or base is obj or isinstance(base, (list, tuple)) or not hasattr(base, "Path"):
+        return None
+    # A real document object has a string Name. unittest.mock.Mock auto-creates Base, Path and
+    # Name, which used to make the dressup walk below loop forever in the CI unit tests.
+    if not isinstance(getattr(base, "Name", None), str):
         return None
     return base
 
@@ -666,8 +670,12 @@ def _export(objectslist, filename, argstring):
     shadowed = set()
     for o in objectslist:
         b = _dressup_base(o)
-        while b is not None:
-            shadowed.add(b.Name)
+        seen = set()
+        while b is not None and id(b) not in seen:
+            seen.add(id(b))
+            name = getattr(b, "Name", None)
+            if isinstance(name, str):
+                shadowed.add(name)
             b = _dressup_base(b)
 
     # Process all path objects
