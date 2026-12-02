@@ -1614,6 +1614,61 @@ class TestAdvancedOps(unittest.TestCase):
     def test_3d_finish_waterline_ocl(self):
         self._ocl_finish("waterline")
 
+    def test_finish_quality_presets(self):
+        cam = self.cam
+        self.assertAlmostEqual(cam.scallop_height(6.35, 10), 3.175 - (3.175 ** 2 - 0.3175 ** 2) ** 0.5, 6)
+        self.assertLess(cam.scallop_height(6.35, 5), cam.scallop_height(6.35, 10))
+        self.assertLess(cam.scallop_height(6.35, 10), cam.scallop_height(6.35, 20))
+        self._dome()
+        if cam.ocl_available():
+            for q, so, si in (("draft", 20, 1.0), ("fine", 5, 0.25)):
+                op, _ = cam.create_3d_finish(self.job, cam.find_tool("101"), stepover_pct=33,
+                                             sample_interval_mm=2.0, quality=q, name="F_" + q)
+                self.assertAlmostEqual(float(op.StepOver), so)
+                self.assertAlmostEqual(op.SampleInterval.Value, si)
+        op, _ = cam.create_3d_finish(self.job, cam.find_tool("101"), quality="draft", force_fallback=True,
+                                     name="F_fallback")
+        self.assertAlmostEqual(op.StepDown.Value, 1.0)
+
+    def test_3d_rough_raster(self):
+        cam = self.cam
+        if not cam.ocl_available():
+            self.skipTest("OpenCamLib not installed")
+        self._dome()
+        op, _ = cam.create_3d_rough(self.job, cam.find_tool("201"), stepdown_mm=3.0, stepover_pct=40,
+                                    stock_to_leave_mm=0.5, strategy="raster")
+        self.assertEqual(op.Proxy.__class__.__name__, "ObjectSurface")
+        self.assertEqual(op.LayerMode, "Multi-pass")
+        pts = _cut_points(op)
+        self.assertGreater(len(pts), 50)
+        zs = [p[2] for p in pts]
+        self.assertGreaterEqual(min(zs), -14.0 + 0.5 - 0.01)      # leaves 0.5 over the base plate
+        self.assertTrue(any(abs(z + 3.0) < 1e-6 for z in zs))   # first 3 mm layer clears stock above the dome
+        centre = [p for p in pts if (p[0] - 50) ** 2 + (p[1] - 50) ** 2 < 16]
+        self.assertTrue(centre and all(p[2] >= -5.0 + 0.5 - 0.35 for p in centre), centre[:5])
+        self.assertIn("G1", _post_gcode(self.job, self.test_dir))
+
+    def test_undercut_detection(self):
+        cam = self.cam
+        dome = Part.makeBox(100, 100, 6, App.Vector(0, 0, -20)).fuse(
+            Part.makeSphere(25, App.Vector(50, 50, -30)).common(
+                Part.makeBox(100, 100, 14, App.Vector(0, 0, -14)))).removeSplitter()
+        self.assertEqual(cam.find_undercuts([dome]), [])
+        self.assertEqual(cam.undercut_warning([dome]), "")
+        self.assertEqual(cam.find_undercuts([Part.makeBox(10, 10, 10)]), [])
+        # mushroom: 20x20 stem with a 60x60 cap on top -> the cap's underside is an undercut
+        mush = Part.makeBox(20, 20, 10, App.Vector(20, 20, 0)).fuse(
+            Part.makeBox(60, 60, 5, App.Vector(0, 0, 10))).removeSplitter()
+        found = cam.find_undercuts([mush])
+        self.assertEqual(len(found), 1)
+        self.assertAlmostEqual(found[0]["area"], 3600 - 400, 1)
+        self.assertAlmostEqual(found[0]["z"], 10.0, 3)
+        # an overhanging ball (lower hemisphere faces down)
+        ball = Part.makeBox(40, 40, 5).fuse(Part.makeSphere(8, App.Vector(20, 20, 15))).fuse(
+            Part.makeCylinder(2, 10, App.Vector(20, 20, 5))).removeSplitter()
+        self.assertTrue(cam.find_undercuts([ball]))
+        self.assertIn("Undercut warning", cam.undercut_warning([mush]))
+
     def test_3d_finish(self):
         cam = self.cam
         self._dome()

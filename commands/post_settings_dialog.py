@@ -49,9 +49,9 @@ class PostSettingsDialog(QtGui.QDialog):
         form.addRow("Decimal places:", self.precision)
 
         self.safe_z = QtGui.QDoubleSpinBox()
-        self.safe_z.setDecimals(3)
+        self.safe_z.setDecimals(4)
         self.safe_z.setRange(0.0, 1000.0)
-        self.safe_z.setSuffix(" " + self.um.get_unit_label())
+        self.safe_z.setSuffix(" " + self.um.get_unit_label().strip())
         self.safe_z.setToolTip("Height for retracts at the start, the end, and tool changes")
         form.addRow("Safe Z:", self.safe_z)
 
@@ -103,7 +103,7 @@ class PostSettingsDialog(QtGui.QDialog):
             "tool_change": self.tool_change.currentData(),
             "extension": self.ext.currentData(),
             "precision": self.precision.value(),
-            "safe_z_mm": self.um.display_to_mm(self.safe_z.value()),
+            "safe_z_mm": round(self.um.display_to_mm(self.safe_z.value()), 2),
             "line_numbers": self.line_numbers.isChecked(),
             "comments": self.comments.isChecked(),
             "return_home": self.return_home.isChecked(),

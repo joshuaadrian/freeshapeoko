@@ -560,7 +560,58 @@ def model_zmin(job):
     return max(min(zs), stock_z) if zs else stock_z
 
 
+def find_undercuts(shapes, nz_limit=-0.02, z_tol=0.05, min_area_mm2=1.0):
+    """Faces a 3-axis bit can't reach from above: their surface normal points down (nz < nz_limit)
+    and they sit above the part's own bottom (a flat underside resting on the table is fine).
+    `shapes` are Part shapes or objects with .Shape. Returns [{"index", "area", "z"}] sorted by
+    area, largest first. Curved faces are sampled on a 5x5 grid; planar ones use one normal."""
+    out = []
+    for s in shapes:
+        shape = getattr(s, "Shape", s)
+        if shape is None or shape.isNull() or not shape.Faces:
+            continue
+        zmin = shape.BoundBox.ZMin
+        for i, f in enumerate(shape.Faces):
+            if f.Area < min_area_mm2 or f.BoundBox.ZMax <= zmin + z_tol:
+                continue
+            u0, u1, v0, v1 = f.ParameterRange
+            planar = f.Surface.__class__.__name__ == "Plane"
+            steps = [0.5] if planar else [0.1, 0.3, 0.5, 0.7, 0.9]
+            down = False
+            for a in steps:
+                for b in steps:
+                    u, v = u0 + (u1 - u0) * a, v0 + (v1 - v0) * b
+                    try:
+                        if not planar and not f.isPartOfDomain(u, v):
+                            continue
+                        n = f.normalAt(u, v)
+                        z = f.valueAt(u, v).z if not planar else f.CenterOfMass.z
+                    except Exception:
+                        continue
+                    if n.z < nz_limit and z > zmin + z_tol:
+                        down = True
+                        break
+                if down:
+                    break
+            if down:
+                out.append({"index": i, "area": f.Area, "z": f.CenterOfMass.z})
+    return sorted(out, key=lambda d: -d["area"])
+
+
+def undercut_warning(shapes):
+    """One-line user warning for find_undercuts(), or "" when the part is fully reachable."""
+    found = find_undercuts(shapes)
+    if not found:
+        return ""
+    area = sum(d["area"] for d in found)
+    return ("Undercut warning: %d face(s), about %.0f mm\u00b2, face downward and can't be reached "
+            "from above. A 3-axis machine leaves material under them (and the toolpath treats them "
+            "as solid down to the table). Flip the part and machine a second side if you need them."
+            % (len(found), area))
+
+
 ROUGH_TOLERANCE_MM = 0.2
+ROUGH_STRATEGIES = ("adaptive", "raster")
 
 
 def rough_stepdown(tool, rec):
@@ -573,13 +624,32 @@ def rough_stepdown(tool, rec):
 
 def create_3d_rough(job, tool, final_depth_mm=None, stepdown_mm=None, stepover_pct=None,
                     stock_to_leave_mm=0.5, name="Rough3D", feed=None, plunge=None,
-                    tolerance_mm=ROUGH_TOLERANCE_MM):
-    """Model-aware adaptive clearing of everything above the model, leaving stock_to_leave.
-    Tolerance 0.2 mm (Adaptive's default 0.1 doubles the move count and is far finer than the
-    0.5 mm left for finishing); step-down defaults to rough_stepdown()."""
-    import Path.Op.Adaptive as PathAdaptive
+                    tolerance_mm=ROUGH_TOLERANCE_MM, strategy="adaptive", sample_interval_mm=1.0):
+    """Rough everything above the model, leaving stock_to_leave.
+
+    strategy="adaptive": model-aware Adaptive clearing (constant engagement, any bit). Tolerance
+        0.2 mm (Adaptive's default 0.1 doubles the move count and is far finer than the 0.5 mm
+        left for finishing); step-down defaults to rough_stepdown().
+    strategy="raster": OpenCamLib Surface op in Multi-pass mode with a flat end mill -- zig-zag
+        passes layer by layer, dropped onto the model (gouge-free), DepthOffset = stock to leave.
+        Simple and predictable; the leave is measured vertically, so steep walls keep less.
+        Needs OpenCamLib; falls back to adaptive without it."""
     rec = rec_for(job, tool, {"feed_mm_min": feed, "plunge_mm_min": plunge})
     tc = get_or_create_tc(job, tool, rec)
+    final = final_depth_mm if final_depth_mm is not None else model_zmin(job)
+    if (strategy or "adaptive").lower() == "raster" and ocl_available():
+        import Path.Op.Surface as PathSurface
+        op = new_op(PathSurface.Create, name, job, tc)
+        op.ScanType = "Planar"
+        op.CutPattern = "ZigZag"
+        op.LayerMode = "Multi-pass"
+        op.BoundBox = "Stock"
+        op.StepOver = float(stepover_pct or rec["stepover_pct"])
+        op.SampleInterval = float(sample_interval_mm)
+        op.DepthOffset = float(stock_to_leave_mm)
+        set_depths(op, 0.0, -abs(final), stepdown_mm or rough_stepdown(tool, rec))
+        return finalize(job, op), rec
+    import Path.Op.Adaptive as PathAdaptive
     op = new_op(PathAdaptive.Create, name, job, tc)
     op.OperationType = "Clearing"
     op.Side = "Outside"
@@ -588,18 +658,34 @@ def create_3d_rough(job, tool, final_depth_mm=None, stepdown_mm=None, stepover_p
     op.StockToLeave = float(stock_to_leave_mm)
     op.ZStockToLeave = float(stock_to_leave_mm)
     op.Tolerance = float(tolerance_mm)
-    final = final_depth_mm if final_depth_mm is not None else model_zmin(job)
     set_depths(op, 0.0, -abs(final), stepdown_mm or rough_stepdown(tool, rec))
     return finalize(job, op), rec
 
 
 FINISH_METHODS = ("surface", "waterline", "adaptive")
 
+# 3D finish quality presets: stepover (% of bit diameter, Surface), sample interval along each
+# pass, and contour spacing (Waterline / fallback). Finer = smoother and slower.
+FINISH_QUALITY = {
+    "draft":  {"label": "Draft",  "stepover_pct": 20.0, "sample_interval_mm": 1.0,  "stepdown_mm": 1.0},
+    "normal": {"label": "Normal", "stepover_pct": 10.0, "sample_interval_mm": 0.5,  "stepdown_mm": 0.5},
+    "fine":   {"label": "Fine",   "stepover_pct": 5.0,  "sample_interval_mm": 0.25, "stepdown_mm": 0.25},
+}
+
+
+def scallop_height(diameter_mm, stepover_pct):
+    """Cusp height a ball-nose leaves on a flat area between passes: R - sqrt(R^2 - (s/2)^2)."""
+    import math
+    r = diameter_mm / 2.0
+    half = min(diameter_mm * stepover_pct / 100.0 / 2.0, r)
+    return r - math.sqrt(r * r - half * half)
+
 
 def create_3d_finish(job, tool, final_depth_mm=None, stepdown_mm=0.5, stepover_pct=10,
                      name="Finish3D", feed=None, plunge=None, force_fallback=False, method="surface",
-                     sample_interval_mm=0.5, cut_pattern="ZigZag"):
-    """3D finishing with a ball-nose bit.
+                     sample_interval_mm=0.5, cut_pattern="ZigZag", quality=None):
+    """3D finishing with a ball-nose bit. quality="draft"|"normal"|"fine" (FINISH_QUALITY)
+    overrides stepover, sample interval and step-down.
 
     method="surface"   : FreeCAD Surface op, OCL drop-cutter raster (stepover % of the bit,
                          sample interval along each line) -- best for gentle slopes/organic shapes.
@@ -608,6 +694,10 @@ def create_3d_finish(job, tool, final_depth_mm=None, stepdown_mm=0.5, stepover_p
     Both need OpenCamLib. Without it (or with force_fallback / method="adaptive") it uses
     model-aware Adaptive profiling at a fine step-down (waterline-style; treats the ball as a
     flat bit, so it leaves scallops on shallow slopes)."""
+    if quality:
+        q = FINISH_QUALITY[quality.lower()]
+        stepover_pct, sample_interval_mm, stepdown_mm = (q["stepover_pct"], q["sample_interval_mm"],
+                                                          q["stepdown_mm"])
     rec = rec_for(job, tool, {"feed_mm_min": feed, "plunge_mm_min": plunge})
     tc = get_or_create_tc(job, tool, rec)
     final = final_depth_mm if final_depth_mm is not None else model_zmin(job)

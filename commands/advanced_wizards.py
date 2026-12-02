@@ -302,13 +302,41 @@ class AddTextCommand(_Base):
             _error("Add text", e)
 
 
-def _model_from_selection(job, sel):
-    obj = None
+def _fmt(value, places):
+    return ("%.*f" % (places, value))
+
+
+def _selected_model(sel):
     for o in sel:
         if o.isDerivedFrom("Mesh::Feature") or (o.isDerivedFrom("Part::Feature") and o.Shape.Solids):
-            obj = o
-            break
-    return cam_ops.prepare_3d_model(job, obj)
+            return o
+    return None
+
+
+def _model_from_selection(job, sel):
+    return cam_ops.prepare_3d_model(job, _selected_model(sel))
+
+
+def _undercut_note(d, job, sel):
+    """Red warning row in a 3D wizard when the model has faces a 3-axis bit can't reach."""
+    try:
+        obj = _selected_model(sel)
+        if obj is not None and obj.isDerivedFrom("Part::Feature"):
+            shapes = [obj.Shape]
+        else:
+            shapes = [m.Shape for m in cam_ops.model_objects(job) if hasattr(m, "Shape")
+                      and not m.Name.startswith(cam_ops.PLACEHOLDER_PREFIX)]
+        msg = cam_ops.undercut_warning(shapes)
+    except Exception as e:
+        App.Console.PrintLog("FreeShapeoko: undercut check skipped: %s\n" % e)
+        return ""
+    if msg:
+        lab = QtGui.QLabel(msg)
+        lab.setWordWrap(True)
+        lab.setStyleSheet("color: #b00020; font-weight: bold;")
+        d.form.addRow(lab)
+        App.Console.PrintWarning("FreeShapeoko: " + msg + "\n")
+    return msg
 
 
 class Rough3DCommand(_Base):
@@ -321,7 +349,14 @@ class Rough3DCommand(_Base):
         d = WizardDialog(self.menu, "Select your 3D model (solid or mesh) before starting. Removes "
                          "material above the model in layers and leaves stock for the finish pass.", job)
         d.stepdown_fn = cam_ops.rough_stepdown      # deeper layers than a full-slot cut: far fewer moves
+        _undercut_note(d, job, sel)
         d.add_tool("rough", "Roughing bit:", ("EndMill",), "201", primary=True)
+        if cam_ops.ocl_available():
+            d.add_combo("strategy", "Strategy:", [("Adaptive clearing (constant engagement)", "adaptive"),
+                                                  ("Raster layers (OpenCamLib drop cutter)", "raster")],
+                        "Adaptive keeps the bit load even and is the default. Raster cuts zig-zag "
+                        "layers dropped onto the model: simple and predictable, stock to leave is "
+                        "measured vertically so steep walls keep less.")
         d.add_len("stepdown", "Stepdown:", 1.5, "Layer depth. Fewer, deeper layers mean far fewer moves "
                   "(1 mm layers can make 100k+ moves on a large part)", minimum=0.0)
         d.add_pct("stepover", "Stepover:", 40)
@@ -333,8 +368,9 @@ class Rough3DCommand(_Base):
         try:
             _model_from_selection(job, sel)
             feed, plunge = d.feeds()
+            strategy = d.v("strategy") if "strategy" in d.fields else "adaptive"
             op, _ = cam_ops.create_3d_rough(job, d.tool("rough"), None, d.v("stepdown"), d.v("stepover"),
-                                            d.v("leave"), feed=feed, plunge=plunge)
+                                            d.v("leave"), feed=feed, plunge=plunge, strategy=strategy)
             _done([op])
         except Exception as e:
             _error("3D rough", e)
@@ -353,7 +389,12 @@ class Finish3DCommand(_Base):
                  "Select your 3D model first. OpenCamLib is not installed, so FreeCAD's Surface and "
                  "Waterline ops are unavailable; uses waterline-style contours instead.")
         d = WizardDialog(self.menu, intro, job)
+        _undercut_note(d, job, sel)
         d.add_tool("ball", "Ball-nose bit:", ("BallEnd",), "101", primary=True)
+        quality = d.add_combo("quality", "Quality:", [(q["label"], k) for k, q in cam_ops.FINISH_QUALITY.items()]
+                              + [("Custom", "custom")],
+                              "Draft 20 % stepover / 1 mm samples, Normal 10 % / 0.5 mm, Fine 5 % / 0.25 mm. "
+                              "Editing the numbers below switches to Custom.")
         if has_ocl:
             d.add_combo("method", "Method:", [("Surface (raster, drop cutter)", "surface"),
                                               ("Waterline (contours)", "waterline")])
@@ -363,11 +404,53 @@ class Finish3DCommand(_Base):
                       minimum=0.0)
         d.add_len("stepdown", "Stepdown (contour spacing):", 0.5, "Used by Waterline / contours", minimum=0.0)
         d.add_pct("stepover", "Stepover:", 10, "Percent of bit diameter (Surface)")
+        scallop = QtGui.QLabel("")
+        d.form.addRow("Scallop height:", scallop)
         d.add_feeds()
         d.finish()
-        # finishing uses fine steps: don't let the roughing depth-per-pass overwrite them
-        d.fields["stepdown"][1].setValue(d.um.mm_to_display(0.5))
-        d.fields["stepover"][1].setValue(10)
+        state = {"applying": False}
+
+        def update_scallop(*_a):
+            try:
+                dia = (d.tool("ball") or {}).get("geometry", {}).get("diameter", 6.35)
+                h = cam_ops.scallop_height(dia, d.v("stepover"))
+                scallop.setText("%s %s on flat areas (ball %s %s)" % (
+                    _fmt(d.um.mm_to_display(h), 4), d.um.get_unit_label().strip(),
+                    _fmt(d.um.mm_to_display(dia), 3), d.um.get_unit_label().strip()))
+            except Exception:
+                scallop.setText("")
+
+        def apply_quality(*_a):
+            key = quality.currentData()
+            if key not in cam_ops.FINISH_QUALITY:
+                return
+            q = cam_ops.FINISH_QUALITY[key]
+            state["applying"] = True
+            try:
+                # finishing uses fine steps: don't let the roughing depth-per-pass overwrite them
+                d.fields["stepdown"][1].setValue(d.um.mm_to_display(q["stepdown_mm"]))
+                d.fields["stepover"][1].setValue(q["stepover_pct"])
+                if "sample" in d.fields:
+                    d.fields["sample"][1].setValue(d.um.mm_to_display(q["sample_interval_mm"]))
+            finally:
+                state["applying"] = False
+            update_scallop()
+
+        def to_custom(*_a):
+            if not state["applying"]:
+                quality.setCurrentIndex(quality.count() - 1)
+            update_scallop()
+
+        quality.setCurrentIndex(list(cam_ops.FINISH_QUALITY).index("normal"))
+        apply_quality()
+        quality.currentIndexChanged.connect(apply_quality)
+        for key in ("stepdown", "stepover", "sample"):
+            if key in d.fields:
+                d.fields[key][1].valueChanged.connect(to_custom)
+        try:
+            d.tool_boxes["ball"][0].currentIndexChanged.connect(update_scallop)
+        except Exception:
+            pass
         if not d.exec_():
             return
         try:

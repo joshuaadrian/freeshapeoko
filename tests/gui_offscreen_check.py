@@ -1,6 +1,6 @@
 """GUI-mode smoke check (run by hand, not part of run_tests).
 
-  FS_CASE=new|old|vcarve QT_QPA_PLATFORM=offscreen \\
+  FS_CASE=new|old|vcarve|wizards QT_QPA_PLATFORM=offscreen \\
     /Applications/FreeCAD.app/Contents/MacOS/FreeCAD tests/gui_offscreen_check.py
 
 Results go to /tmp/fsgui5.out (offscreen GL cannot paint, so repaint/updateGui are stubbed).
@@ -8,6 +8,9 @@ Results go to /tmp/fsgui5.out (offscreen GL cannot paint, so repaint/updateGui a
 vcarve: old-style Job (no view provider) -> save/reopen (Proxy becomes int) -> repair once
 -> Flat-bottom V-carve -> no updateData exceptions, no second Job repair, toolController
 works on every remaining op, prune drops a dangling op.
+
+wizards: 3D Rough / 3D Finish wizards on an undercut model (warning row, quality presets,
+scallop label, strategy combo) and the Post Settings dialog's sender presets.
 """
 import os, sys, traceback
 LOG = open("/tmp/fsgui5.out", "w")
@@ -119,6 +122,59 @@ try:
         assert dropped >= 1
         _dressup_ok(job, "VPRUNE")
         P("VOK")
+    elif which == "wizards":
+        import Part, cam_ops
+        from PySide import QtGui
+        from commands.new_project import NewProjectCommand
+        import commands.advanced_wizards as aw
+        from commands.post_settings_dialog import PostSettingsDialog
+        import post_settings
+        doc = App.newDocument("WizT"); App.setActiveDocument("WizT")
+        job = NewProjectCommand()._create_job_with_stock(doc, {"length": 100, "width": 100, "height": 20})
+        mush = Part.makeBox(20, 20, 10, App.Vector(40, 40, -20)).fuse(
+            Part.makeBox(60, 60, 5, App.Vector(20, 20, -10))).removeSplitter()
+        m = doc.addObject("Part::Feature", "Mushroom"); m.Shape = mush; doc.recompute()
+        seen = {}
+        def fake_exec(self):
+            labels = [w.text() for w in self.findChildren(QtGui.QLabel)]
+            seen.setdefault("undercut", []).append(any("Undercut warning" in t for t in labels))
+            if "quality" in self.fields:
+                q = self.fields["quality"][1]
+                seen["normal_stepover"] = self.v("stepover")
+                q.setCurrentIndex(list(cam_ops.FINISH_QUALITY).index("fine"))
+                seen["fine"] = (self.v("stepover"), self.v("sample") if "sample" in self.fields else None,
+                                self.v("stepdown"), q.currentData())
+                seen["scallop"] = [t for t in labels if " on flat areas" in t] or \
+                    [w.text() for w in self.findChildren(QtGui.QLabel) if " on flat areas" in w.text()]
+                self.fields["stepover"][1].setValue(7)
+                seen["after_edit"] = q.currentData()
+            if "strategy" in self.fields:
+                c = self.fields["strategy"][1]
+                seen["strategies"] = [c.itemData(i) for i in range(c.count())]
+                c.setCurrentIndex(1)
+            return 1
+        aw.WizardDialog.exec_ = fake_exec
+        aw.Rough3DCommand().run(job, [m])
+        aw.Finish3DCommand().run(job, [m])
+        ops = list(job.Operations.Group)
+        P("WIZ seen", seen)
+        P("WIZ ops", [(o.Name, type(o.Proxy).__name__, len(o.Path.Commands)) for o in ops])
+        assert all(seen["undercut"]) and len(seen["undercut"]) == 2
+        assert seen["normal_stepover"] == 10 and seen["fine"][0] == 5 and seen["after_edit"] == "custom"
+        assert seen["strategies"] == ["adaptive", "raster"]
+        assert type(ops[0].Proxy).__name__ == "ObjectSurface" and ops[0].LayerMode == "Multi-pass"
+        dlg = PostSettingsDialog(post_settings.preset("carbide_motion"))
+        dlg._select(dlg.sender, "ugs")
+        s1 = dlg.settings()
+        P("POSTDLG ugs ->", s1)
+        assert s1["tool_change"] == "pause" and s1["extension"] == ".gcode"
+        dlg._select(dlg.sender, "carbide_motion")
+        s2 = dlg.settings()
+        P("POSTDLG carbide ->", s2)
+        assert s2["tool_change"] == "m6" and s2["extension"] == ".nc"
+        exceptions = [l for l in open("/tmp/fsgui5.out") if "Traceback" in l or "Error" in l]
+        P("WIZ exceptions:", exceptions or "none")
+        P("WOK")
     elif which == "new":
         import Part, cam_ops
         from commands.new_project import NewProjectCommand

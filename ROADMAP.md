@@ -212,7 +212,7 @@ The first release establishes the core infrastructure:
   - Leave stock for finishing
   - Avoid air cutting
   
-- [ ] **Strategy selection**
+- [x] **Strategy selection** ✅ (3D Rough: Adaptive or Raster layers via OpenCamLib; 3D Finish: Surface raster or Waterline. OCL Waterline only traces one contour per layer, so it is offered for finishing, not roughing)
   - Adaptive (Shapeoko's strength)
   - Waterline (for certain geometries)
   - Raster (simple but effective)
@@ -225,7 +225,7 @@ The first release establishes the core infrastructure:
   - Multi-axis strategies (3+2, full 3D) — not planned yet (3-axis only)
   - Optimize for Shapeoko's rigidity
   
-- [ ] **Quality presets**
+- [x] **Quality presets** ✅ (3D Finish: Draft/Normal/Fine set stepover, sample interval and contour spacing; scallop height shown live. No Ultra or rendered finish preview yet)
   - Fast/Normal/Fine/Ultra (time vs. quality tradeoff)
   - Preview expected surface finish
   - Scallop height calculation
@@ -242,7 +242,7 @@ The first release establishes the core infrastructure:
   - Automatically avoid already-cleared areas
   - Multi-tool strategies (large roughing, small detail)
   
-- [ ] **Undercut detection**
+- [x] **Undercut detection** ✅ (downward-facing faces above the part's bottom are flagged in red in both 3D wizards; no automatic reorientation)
   - Warn about unreachable geometry
   - Suggest tool changes or reorientation
 
