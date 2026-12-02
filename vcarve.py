@@ -456,8 +456,11 @@ def build(job, sources, settings, name="VCarve", vbit=None, flat_tool=None, inse
             stock_top = job.Stock.Shape.BoundBox.ZMax
             clearance = ops[0].ClearanceHeight.Value if ops else stock_top + 5.0
             safe = ops[0].SafeHeight.Value if ops else stock_top + 3.0
+            # with a start depth the stock above it may still be there: rapid only to 1 mm over the stock top
+            approach = stock_top + 1.0 if start > 0 else None
             lines, depths = cam_ops.vcarve_wall_gcode(area_faces, vbit, depth, s["wall_stepdown"] or 1.0,
-                                                      top, clearance, safe, tc.HorizFeed.Value, tc.VertFeed.Value)
+                                                      top, clearance, safe, tc.HorizFeed.Value, tc.VertFeed.Value,
+                                                      approach_z=approach)
             if lines:
                 walls = cam_ops.new_op(PathCustom.Create, name + "_Walls", job, tc)
                 walls.Source = "Text"

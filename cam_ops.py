@@ -663,20 +663,23 @@ def _signed_area(pts):
     return 0.5 * sum(pts[k][0] * pts[k + 1][1] - pts[k + 1][0] * pts[k][1] for k in range(len(pts) - 1))
 
 
-def vcarve_wall_gcode(faces, vbit, max_depth_mm, stepdown_mm, top_z, clearance_z, safe_z, hfeed, vfeed):
+def vcarve_wall_gcode(faces, vbit, max_depth_mm, stepdown_mm, top_z, clearance_z, safe_z, hfeed, vfeed,
+                      approach_z=None):
     """Continuous contour passes for the walls of a flat-bottom V-carve.
 
     The V-bit tip rides the outline inset by d*tan(angle/2) (+ tip radius) at Z=-d, so the cone
     flank lies exactly on the sloped wall plane. Passes step down to max depth; the last pass at
     full depth leaves a smooth plane that meets the flat floor (no medial-axis spokes). Outer
     loops run counter-clockwise and islands clockwise (climb with a clockwise spindle).
-    top_z is the Z the carve starts from (stock top, or the start depth below it).
+    top_z is the Z the carve starts from (stock top, or the start depth below it). approach_z is where the
+    rapid down stops before the feed plunge (default 1 mm above top_z; give a Z above the stock top when
+    the material above a start depth is not cut away, e.g. an inlay plug).
     Returns (gcode_lines, pass_depths)."""
     tan_a, tip_r, _reach = vbit_limits(vbit)
     n = max(1, int(math.ceil(max_depth_mm / max(stepdown_mm, 0.05) - 1e-9)))
     depths = [max_depth_mm * (k + 1) / n for k in range(n)]
     lines = []
-    approach = top_z + 1.0
+    approach = top_z + 1.0 if approach_z is None else approach_z
     for d in depths:
         inset = d * tan_a + tip_r
         loops = []
