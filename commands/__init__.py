@@ -18,6 +18,7 @@ try:
     import commands.pocket_wizard
     import commands.drilling_wizard
     import commands.vcarve_wizard
+    import commands.advanced_wizards
     import commands.post_gcode
     import commands.simulate
     import commands.toolbar_visibility
@@ -38,8 +39,11 @@ def get_toolbar_commands():
         "FreeShapeoko_ImportArtwork",
         "FreeShapeoko_Contour",
         "FreeShapeoko_Pocket",
+        "FreeShapeoko_Adaptive",
         "FreeShapeoko_Drilling",
         "FreeShapeoko_VCarveWizard",
+        "FreeShapeoko_FlatVCarve",
+        "FreeShapeoko_AddText",
         "Separator",
         "FreeShapeoko_3DRoughWizard",
         "FreeShapeoko_3DFinishWizard",
@@ -63,11 +67,14 @@ def get_menu_commands():
         "FreeShapeoko_ImportArtwork",
         "FreeShapeoko_Contour",
         "FreeShapeoko_Pocket",
+        "FreeShapeoko_Adaptive",
         "FreeShapeoko_Drilling",
         "FreeShapeoko_VCarveWizard",
+        "FreeShapeoko_FlatVCarve",
+        "FreeShapeoko_AddText",
         "Separator",
-        ["3D Rough Wizard (Coming Soon)", "FreeShapeoko_3DRoughWizard"],
-        ["3D Finish Wizard (Coming Soon)", "FreeShapeoko_3DFinishWizard"],
+        "FreeShapeoko_3DRoughWizard",
+        "FreeShapeoko_3DFinishWizard",
         "Separator",
         "FreeShapeoko_Simulate",
         "FreeShapeoko_PostGcode",
