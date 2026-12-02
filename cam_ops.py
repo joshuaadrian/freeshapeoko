@@ -358,6 +358,25 @@ def create_vcarve(job, area_feat, vbit, max_depth_mm, name="VCarve", feed=None, 
     return finalize(job, op), rec
 
 
+def create_pocket(job, source_objs, tool, depth_mm, stepdown_mm=None, stepover_pct=None,
+                  name="Pocket", feed=None, plunge=None):
+    """2D PocketShape of closed sketches, faces or text (ShapeString)."""
+    import Path.Op.PocketShape as PathPocketShape
+    faces = faces_from_objects(source_objs)
+    if not faces:
+        raise RuntimeError("Select closed sketches, faces or text for pocketing")
+    area = face_feature(job.Document, faces, name + "Area")
+    if area is None:
+        raise RuntimeError("No pocketable faces found")
+    rec = rec_for(job, tool, {"feed_mm_min": feed, "plunge_mm_min": plunge})
+    tc = get_or_create_tc(job, tool, rec)
+    op = new_op(PathPocketShape.Create, name, job, tc)
+    op.Base = face_base(area)
+    set_depths(op, 0.0, -abs(depth_mm), stepdown_mm or rec["depth_per_pass_mm"])
+    op.StepOver = int(round(stepover_pct or rec["stepover_pct"]))
+    return finalize(job, op), rec
+
+
 def flat_bottom_inset(max_depth_mm, vbit):
     """How far the V-bit wall is inset from the outline at the flat floor."""
     angle = float(vbit.get("geometry", {}).get("angle", 90))
@@ -477,6 +496,14 @@ FONT_CANDIDATES = [
 
 
 def default_font():
+    """Last-used or Arial Bold if present, else the first known candidate."""
+    try:
+        import fonts
+        path = fonts.default_font_path()
+        if path:
+            return path
+    except Exception:
+        pass
     for f in FONT_CANDIDATES:
         if os.path.exists(f):
             return f
@@ -488,11 +515,53 @@ def make_text(doc, text, size_mm=25.0, font_file=None, x=0.0, y=0.0):
     import Draft
     font_file = font_file or default_font()
     if not font_file:
-        raise RuntimeError("No font file found; choose a .ttf font")
+        raise RuntimeError("No font file found; choose a .ttf, .otf or .ttc font")
     ss = Draft.make_shapestring(String=text, FontFile=font_file, Size=size_mm, Tracking=0)
     ss.Placement = App.Placement(App.Vector(x, y, 0), App.Rotation())
     doc.recompute()
     return ss
+
+
+def create_text_toolpath(job, text_obj, mode, vbit=None, flat_tool=None, depth_mm=3.0,
+                         stepdown_mm=None, wall_stepdown_mm=1.0, stepover_pct=None,
+                         feed=None, plunge=None):
+    """V-carve, flat-bottom V-carve, or pocket on a ShapeString. Returns the operations created.
+
+    mode is 'vcarve', 'flat_vcarve', 'pocket', or 'none'. Already calls prune_invalid_operations
+    and recompute via finalize(); this also prunes and recomputes once more so Simulate is ready.
+    """
+    if not mode or mode == "none":
+        return []
+    if job is None:
+        raise RuntimeError("Create a job first (New Project) before adding a toolpath")
+    ops = []
+    if mode == "vcarve":
+        if vbit is None:
+            raise RuntimeError("Choose a V-bit")
+        area = face_feature(job.Document, faces_from_objects([text_obj]), "TextArea")
+        if area is None:
+            raise RuntimeError("The text has no filled faces to carve")
+        op, _rec = create_vcarve(job, area, vbit, depth_mm, feed=feed, plunge=plunge)
+        ops = [op]
+    elif mode == "flat_vcarve":
+        if vbit is None or flat_tool is None:
+            raise RuntimeError("Choose a V-bit and a floor-clearing end mill")
+        vop, pocket, _area = create_flat_bottom_vcarve(
+            job, [text_obj], vbit, flat_tool, depth_mm, stepdown_mm,
+            stepover_pct=stepover_pct, wall_stepdown_mm=wall_stepdown_mm or 1.0)
+        ops = [pocket, vop]
+    elif mode == "pocket":
+        endmill = flat_tool
+        if endmill is None:
+            raise RuntimeError("Choose an end mill")
+        op, _rec = create_pocket(job, [text_obj], endmill, depth_mm, stepdown_mm, stepover_pct,
+                                 feed=feed, plunge=plunge)
+        ops = [op]
+    else:
+        raise RuntimeError("Unknown toolpath mode: {}".format(mode))
+    prune_invalid_operations(job)
+    job.Document.recompute()
+    return ops
 
 
 # ---------------------------------------------------------------------------------------

@@ -417,6 +417,16 @@ class PreferencesManager:
         self._preferences["last_router"] = router_id
         self.save()
 
+    def get_last_font_file(self):
+        """Last font file chosen in the Add Text wizard."""
+        self.load()
+        return self._preferences.get("last_font_file") or ""
+
+    def set_last_font_file(self, path):
+        self.load()
+        self._preferences["last_font_file"] = path or ""
+        self.save()
+
     def get_simplified_toolbars(self):
         """Check if simplified toolbar mode is enabled."""
         self.load()

@@ -1549,6 +1549,125 @@ class TestAdvancedOps(unittest.TestCase):
         vop, _ = cam.create_vcarve(self.job, area, cam.find_tool("302"), 3.0)
         self.assertGreater(len(vop.Path.Commands), 0)
 
+    def test_installed_font_scan(self):
+        """scan_installed_fonts returns labeled entries whose files still exist."""
+        import fonts
+        fonts.clear_font_cache()
+        entries = fonts.scan_installed_fonts()
+        self.assertGreater(len(entries), 0)
+        for face in entries:
+            self.assertTrue(os.path.isfile(face["path"]), face)
+            self.assertTrue(face.get("label"))
+            self.assertTrue(face.get("family"))
+            if face["path"].lower().endswith(".ttc"):
+                self.assertEqual(int(face.get("face_index") or 0), 0)
+            self.assertFalse((face.get("label") or "").startswith("."))
+            self.assertFalse((face.get("family") or "").startswith("."))
+        path = fonts.default_font_path()
+        self.assertTrue(path and os.path.isfile(path), path)
+        arial_bold = "/System/Library/Fonts/Supplemental/Arial Bold.ttf"
+        last = fonts.last_font_file()
+        if last and os.path.isfile(last):
+            self.assertEqual(os.path.realpath(path), os.path.realpath(last))
+        elif os.path.isfile(arial_bold):
+            self.assertEqual(os.path.realpath(path), os.path.realpath(arial_bold))
+
+    def test_font_name_table_reader(self):
+        """Pure-Python name table reader agrees with fontTools on Arial Bold."""
+        import fonts
+        path = "/System/Library/Fonts/Supplemental/Arial Bold.ttf"
+        if not os.path.isfile(path):
+            entries = fonts.scan_installed_fonts()
+            if not entries:
+                self.skipTest("no system font")
+            path = entries[0]["path"]
+        pure = fonts.faces_pure(path)
+        self.assertGreater(len(pure), 0)
+        self.assertTrue(pure[0].get("family"))
+        if os.path.basename(path).lower().startswith("arial bold"):
+            self.assertEqual(pure[0]["family"].lower(), "arial")
+            self.assertEqual(pure[0]["style"].lower(), "bold")
+        try:
+            import fontTools  # noqa: F401
+        except ImportError:
+            return
+        ft = fonts.faces_fonttools(path)
+        self.assertEqual(ft[0]["family"].lower(), pure[0]["family"].lower())
+        self.assertEqual(ft[0]["style"].lower(), pure[0]["style"].lower())
+
+    def test_shapestring_from_scanned_font(self):
+        """Draft ShapeString is created from a font returned by the system scan."""
+        import fonts
+        entries = fonts.scan_installed_fonts()
+        if not entries:
+            self.skipTest("no system font")
+        entry = None
+        for face in entries:
+            if fonts._is_arial_bold(face):
+                entry = face
+                break
+        if entry is None:
+            entry = entries[0]
+        ss = self.cam.make_text(self.doc, "HI", 20.0, font_file=entry["path"], x=10, y=10)
+        self.assertGreater(len(ss.Shape.Faces), 0)
+        self.assertEqual(os.path.realpath(ss.FontFile), os.path.realpath(entry["path"]))
+        self.assertAlmostEqual(ss.Shape.BoundBox.ZMax, 0.0, places=4)
+
+    def test_ttc_only_first_face_is_usable(self):
+        """ShapeString accepts .ttc but has no face index; later faces are omitted."""
+        import fonts
+        preferred = [
+            "/System/Library/Fonts/Helvetica.ttc",
+            "/System/Library/Fonts/Courier.ttc",
+            "/System/Library/Fonts/LucidaGrande.ttc",
+        ]
+        ttc = None
+        for path in preferred:
+            if os.path.isfile(path):
+                ttc = path
+                break
+        if ttc is None:
+            for path, ext in fonts.iter_font_files():
+                lower = path.lower()
+                if ext == ".ttc" and "emoji" not in lower and "color" not in lower:
+                    ttc = path
+                    break
+        if not ttc:
+            self.skipTest("no .ttc font on this system")
+        all_faces = fonts.faces_in_file(ttc)
+        if len(all_faces) < 2:
+            self.skipTest("ttc has only one face")
+        usable = [f for f in fonts.scan_installed_fonts()
+                  if os.path.realpath(f["path"]) == os.path.realpath(ttc)]
+        self.assertEqual(len(usable), 1)
+        self.assertEqual(int(usable[0].get("face_index") or 0), 0)
+        ss = self.cam.make_text(self.doc, "A", 15.0, font_file=ttc, x=0, y=0)
+        self.assertGreater(len(ss.Shape.Wires) + len(ss.Shape.Faces), 0)
+
+    def test_text_toolpath_modes(self):
+        """Each Add Text toolpath mode (V-carve, flat-bottom V-carve, pocket) yields a path."""
+        cam = self.cam
+        if not cam.default_font():
+            self.skipTest("no system font")
+        vbit = cam.find_tool("301")
+        flat = cam.find_tool("102")
+        modes = (
+            ("vcarve", dict(vbit=vbit, depth_mm=2.0)),
+            ("flat_vcarve", dict(vbit=vbit, flat_tool=flat, depth_mm=2.0,
+                                 stepdown_mm=1.0, wall_stepdown_mm=1.0)),
+            ("pocket", dict(flat_tool=flat, depth_mm=2.0, stepdown_mm=1.0)),
+        )
+        for i, (mode, kwargs) in enumerate(modes):
+            ss = cam.make_text(self.doc, "HO", 30.0, x=5.0, y=5.0 + 40 * i)
+            ops = cam.create_text_toolpath(self.job, ss, mode, **kwargs)
+            usable = [op for op in ops if op is not None]
+            self.assertTrue(usable, "mode %s created no operations" % mode)
+            for op in usable:
+                self.assertTrue(cam.operation_is_usable(op), op)
+                self.assertGreater(len(op.Path.Commands), 0, "%s %s" % (mode, op.Label))
+            cam.prune_invalid_operations(self.job)
+            self.doc.recompute()
+
     def _dome(self):
         dome = Part.makeBox(100, 100, 6, App.Vector(0, 0, -20)).fuse(
             Part.makeSphere(25, App.Vector(50, 50, -30)).common(

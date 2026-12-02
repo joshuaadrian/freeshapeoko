@@ -11,13 +11,14 @@ import sys
 
 import FreeCAD as App
 import FreeCADGui as Gui
-from PySide import QtGui
+from PySide import QtCore, QtGui
 
 import freeshapeoko_path
 sys.path.insert(0, freeshapeoko_path.mod_path())
 
 import cam_ops
 import feeds_speeds
+import fonts
 from units_manager import get_units_manager
 
 
@@ -122,6 +123,154 @@ class WizardDialog(QtGui.QDialog):
         e = QtGui.QLineEdit(text)
         self.form.addRow(label, e)
         self.fields[key] = ("str", e)
+        return e
+
+    def add_font(self, key, label, default_path=""):
+        """Searchable dropdown of installed fonts, plus Browse for a custom file."""
+        row = QtGui.QWidget()
+        box = QtGui.QHBoxLayout(row)
+        box.setContentsMargins(0, 0, 0, 0)
+        combo = QtGui.QComboBox()
+        combo.setEditable(True)
+        combo.setInsertPolicy(QtGui.QComboBox.NoInsert)
+        combo.setMaxVisibleItems(20)
+        combo.setSizeAdjustPolicy(QtGui.QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        combo.setMinimumContentsLength(24)
+        combo.setToolTip(
+            "Installed fonts by family and style. TrueType collections (.ttc) are listed "
+            "for their first face only; FreeCAD cannot pick a later face in a collection."
+        )
+        entries = fonts.scan_installed_fonts()
+        for face in entries:
+            combo.addItem(face["label"], face)
+        completer = QtGui.QCompleter([combo.itemText(i) for i in range(combo.count())], combo)
+        completer.setCaseSensitivity(QtCore.Qt.CaseInsensitive)
+        completer.setFilterMode(QtCore.Qt.MatchContains)
+        completer.setCompletionMode(QtGui.QCompleter.PopupCompletion)
+        combo.setCompleter(completer)
+
+        browse = QtGui.QPushButton("Browse...")
+        browse.setAutoDefault(False)
+        box.addWidget(combo, 1)
+        box.addWidget(browse)
+        self.form.addRow(label, row)
+
+        preview = QtGui.QLabel()
+        preview.setMinimumHeight(28)
+        preview.setWordWrap(False)
+        self.form.addRow("Preview:", preview)
+
+        self.font_combo = combo
+        self.font_preview = preview
+        self.fields[key] = ("font", combo)
+
+        def on_browse():
+            start = fonts.default_font_path() or os.path.expanduser("~")
+            path, _ok = QtGui.QFileDialog.getOpenFileName(
+                self, "Choose a font file", start,
+                "Font files (*.ttf *.otf *.ttc);;All files (*)")
+            if not path:
+                return
+            self._add_or_select_font(combo, path)
+            self.update_font_preview()
+
+        browse.clicked.connect(on_browse)
+        combo.currentIndexChanged.connect(lambda _i: self.update_font_preview())
+        combo.editTextChanged.connect(lambda _t: self.update_font_preview())
+        self._select_font_path(combo, default_path or fonts.default_font_path())
+        if "text" in self.fields and self.fields["text"][0] == "str":
+            self.fields["text"][1].textChanged.connect(lambda _t: self.update_font_preview())
+        self.update_font_preview()
+        return combo
+
+    def _select_font_path(self, combo, path):
+        if not path:
+            return
+        real = os.path.realpath(path) if os.path.isfile(path) else os.path.normpath(path)
+        for i in range(combo.count()):
+            data = combo.itemData(i)
+            item_path = data.get("path") if isinstance(data, dict) else data
+            if item_path and os.path.realpath(item_path) == real:
+                combo.setCurrentIndex(i)
+                return
+        if os.path.isfile(path):
+            self._add_or_select_font(combo, path)
+
+    def _add_or_select_font(self, combo, path):
+        entry = fonts.entry_for_path(path)
+        if entry is None:
+            entry = {
+                "label": os.path.basename(path),
+                "family": "",
+                "style": "",
+                "path": path,
+                "face_index": 0,
+                "collection": os.path.splitext(path)[1].lower() == ".ttc",
+            }
+        real = os.path.realpath(entry["path"]) if os.path.isfile(entry["path"]) else entry["path"]
+        for i in range(combo.count()):
+            data = combo.itemData(i)
+            item_path = data.get("path") if isinstance(data, dict) else data
+            if item_path and os.path.isfile(item_path) and os.path.realpath(item_path) == real:
+                combo.setCurrentIndex(i)
+                return
+        combo.addItem(entry.get("label") or os.path.basename(path), entry)
+        combo.setCurrentIndex(combo.count() - 1)
+
+    def update_font_preview(self):
+        preview = getattr(self, "font_preview", None)
+        combo = getattr(self, "font_combo", None)
+        if preview is None or combo is None:
+            return
+        sample = "The quick brown fox"
+        if "text" in self.fields and self.fields["text"][0] == "str":
+            typed = self.fields["text"][1].text().strip()
+            if typed:
+                sample = typed
+        preview.setText(sample)
+        path = self._font_path_from_combo(combo)
+        entry = None
+        data = combo.currentData()
+        if isinstance(data, dict) and data.get("path") == path:
+            entry = data
+        elif path:
+            entry = fonts.entry_for_path(path)
+        family = (entry or {}).get("family") or ""
+        style = (entry or {}).get("style") or ""
+        if path and os.path.isfile(path):
+            try:
+                QtGui.QFontDatabase.addApplicationFont(path)
+            except Exception:
+                pass
+        qf = QtGui.QFont()
+        if family:
+            qf.setFamily(family)
+        if style:
+            qf.setStyleName(style)
+        qf.setPointSize(16)
+        preview.setFont(qf)
+
+    def _font_path_from_combo(self, combo):
+        text = (combo.currentText() or "").strip()
+        data = combo.currentData()
+        if isinstance(data, dict):
+            path = data.get("path") or ""
+            if text == combo.itemText(combo.currentIndex()) or text == path:
+                return path
+        elif isinstance(data, str) and os.path.isfile(data):
+            if text == combo.itemText(combo.currentIndex()) or text == data:
+                return data
+        for i in range(combo.count()):
+            if combo.itemText(i).lower() == text.lower():
+                d = combo.itemData(i)
+                if isinstance(d, dict):
+                    return d.get("path") or ""
+                return d or ""
+        if os.path.isfile(text):
+            return text
+        if isinstance(data, dict):
+            return data.get("path") or ""
+        return ""
 
     def finish(self):
         for key in self.tool_boxes:
@@ -146,6 +295,8 @@ class WizardDialog(QtGui.QDialog):
             return w.isChecked()
         if kind == "combo":
             return w.currentData()
+        if kind == "font":
+            return self._font_path_from_combo(w)
         return w.text()
 
     def feeds(self):
@@ -153,6 +304,28 @@ class WizardDialog(QtGui.QDialog):
             return None, None
         return (feeds_speeds.feed_from_display(self.um, self.feed.value()),
                 feeds_speeds.feed_from_display(self.um, self.plunge.value()))
+
+    def _set_form_row_visible(self, widget, visible):
+        if widget is None:
+            return
+        label = self.form.labelForField(widget)
+        if label is not None:
+            label.setVisible(visible)
+        widget.setVisible(visible)
+
+    def set_row_visible(self, key, visible):
+        if key in self.tool_boxes:
+            combo, info = self.tool_boxes[key]
+            self._set_form_row_visible(combo, visible)
+            self._set_form_row_visible(info, visible)
+            return
+        if key in self.fields:
+            self._set_form_row_visible(self.fields[key][1], visible)
+
+    def set_feeds_visible(self, visible):
+        if hasattr(self, "feed"):
+            self._set_form_row_visible(self.feed, visible)
+            self._set_form_row_visible(self.plunge, visible)
 
     def _tool_changed(self, key):
         combo, info = self.tool_boxes[key]
@@ -284,20 +457,82 @@ class AddTextCommand(_Base):
         return App.ActiveDocument is not None
 
     def run(self, job, sel):
-        d = WizardDialog(self.menu, "Creates filled letters on the stock top (Z 0). Select the text and run "
-                         "V-Carve, Flat-bottom V-Carve or Pocket.", job)
+        d = WizardDialog(self.menu, "Creates filled letters on the stock top (Z 0). Optionally carve or pocket "
+                         "them right away, or choose None and run a wizard later.", job)
         d.add_line("text", "Text:", "Hello")
         d.add_len("size", "Letter height:", 25.4, minimum=0.0)
         d.add_len("x", "X position:", 10.0)
         d.add_len("y", "Y position:", 10.0)
-        d.add_line("font", "Font file (.ttf):", cam_ops.default_font())
+        d.add_font("font", "Font:", cam_ops.default_font())
+        mode = d.add_combo("mode", "Create toolpath now:", [
+            ("None (text only)", "none"),
+            ("V-Carve", "vcarve"),
+            ("Flat-bottom V-Carve", "flat_vcarve"),
+            ("Pocket", "pocket"),
+        ])
+        if job is not None:
+            mode.setCurrentIndex(1)  # V-Carve
+            d.add_tool("vbit", "V-bit:", ("VBit",), "301", primary=True)
+            d.add_tool("flat", "End mill:", ("EndMill",), "102")
+            d.add_len("depth", "Max depth:", 3.0, "Depth of the carve or pocket", minimum=0.0)
+            d.add_len("stepdown", "Stepdown:", 1.0, minimum=0.0)
+            d.add_len("wall_step", "Wall pass stepdown:", 1.0,
+                      "Depth between V-bit contour passes along the wall (flat-bottom only)",
+                      minimum=0.0)
+            d.add_feeds()
+        else:
+            mode.setEnabled(False)
+            note = QtGui.QLabel("Create a job (New Project) first to add a toolpath now.")
+            note.setWordWrap(True)
+            d.form.addRow(note)
+
+        def sync_mode():
+            if job is None:
+                return
+            m = d.v("mode")
+            has = m not in (None, "none")
+            d.set_row_visible("vbit", m in ("vcarve", "flat_vcarve"))
+            d.set_row_visible("flat", m in ("flat_vcarve", "pocket"))
+            d.set_row_visible("depth", has)
+            d.set_row_visible("stepdown", m in ("flat_vcarve", "pocket"))
+            d.set_row_visible("wall_step", m == "flat_vcarve")
+            d.set_feeds_visible(has)
+            if m == "pocket":
+                d.primary = "flat"
+                d._tool_changed("flat")
+            elif m in ("vcarve", "flat_vcarve"):
+                d.primary = "vbit"
+                d._tool_changed("vbit")
+
+        mode.currentIndexChanged.connect(lambda _i: sync_mode())
         d.finish()
+        sync_mode()
         if not d.exec_():
             return
         try:
-            ss = cam_ops.make_text(App.ActiveDocument, d.v("text"), d.v("size"), d.v("font"), d.v("x"), d.v("y"))
+            font_file = d.v("font")
+            if not font_file or not os.path.isfile(font_file):
+                raise RuntimeError("Choose a font from the list, or Browse for a .ttf, .otf or .ttc file")
+            ss = cam_ops.make_text(App.ActiveDocument, d.v("text"), d.v("size"), font_file, d.v("x"), d.v("y"))
+            fonts.remember_font(font_file)
             Gui.Selection.clearSelection()
             Gui.Selection.addSelection(ss)
+            toolpath_mode = d.v("mode")
+            if toolpath_mode and toolpath_mode != "none":
+                if job is None:
+                    raise RuntimeError("Create a job first (New Project) before adding a toolpath")
+                feed, plunge = d.feeds()
+                ops = cam_ops.create_text_toolpath(
+                    job, ss, toolpath_mode,
+                    vbit=d.tool("vbit") if "vbit" in d.tool_boxes else None,
+                    flat_tool=d.tool("flat") if "flat" in d.tool_boxes else None,
+                    depth_mm=d.v("depth"),
+                    stepdown_mm=d.v("stepdown") if "stepdown" in d.fields else None,
+                    wall_stepdown_mm=d.v("wall_step") if "wall_step" in d.fields else 1.0,
+                    feed=feed, plunge=plunge)
+                cam_ops.prune_invalid_operations(job)
+                job.Document.recompute()
+                _done(ops)
         except Exception as e:
             _error("Add text", e)
 
