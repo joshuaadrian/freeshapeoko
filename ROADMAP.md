@@ -143,6 +143,14 @@ The first release establishes the core infrastructure:
   - V-bit angle-aware depth calculation
   - Respect max depth constraints
 
+- [x] **Carbide Create Pro-style V-Carve wizard** ✅ (one dialog; `vcarve.py` + `commands/vcarve_wizard.py`)
+  - V-bit picker from the Carbide library with angle, tip and V reach; feeds prefilled from material + router with dial hint; inch/mm fields
+  - Closed shapes (sketches, text, SVG paths, faces; holes/islands across separate SVG paths) V-carved, open lines engraved
+  - Start depth, optional Max depth with "Clear flat areas" (end-mill floor + capped V-carve detail + smooth V-bit wall passes); Flat-bottom V-Carve opens this wizard preset
+  - Depth per pass, accuracy presets (FreeCAD Discretize / Colinear), optional finishing pass
+  - Live info line: widest feature, full V depth vs bit reach, flat areas, stock-thickness warning
+  - Remembers last settings; select a wizard-made op and run the wizard again to edit and rebuild it in place
+
 #### Pocket Wizard
 - [x] **Intelligent pocket creation** ✅
   - Select face or sketch

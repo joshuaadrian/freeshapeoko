@@ -55,8 +55,10 @@ class WizardDialog(QtGui.QDialog):
     def add_tool(self, key, label, types, default_part, primary=False):
         combo = QtGui.QComboBox()
         for t in cam_ops.tools_of_type(*types):
-            dia = t["geometry"]["diameter"]
-            combo.addItem("{} ({:.3f}\" / {:.2f} mm)".format(t["name"], dia / 25.4, dia), t)
+            g = t["geometry"]
+            dia = g["diameter"]
+            extra = ", tip {:.2f} mm".format(g.get("tip_diameter", 0.0)) if t.get("type") == "VBit" else ""
+            combo.addItem("{} ({:.3f}\" / {:.2f} mm{})".format(t["name"], dia / 25.4, dia, extra), t)
         for i in range(combo.count()):
             if combo.itemData(i).get("part_number") == default_part:
                 combo.setCurrentIndex(i)
@@ -420,31 +422,13 @@ class AdaptiveCommand(_Base):
 
 class FlatVCarveCommand(_Base):
     menu = "Flat-bottom V-Carve..."
-    tip = "V-carve with a depth limit: a flat endmill clears the floor, the V-bit cuts the walls"
+    tip = "V-carve with a depth limit: a flat endmill clears the floor, the V-bit cuts the walls " \
+          "(opens the V-Carve wizard with Max depth and flat-area clearing on)"
     icon = "VCarve.svg"
 
     def run(self, job, sel):
-        d = WizardDialog(self.menu, "For wide letters and shapes: a flat endmill clears the flat floor at the max depth, then "
-                         "the V-bit follows the outline in smooth contour passes down to it.", job)
-        d.add_tool("vbit", "V-bit:", ("VBit",), "301", primary=True)
-        d.add_tool("flat", "Floor clearing bit:", ("EndMill",), "102")
-        d.add_len("depth", "Max depth:", 3.0, "Depth of the flat floor", minimum=0.0)
-        d.add_len("stepdown", "Floor stepdown:", 1.0, minimum=0.0)
-        d.add_len("wall_step", "Wall pass stepdown:", 1.0, "Depth between V-bit contour passes along the wall",
-                  minimum=0.0)
-        d.finish()
-        if not d.exec_():
-            return
-        try:
-            vop, pocket, _a = cam_ops.create_flat_bottom_vcarve(job, sel, d.tool("vbit"), d.tool("flat"),
-                                                                d.v("depth"), d.v("stepdown"),
-                                                                wall_stepdown_mm=d.v("wall_step") or 1.0)
-            if pocket is None:
-                App.Console.PrintWarning("FreeShapeoko: shape too narrow for a flat floor at that depth; "
-                                         "only the V-carve was created\n")
-            _done([pocket, vop])
-        except Exception as e:
-            _error("Flat-bottom V-carve", e)
+        from commands.vcarve_wizard import run_wizard
+        run_wizard(job, sel, preset={"use_max_depth": True, "clear_flats": True})
 
 
 class AddTextCommand(_Base):

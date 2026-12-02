@@ -116,7 +116,8 @@ All tools include complete geometry, ball radius for 3D operations, and FreeCAD 
 - **New Shapeoko Project**: Create a new project with common starting points (2D carving, 3D carving, V-carve)
 - **New Shapeoko Job**: Creates a Path Job with machine profile and post-processor configured
 - **Manage Machine Profiles**: Create and edit machine configurations
-- **Future wizards** (stubbed): V-carve, Pocket, 3D Rough/Finish, Machine Control
+- **V-Carve...**: Carbide Create Pro-style V-carving of text, sketches and SVG artwork. Pick a V-bit, optionally set a start depth and a max depth (flat areas cleared with an end mill), see the estimated depth and warnings before you click OK. To change a V-carve later, select one of its operations and run V-Carve... again.
+- **Flat-bottom V-Carve...**: the V-Carve wizard with Max depth and flat-area clearing already on
 
 ### Coming Soon
 

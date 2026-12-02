@@ -2097,6 +2097,160 @@ class TestPostSettings(unittest.TestCase):
             self.assertGreaterEqual(min(zs), full_min_z - 1e-4)
 
 
+@unittest.skipUnless(FREECAD_AVAILABLE, "FreeCAD not available")
+class TestVCarveWizard(unittest.TestCase):
+    """vcarve.py: sources (holes, open lines), depth analysis, natural / capped + flat clearing /
+    start depth / engrave builds, edit-rebuild and remembered settings."""
+
+    setUp = TestAdvancedOps.setUp
+    tearDown = TestAdvancedOps.tearDown
+
+    def _rect_sketch(self, x0, y0, x1, y1, name="R"):
+        sk = self.doc.addObject("Sketcher::SketchObject", name)
+        pts = [App.Vector(x0, y0, 0), App.Vector(x1, y0, 0), App.Vector(x1, y1, 0), App.Vector(x0, y1, 0)]
+        for i in range(4):
+            sk.addGeometry(Part.LineSegment(pts[i], pts[(i + 1) % 4]))
+        self.doc.recompute()
+        return sk
+
+    def _line_sketch(self):
+        sk = self.doc.addObject("Sketcher::SketchObject", "Line")
+        sk.addGeometry(Part.LineSegment(App.Vector(10, 90, 0), App.Vector(60, 90, 0)))
+        sk.addGeometry(Part.LineSegment(App.Vector(60, 90, 0), App.Vector(60, 70, 0)))
+        self.doc.recompute()
+        return sk
+
+    def _zmin(self, ops):
+        return min(p[2] for op in ops for p in _cut_points(op))
+
+    def test_sources_holes_and_open_lines(self):
+        import vcarve
+        outer = self._rect_sketch(20, 20, 80, 80, "Outer")
+        hole = self._rect_sketch(40, 40, 60, 60, "Hole")          # separate object, like an SVG path
+        faces, wires, skipped = vcarve.split_sources([outer, hole, self._line_sketch(), self.job])
+        self.assertEqual(len(faces), 1)
+        self.assertEqual(len(faces[0].Wires), 2)                   # outline + hole
+        self.assertAlmostEqual(faces[0].Area, 3600 - 400, 3)
+        self.assertEqual(len(wires), 1)
+        self.assertEqual(len(skipped), 1)
+        # widest spot of the 20 mm ring is a corner: circle touching both outer walls and the hole's
+        # corner, r = 20 * sqrt(2) / (1 + sqrt(2)) = 11.716
+        self.assertAlmostEqual(vcarve.inscribed_radius(faces[0]), 20 * math.sqrt(2) / (1 + math.sqrt(2)), delta=0.02)
+
+    def test_analysis_warns_about_wide_features_and_stock(self):
+        import vcarve
+        faces, _w, _s = vcarve.split_sources([self._rect_sketch(20, 20, 60, 60)])
+        vbit = self.cam.find_tool("301")
+        a = vcarve.analyze(faces, vbit, {}, self.job)
+        self.assertAlmostEqual(a["widest_mm"], 40.0, delta=0.05)
+        self.assertAlmostEqual(a["full_depth_mm"], 20.0 - 0.125, delta=0.05)
+        self.assertAlmostEqual(a["reach_mm"], 3.175 - 0.125, 3)
+        self.assertTrue(a["flat_areas"])
+        self.assertTrue(any("too wide" in w for w in a["warnings"]))
+        a2 = vcarve.analyze(faces, vbit, {"use_max_depth": True, "max_depth": 2.0, "clear_flats": True}, self.job)
+        self.assertTrue(a2["uses_flat_clearing"])
+        self.assertAlmostEqual(a2["planned_depth_mm"], 2.0, 6)
+        self.assertEqual(a2["warnings"], [])
+        a3 = vcarve.analyze(faces, vbit, {"use_max_depth": True, "max_depth": 2.0, "start_depth": 19.0}, self.job)
+        self.assertTrue(any("stock thickness" in w for w in a3["warnings"]))
+
+    def test_natural_vcarve_narrow_strip(self):
+        import vcarve
+        strip = self._rect_sketch(20, 40, 80, 44)                  # 4 mm wide
+        ops, info = vcarve.build(self.job, [strip], {"quality": "fine"})
+        self.assertEqual(len(ops), 1)
+        op = ops[0]
+        self.assertEqual(type(op.Proxy).__name__, "ObjectVcarve")
+        self.assertAlmostEqual(op.Discretize, 0.1, 6)
+        self.assertAlmostEqual(op.Colinear, 5.0, 6)
+        self.assertAlmostEqual(self._zmin(ops), -(2.0 - 0.125), delta=0.05)
+        self.assertAlmostEqual(info["full_depth_mm"], 1.875, delta=0.05)
+        tag = vcarve.read_tag(op)
+        self.assertEqual(tag["sources"], [strip.Name])
+        self.assertEqual(tag["settings"]["quality"], "fine")
+        self.assertTrue(self.cam.operation_is_usable(op))
+
+    def test_capped_with_flat_clearing_and_start_depth(self):
+        import vcarve
+        sq = self._rect_sketch(20, 20, 60, 60)
+        ops, info = vcarve.build(self.job, [sq], {"use_max_depth": True, "max_depth": 2.0, "clear_flats": True,
+                                                  "start_depth": 1.5, "flat_tool": "102", "wall_stepdown": 1.0})
+        names = [type(o.Proxy).__name__ for o in ops]
+        self.assertEqual(len(ops), 3, names)
+        pocket, vop, walls = ops
+        self.assertEqual(pocket.ToolController.Tool.Diameter.Value, 3.175)
+        self.assertAlmostEqual(pocket.StartDepth.Value, -1.5, 6)
+        for op in ops:
+            self.assertGreater(len(op.Path.Commands), 5, op.Label)
+            self.assertAlmostEqual(self._zmin([op]), -3.5, delta=0.02, msg=op.Label)
+        # the floor is inset so the end mill stays off the sloped wall: 2 mm * tan(45) + 1/8" radius
+        self.assertGreaterEqual(min(p[0] for p in _cut_points(pocket)), 20 + 2.0 + 3.175 / 2 - 0.02)
+        self.assertTrue(info["uses_flat_clearing"])
+        gcode = _post_gcode(self.job, self.test_dir)
+        self.assertIn("Z-3.5", gcode)
+
+    def test_capped_without_clearing_is_single_vcarve(self):
+        import vcarve
+        ops, info = vcarve.build(self.job, [self._rect_sketch(20, 20, 60, 60)],
+                                 {"use_max_depth": True, "max_depth": 1.0, "clear_flats": False, "stepdown": 0.5})
+        self.assertEqual(len(ops), 1)
+        self.assertAlmostEqual(self._zmin(ops), -1.0, delta=0.02)
+        self.assertAlmostEqual(ops[0].StepDown.Value, 0.5, 6)
+        self.assertTrue(any("uncut" in w for w in info["warnings"]))
+
+    def test_open_lines_are_engraved(self):
+        import vcarve
+        ops, _info = vcarve.build(self.job, [self._line_sketch()], {"line_depth": 0.8})
+        self.assertEqual(len(ops), 1)
+        self.assertEqual(type(ops[0].Proxy).__name__, "ObjectEngrave")
+        self.assertAlmostEqual(self._zmin(ops), -0.8, delta=0.02)
+
+    def test_text_vcarve(self):
+        import vcarve
+        font = self.cam.default_font()
+        if not font:
+            self.skipTest("no font")
+        text = self.cam.make_text(self.doc, "Ab", 20.0, font, 10, 10)
+        ops, info = vcarve.build(self.job, [text], {"vbit": "302"})
+        self.assertGreater(len(ops[0].Path.Commands), 20)
+        self.assertGreater(info["faces"], 1)
+
+    def test_rebuild_replaces_ops_in_place(self):
+        import vcarve
+        sq = self._rect_sketch(20, 20, 60, 60)
+        self.cam.create_vcarve(self.job, self.cam.face_feature(self.doc, self.cam.faces_from_objects(
+            [self._rect_sketch(70, 70, 74, 90, "Other")])), self.cam.find_tool("301"), 1.0, name="Before")
+        ops, _ = vcarve.build(self.job, [sq], {"use_max_depth": True, "max_depth": 2.0, "clear_flats": True})
+        old_id = vcarve.read_tag(ops[0])["id"]
+        n_objects = len(self.doc.Objects)
+        new_ops, _ = vcarve.rebuild(self.job, ops[1], dict(vcarve.read_tag(ops[1])["settings"], max_depth=1.0))
+        self.assertEqual(vcarve.group_ops(self.job, old_id), [])
+        self.assertEqual(len(self.doc.Objects), n_objects)          # old ops + helper features deleted
+        self.assertEqual(len(new_ops), 3)
+        self.assertEqual(len(self.job.Operations.Group), 4)
+        group = list(self.job.Operations.Group)
+        self.assertEqual(group[0].Label, "Before")
+        self.assertEqual(group[1:4], new_ops)
+        self.assertAlmostEqual(self._zmin(new_ops), -1.0, delta=0.02)
+        self.assertEqual(vcarve.tagged_op([sq, new_ops[2]]), new_ops[2])
+        self.assertEqual([o.Label for o in new_ops], ["VCarve_Flat", "VCarve", "VCarve_Walls"])
+        # a failing rebuild (not a V-bit) leaves the existing ops in place
+        with self.assertRaises(RuntimeError):
+            vcarve.rebuild(self.job, new_ops[0], dict(vcarve.read_tag(new_ops[0])["settings"], vbit="102"))
+        self.assertEqual(list(self.job.Operations.Group)[1:4], new_ops)
+        self.assertEqual([o.Label for o in new_ops], ["VCarve_Flat", "VCarve", "VCarve_Walls"])
+
+    def test_remembered_settings(self):
+        import vcarve
+        try:
+            vcarve.save_last({"vbit": "302", "max_depth": 4.0, "quality": "fine", "feed": 1234})
+            s = vcarve.load_last()
+            self.assertEqual((s["vbit"], s["max_depth"], s["quality"], s["feed"]), ("302", 4.0, "fine", None))
+        finally:
+            vcarve.clear_last()
+        self.assertEqual(vcarve.load_last()["vbit"], vcarve.DEFAULTS["vbit"])
+
+
 def run_tests():
     """Run all integration tests."""
     if not FREECAD_AVAILABLE:
@@ -2127,6 +2281,7 @@ def run_tests():
     suite.addTests(loader.loadTestsFromTestCase(TestContourOffset))
     suite.addTests(loader.loadTestsFromTestCase(TestAdvancedOps))
     suite.addTests(loader.loadTestsFromTestCase(TestRelief))
+    suite.addTests(loader.loadTestsFromTestCase(TestVCarveWizard))
     suite.addTests(loader.loadTestsFromTestCase(TestPostSettings))
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import test_tiling

@@ -1,6 +1,6 @@
 """GUI-mode smoke check (run by hand, not part of run_tests).
 
-  FS_CASE=new|old|vcarve|wizards|relief QT_QPA_PLATFORM=offscreen \\
+  FS_CASE=new|old|vcarve|vcarvewiz|wizards|relief [FS_ROOT=checkout] QT_QPA_PLATFORM=offscreen \\
     /Applications/FreeCAD.app/Contents/MacOS/FreeCAD tests/gui_offscreen_check.py
 
 Results go to /tmp/fsgui5.out (offscreen GL cannot paint, so repaint/updateGui are stubbed).
@@ -8,6 +8,11 @@ Results go to /tmp/fsgui5.out (offscreen GL cannot paint, so repaint/updateGui a
 vcarve: old-style Job (no view provider) -> save/reopen (Proxy becomes int) -> repair once
 -> Flat-bottom V-carve -> no updateData exceptions, no second Job repair, toolController
 works on every remaining op, prune drops a dangling op.
+
+vcarvewiz: V-Carve wizard dialog on text + a ring (outline and hole as separate sketches) + an
+open line: V-bit info, info line + warnings, row visibility, capped + flat clearing build, then
+select a created op and run the wizard again (edit) -> ops rebuilt in place; Flat-bottom command
+opens the same wizard preset; remembered settings.
 
 wizards: 3D Rough / 3D Finish wizards on an undercut model (warning row, quality presets,
 scallop label, strategy combo), the Post Settings dialog's sender presets and the Tiled Post dialog.
@@ -28,7 +33,12 @@ QtWidgets.QApplication.processEvents()
 QtWidgets.QApplication.processEvents = staticmethod(lambda *a, **k: None)
 Gui.updateGui = lambda: None
 Gui.getMainWindow().findChild(QtWidgets.QMdiArea).hide()
-sys.path.insert(0, os.path.expanduser("~/Sites/freeshapeoko"))
+sys.path.insert(0, os.environ.get("FS_ROOT") or os.path.expanduser("~/Sites/freeshapeoko"))
+if os.environ.get("FS_ROOT"):     # test a checkout other than the installed workbench
+    _ours = ("commands", "cam_ops", "vcarve", "relief", "feeds_speeds", "fonts", "units_manager", "tiling",
+             "post_settings", "machine", "machine_profiles", "accessories", "freeshapeoko_path")
+    for _m in [k for k in list(sys.modules) if k.split(".")[0] in _ours]:
+        del sys.modules[_m]
 
 def check(job, label):
     vp = job.ViewObject.Proxy
@@ -122,6 +132,79 @@ try:
         assert dropped >= 1
         _dressup_ok(job, "VPRUNE")
         P("VOK")
+    elif which == "vcarvewiz":
+        import Part, cam_ops, vcarve
+        from PySide import QtGui
+        from commands.new_project import NewProjectCommand
+        import commands.advanced_wizards as aw
+        import commands.vcarve_wizard as vw
+        doc = App.newDocument("VcwT"); App.setActiveDocument("VcwT")
+        job = NewProjectCommand()._create_job_with_stock(doc, {"length": 100, "width": 100, "height": 20})
+        def rect(x0, y0, x1, y1, name):
+            sk = doc.addObject("Sketcher::SketchObject", name)
+            pts = [App.Vector(x0, y0, 0), App.Vector(x1, y0, 0), App.Vector(x1, y1, 0), App.Vector(x0, y1, 0)]
+            for i in range(4):
+                sk.addGeometry(Part.LineSegment(pts[i], pts[(i + 1) % 4]))
+            return sk
+        outer, hole = rect(10, 10, 50, 50, "Outer"), rect(20, 20, 40, 40, "Hole")
+        line = doc.addObject("Sketcher::SketchObject", "Line")
+        line.addGeometry(Part.LineSegment(App.Vector(60, 90, 0), App.Vector(95, 90, 0)))
+        text = cam_ops.make_text(doc, "Hi", 15.0, cam_ops.default_font(), 55, 20)
+        doc.recompute()
+        vcarve.clear_last()
+        seen = {}
+        def fake_exec(self):
+            seen.setdefault("titles", []).append(self.windowTitle())
+            seen.setdefault("sel", []).append(self.sel_label.text())
+            seen.setdefault("vbit_info", []).append(self.tool_boxes["vbit"][1].text())
+            if len(seen["titles"]) == 1:
+                seen["info_uncapped"] = self.info.text()
+                seen["hidden_before"] = self.fields["max_depth"][1].isHidden()
+                self.fields["use_max_depth"][1].setChecked(True)
+                self.fields["max_depth"][1].setValue(self.um.mm_to_display(2.0))
+                seen["hidden_after"] = (self.fields["max_depth"][1].isHidden(), self.tool_boxes["flat"][0].isHidden())
+                seen["line_row_hidden"] = self.fields["line_depth"][1].isHidden()
+                seen["info_capped"] = self.info.text()
+                self.fields["quality"][1].setCurrentIndex(list(vcarve.QUALITY).index("fine"))
+            elif len(seen["titles"]) == 2:
+                seen["edit_max"] = self.v("max_depth")
+                seen["edit_quality"] = self.v("quality")
+                self.fields["max_depth"][1].setValue(self.um.mm_to_display(1.0))
+            else:
+                seen["preset"] = (self.v("use_max_depth"), self.v("clear_flats"))
+                return 0
+            return 1
+        aw.WizardDialog.exec_ = fake_exec
+        ops = vw.run_wizard(job, [outer, hole, line, text])
+        P("VCW first", [(o.Name, type(o.Proxy).__name__, len(o.Path.Commands)) for o in ops])
+        assert len(ops) == 4, ops      # flat pocket, vcarve, walls, engrave lines
+        assert all(len(o.Path.Commands) > 5 for o in ops)
+        first_ids = {vcarve.read_tag(o)["id"] for o in ops}
+        assert len(first_ids) == 1
+        Gui.Selection.clearSelection()
+        ops2 = vw.run_wizard(job, [ops[1]])
+        P("VCW edit", [(o.Name, o.Label, len(o.Path.Commands)) for o in ops2])
+        # GUI documents keep deleted labels reserved (undo), so a rebuilt op may get a 00N suffix
+        assert [o.Label.rstrip("0123456789") for o in ops2] == ["VCarve_Flat", "VCarve", "VCarve_Walls", "VCarve_Lines"]
+        group = list(job.Operations.Group)
+        assert len(group) == 4 and all(vcarve.read_tag(o)["id"] not in first_ids for o in group)
+        zmin = min(c.Parameters["Z"] for o in ops2 for c in o.Path.Commands if "Z" in c.Parameters and c.Name == "G1")
+        P("VCW edit zmin", zmin)
+        assert abs(zmin + 1.0) < 0.02
+        aw.FlatVCarveCommand().run(job, [outer])
+        P("VCW seen", seen)
+        assert seen["titles"] == ["V-Carve Wizard", "Edit V-Carve", "V-Carve Wizard"]
+        assert seen["hidden_before"] and seen["hidden_after"] == (False, False) and not seen["line_row_hidden"]
+        assert "too wide" in seen["info_uncapped"] and "flat floor" in seen["info_capped"]
+        assert "V reaches" in seen["vbit_info"][0]
+        assert abs(seen["edit_max"] - 2.0) < 0.02 and seen["edit_quality"] == "fine"
+        assert seen["preset"] == (True, True)
+        assert abs(vcarve.load_last()["max_depth"] - 1.0) < 0.02
+        vcarve.clear_last()
+        exceptions = [l for l in open("/tmp/fsgui5.out") if "Traceback" in l or "Error" in l]
+        P("VCW exceptions:", exceptions or "none")
+        _dressup_ok(job, "VCW")
+        P("VCWOK")
     elif which == "relief":
         import Part, cam_ops, relief
         from PySide import QtGui

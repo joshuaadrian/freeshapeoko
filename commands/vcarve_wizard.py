@@ -1,589 +1,238 @@
 """
-V-Carve Wizard
+V-Carve Wizard (Carbide Create Pro style).
 
-Creates V-carve operations using Carbide V-bits for single-line and area carving.
+One dialog for every V-carve: closed shapes (sketches, text, imported SVG, faces, with holes and
+islands) are V-carved, open lines are engraved along the line. Start depth, an optional max depth
+with flat-area clearing by an end mill (this replaces the separate Flat-bottom V-Carve dialog,
+whose command now opens this wizard preset for it), depth per pass, quality, finishing pass,
+feeds from the job's material + router, a live depth estimate with warnings, and remembered
+settings. Select an operation made by this wizard and run it again to edit and rebuild it.
+
+The CAM work is in vcarve.py (GUI-free, tested headless).
+
+SPDX-License-Identifier: LGPL-2.1-or-later
 """
 
-# SPDX-License-Identifier: LGPL-2.1-or-later
+import sys
 
-import os
-import json
 import FreeCAD as App
 import FreeCADGui as Gui
-from PySide import QtGui, QtCore
+from PySide import QtCore, QtGui
 
-import sys
 import freeshapeoko_path
 sys.path.insert(0, freeshapeoko_path.mod_path())
 
-from units_manager import get_units_manager
+import cam_ops
 import feeds_speeds
+import vcarve
+from commands.advanced_wizards import WizardDialog, _icon, _error, _done
+
+
+class VCarveDialog(WizardDialog):
+    """V-carve settings; values in mm via settings()."""
+
+    def __init__(self, job, sources, settings, editing=None):
+        title = "Edit V-Carve" if editing is not None else "V-Carve Wizard"
+        super(VCarveDialog, self).__init__(
+            title, "Closed shapes are carved with the V-bit to their natural depth (narrow parts shallow, wide "
+            "parts deep, like Carbide Create). Open lines are engraved along the line.", job)
+        self.sources = sources
+        self.editing = editing
+        s = vcarve.merged(settings)
+        self.faces, self.open_wires, skipped = vcarve.split_sources(sources)
+        self.radii = [vcarve.inscribed_radius(f) for f in self.faces]
+        self.sel_label = QtGui.QLabel(self._selection_text(skipped))
+        self.sel_label.setWordWrap(True)
+        self.form.addRow(self.sel_label)
+
+        self.add_tool("vbit", "V-bit:", ("VBit",), s["vbit"], primary=True)
+        self.add_len("start_depth", "Start depth:", s["start_depth"],
+                     "Depth below the stock top where the carve starts (0 = stock top; use the floor depth "
+                     "to carve inside a pocket)", minimum=0.0)
+        self.add_check("use_max_depth", "Limit max depth (flat bottom)", s["use_max_depth"])
+        self.add_len("max_depth", "Max depth:", s["max_depth"],
+                     "Deepest the V-bit goes; wider areas get a flat floor at this depth", minimum=0.0)
+        self.add_check("clear_flats", "Clear flat areas with an end mill", s["clear_flats"])
+        self.add_tool("flat", "Flat area bit:", ("EndMill",), s["flat_tool"])
+        self.add_len("flat_stepdown", "Flat area stepdown:", s["flat_stepdown"] or 1.0,
+                     "Depth per pass for the end mill", minimum=0.0)
+        self.add_len("wall_stepdown", "Wall pass stepdown:", s["wall_stepdown"],
+                     "Depth between the V-bit contour passes along the flat-bottom walls", minimum=0.0)
+        self.add_len("pass_depth", "V-carve depth per pass:", s["stepdown"],
+                     "0 = carve in one pass. Use e.g. 1.5 mm in hard material or with deep carves", minimum=0.0)
+        self.add_len("line_depth", "Open-line engrave depth:", s["line_depth"],
+                     "Depth for open lines (the cut is 2 x depth x tan(angle/2) wide)", minimum=0.0)
+        self.add_combo("quality", "Accuracy:", [(v[0], k) for k, v in vcarve.QUALITY.items()],
+                       "How closely curves are followed (FreeCAD Discretize / Colinear). Finer = smoother "
+                       "curves, more G-code and slower to compute")
+        q = self.fields["quality"][1]
+        q.setCurrentIndex(list(vcarve.QUALITY).index(s["quality"]))
+        self.add_check("finishing_pass", "Add a finishing pass", s["finishing_pass"])
+        self.add_len("finishing_offset", "Finishing pass extra depth:", s["finishing_offset"] or 0.1,
+                     "The finishing pass re-traces the carve this much deeper to clean up fuzz", minimum=0.0)
+        self.add_feeds()
+        self.info = QtGui.QLabel()
+        self.info.setWordWrap(True)
+        self.info.setTextFormat(QtCore.Qt.TextFormat.RichText)
+        self.form.addRow(self.info)
+        self.add_check("remember", "Remember these settings for next time", True)
+        self.finish()
+        if s.get("feed") and s.get("plunge") and editing is not None:
+            self.feed.setValue(feeds_speeds.feed_to_display(self.um, s["feed"]))
+            self.plunge.setValue(feeds_speeds.feed_to_display(self.um, s["plunge"]))
+        for key in ("use_max_depth", "clear_flats", "finishing_pass"):
+            self.fields[key][1].toggled.connect(lambda _c: self.refresh())
+        for key in ("start_depth", "max_depth", "line_depth"):
+            self.fields[key][1].valueChanged.connect(lambda _v: self.refresh())
+        for key in ("vbit", "flat"):
+            self.tool_boxes[key][0].currentIndexChanged.connect(lambda _i: self.refresh())
+        self.resize(560, 720)
+        self.refresh()
+
+    def _selection_text(self, skipped):
+        parts = []
+        if self.faces:
+            parts.append("{} closed shape(s)".format(len(self.faces)))
+        if self.open_wires:
+            parts.append("{} open line(s)".format(len(self.open_wires)))
+        names = ", ".join(getattr(o, "Label", "?") for o in self.sources[:4])
+        if len(self.sources) > 4:
+            names += ", ..."
+        text = "<i>{} from {}</i>".format(" + ".join(parts) or "nothing to carve", names)
+        if skipped:
+            text += "<br><i>Ignored: {}</i>".format(", ".join(skipped))
+        return text
+
+    def _fmt(self, mm):
+        return "{:.{}f}{}".format(self.um.mm_to_display(mm), self.um.get_decimal_places() + 1,
+                                  self.um.get_unit_label())
+
+    def _tool_changed(self, key):
+        super(VCarveDialog, self)._tool_changed(key)
+        combo, info = self.tool_boxes[key]
+        tool = combo.currentData()
+        if key == "vbit" and tool:
+            g = tool.get("geometry", {})
+            _t, _r, reach = vcarve.bit_geometry(tool)
+            info.setText("{}\u00b0 included angle | tip {} | V reaches {} deep\n{}".format(
+                g.get("angle", 90), self._fmt(float(g.get("tip_diameter", 0.1))), self._fmt(reach), info.text()))
+        if key == "flat" and tool and "flat_stepdown" in self.fields and self.editing is None:
+            rec = feeds_speeds.recommend_for_job(self.job, tool)
+            self.fields["flat_stepdown"][1].setValue(self.um.mm_to_display(rec["depth_per_pass_mm"]))
+
+    def settings(self):
+        feed, plunge = self.feeds()
+        return vcarve.merged({
+            "vbit": self.tool("vbit").get("part_number"),
+            "flat_tool": self.tool("flat").get("part_number"),
+            "start_depth": self.v("start_depth"),
+            "use_max_depth": self.v("use_max_depth"),
+            "max_depth": self.v("max_depth"),
+            "clear_flats": self.v("clear_flats"),
+            "flat_stepdown": self.v("flat_stepdown"),
+            "wall_stepdown": self.v("wall_stepdown"),
+            "stepdown": self.v("pass_depth"),
+            "quality": self.v("quality"),
+            "finishing_pass": self.v("finishing_pass"),
+            "finishing_offset": self.v("finishing_offset"),
+            "line_depth": self.v("line_depth"),
+            "feed": feed,
+            "plunge": plunge,
+        })
+
+    def analysis(self):
+        return vcarve.analyze(self.faces, self.tool("vbit"), self.settings(), self.job,
+                              radii=self.radii, open_wires=self.open_wires, fmt=self._fmt)
+
+    def refresh(self):
+        capped = self.v("use_max_depth")
+        self.set_row_visible("max_depth", capped)
+        self.set_row_visible("clear_flats", capped)
+        flats = capped and self.v("clear_flats")
+        for key in ("flat", "flat_stepdown", "wall_stepdown"):
+            self.set_row_visible(key, flats)
+        self.set_row_visible("line_depth", bool(self.open_wires))
+        self.set_row_visible("finishing_offset", self.v("finishing_pass"))
+        a = self.analysis()
+        lines = []
+        if self.faces:
+            lines.append("Widest feature {} \u2192 a full V would be {} deep; this bit reaches {}.".format(
+                self._fmt(a["widest_mm"]), self._fmt(a["full_depth_mm"]), self._fmt(a["reach_mm"])))
+        cut = "Cuts {} deep".format(self._fmt(a["planned_depth_mm"]))
+        if self.v("start_depth") > 0:
+            cut += " from the start depth ({} below the stock top)".format(self._fmt(a["total_depth_mm"]))
+        if a["uses_flat_clearing"]:
+            cut += "; areas wider than {} get a flat floor cleared with the end mill".format(
+                self._fmt(a["flat_width_mm"]))
+        lines.append(cut + ".")
+        for w in a["warnings"]:
+            lines.append("<span style='color:#b00020'>\u26a0 {}</span>".format(w))
+        self.info.setText("<br>".join(lines))
+        return a
+
+
+def run_wizard(job, sel, preset=None):
+    """Open the wizard for *sel*; edit + rebuild when an op made by the wizard is selected."""
+    editing = vcarve.tagged_op(sel)
+    if editing is not None:
+        tag = vcarve.read_tag(editing)
+        settings = tag.get("settings", {})
+        sources = vcarve.sources_of(editing)
+        if not sources:
+            QtGui.QMessageBox.warning(None, "Edit V-Carve",
+                                      "The shapes this V-carve was made from no longer exist.")
+            return []
+    else:
+        sources = [o for o in sel if vcarve._is_geometry(o)]
+        if not sources:
+            QtGui.QMessageBox.information(None, "V-Carve", "Select closed shapes (sketch, text, SVG, faces) "
+                                          "or open lines to V-carve first.")
+            return []
+        settings = vcarve.load_last()
+        settings.update(preset or {})
+    d = VCarveDialog(job, sources, settings, editing)
+    if not d.exec_():
+        return []
+    s = d.settings()
+    try:
+        if d.v("remember"):
+            vcarve.save_last(s)
+        if editing is not None:
+            ops, info = vcarve.rebuild(job, editing, s, sources)
+        else:
+            ops, info = vcarve.build(job, sources, s)
+        try:
+            from commands.op_view import repair_document
+            repair_document(job.Document)
+        except Exception as e:
+            App.Console.PrintLog("view provider repair failed: {}\n".format(e))
+        for w in info["warnings"]:
+            App.Console.PrintWarning("FreeShapeoko V-carve: {}\n".format(w))
+        _done(ops)
+        return ops
+    except Exception as e:
+        _error("V-Carve", e)
+        return []
 
 
 class VCarveWizardCommand:
-    """
-    Command to create a V-carve operation with a simplified wizard.
-    """
-
     def GetResources(self):
-        """Return command resources."""
-        import freeshapeoko_path
-        icon_path = freeshapeoko_path.resource_path("Resources", "icons", "FreeShapeoko.svg")
         return {
-            "Pixmap": icon_path,
+            "Pixmap": _icon("VCarve.svg"),
             "MenuText": "V-Carve...",
-            "ToolTip": "Create a V-carve operation with Carbide V-bits for single-line or area carving",
+            "ToolTip": "V-carve closed shapes and text with a V-bit (optional start depth, max depth with flat "
+                       "area clearing), engrave open lines. Select a V-carve op made by this wizard to edit it.",
         }
-
-    def Activated(self):
-        """Called when the command is executed."""
-        # Check for active job
-        job = self._find_job()
-        if not job:
-            QtGui.QMessageBox.warning(
-                None,
-                "No Job",
-                "Please create a Path Job first (New Shapeoko Project or New Shapeoko Job)."
-            )
-            return
-
-        # Check for selection
-        selection = Gui.Selection.getSelection()
-        if not selection:
-            QtGui.QMessageBox.information(
-                None,
-                "Selection Required",
-                "Please select a sketch or face for V-carving."
-            )
-            return
-
-        dialog = VCarveWizardDialog(job, selection)
-        if dialog.exec_():
-            self.create_vcarve_operation(job, dialog.get_settings())
 
     def IsActive(self):
-        """Return True if there's an active document with a job."""
-        return self._find_job() is not None
+        return cam_ops.find_job() is not None
 
-    def _find_job(self):
-        """Find the active Path Job in the document."""
-        doc = App.ActiveDocument
-        if not doc:
-            return None
-
-        for obj in doc.Objects:
-            if hasattr(obj, "Proxy"):
-                if hasattr(obj, "Stock") and hasattr(obj, "Operations"):
-                    return obj
-        return None
-
-    def create_vcarve_operation(self, job, settings):
-        """
-        Create a V-carve operation with the specified settings.
-        
-        Args:
-            job: Path Job object
-            settings: dict with tool, carve_type, depth, feeds
-        """
-        try:
-            doc = App.ActiveDocument
-            
-            # Import Path modules
-            try:
-                from Path.Main import Job as PathJob
-                from Path.Op import Vcarve as PathVcarve
-                from Path.Tool import ToolBit
-            except (ImportError, AttributeError):
-                from Path.Op.Vcarve import Create as VcarveCreate
-                import PathScripts.PathJob as PathJob
-
-            import Part  # Need Part module to build faces
-
-            # Get selected objects
-            selection = Gui.Selection.getSelection()
-            
-            # Build base objects based on carve type
-            carve_type = settings["carve_type"]  # "line" or "area"
-            base_objects = []
-            helper_objects = []  # Track helper face objects to hide them
-            
-            for obj in selection:
-                if obj.isDerivedFrom("Sketcher::SketchObject"):
-                    # Check if sketch is closed
-                    is_closed = False
-                    try:
-                        edges = obj.Shape.Edges
-                        if edges:
-                            wire = Part.Wire(edges)
-                            is_closed = wire.isClosed()
-                    except:
-                        pass
-                    
-                    if carve_type == "line":
-                        # Single-line V-carve: use Engrave op for open sketches
-                        # For now, use edges (TODO: consider switching to Engrave op)
-                        edge_names = tuple(f"Edge{i+1}" for i in range(len(obj.Geometry)))
-                        base_objects.append((obj, edge_names))
-                    else:
-                        # Area V-carve: REQUIRES closed sketch to build face
-                        if not is_closed:
-                            App.Console.PrintWarning(
-                                f"Sketch '{obj.Label}' is not closed. "
-                                "Area V-carving requires closed shapes.\n"
-                            )
-                            continue
-                        
-                        # Build Part::Feature face from closed sketch
-                        try:
-                            edges = obj.Shape.Edges
-                            if edges:
-                                # Build face from closed wire
-                                wire = Part.Wire(edges)
-                                face = Part.Face(wire)
-                                
-                                # Create a Part::Feature to hold the face
-                                face_name = f"VCarveFace_{obj.Label}"
-                                face_obj = doc.addObject("Part::Feature", face_name)
-                                face_obj.Shape = face
-                                if face_obj.ViewObject:
-                                    face_obj.ViewObject.Visibility = False
-                                helper_objects.append(face_obj)
-                                doc.recompute()
-                                
-                                # Add all faces
-                                face_names = tuple(f"Face{i+1}" for i in range(len(face_obj.Shape.Faces)))
-                                base_objects.append((face_obj, face_names))
-                        except Exception as e:
-                            App.Console.PrintError(f"Could not build face from sketch '{obj.Label}': {e}\n")
-                            
-                elif obj.isDerivedFrom("Part::Feature"):
-                    # For Part objects with faces (area carve)
-                    if hasattr(obj.Shape, "Faces") and obj.Shape.Faces:
-                        face_names = tuple(f"Face{i+1}" for i in range(len(obj.Shape.Faces)))
-                        base_objects.append((obj, face_names))
-                    else:
-                        # Fallback to object itself
-                        base_objects.append((obj, tuple()))
-
-            if not base_objects:
-                raise RuntimeError("No suitable geometry found for V-carving")
-
-            # Get/create tool controller BEFORE creating operation
-            tc = None
-            if settings.get("tool_number"):
-                tc = self._get_or_create_tool_controller(
-                    job, settings["tool_number"], settings.get("tool_data")
-                )
-            
-            # Workaround for PathUtils.findToolController bug
-            original_user_input = None
-            try:
-                from PathScripts import PathUtils
-                if hasattr(PathUtils, "UserInput"):
-                    original_user_input = PathUtils.UserInput
-                    
-                    class MockUserInput:
-                        @staticmethod
-                        def selectedToolController():
-                            return tc if tc else (job.Tools.Group[0] if job.Tools.Group else None)
-                    
-                    PathUtils.UserInput = MockUserInput
-            except (ImportError, AttributeError) as e:
-                App.Console.PrintWarning(f"Could not patch UserInput: {e}\n")
-            
-            try:
-                # Create the V-carve operation with parentJob
-                vcarve_op = PathVcarve.Create("VCarve", obj=None, parentJob=job)
-            finally:
-                if original_user_input is not None:
-                    try:
-                        from PathScripts import PathUtils
-                        PathUtils.UserInput = original_user_input
-                    except:
-                        pass
-            
-            if not vcarve_op:
-                raise RuntimeError("Vcarve.Create returned None")
-            
-            # Set Base after creation
-            vcarve_op.Base = base_objects
-            
-            # Clear expressions before setting depth values
-            vcarve_op.setExpression("StartDepth", None)
-            vcarve_op.setExpression("FinalDepth", None)
-            
-            # Set depth (stock top at Z=0, FinalDepth is negative)
-            vcarve_op.StartDepth = 0.0
-            
-            # For V-carving, the depth is calculated automatically based on V-bit angle
-            # But we set a maximum depth limit
-            if "max_depth_mm" in settings and settings["max_depth_mm"] > 0:
-                vcarve_op.FinalDepth = -abs(settings["max_depth_mm"])
-            else:
-                # Default max depth for V-carving
-                vcarve_op.FinalDepth = -abs(settings.get("depth_mm", 3.0))
-            
-            # Set feeds and speeds
-            if "feed_rate_mm_min" in settings and settings["feed_rate_mm_min"] > 0:
-                if tc: tc.HorizFeed = settings["feed_rate_mm_min"]
-            if "plunge_rate_mm_min" in settings and settings["plunge_rate_mm_min"] > 0:
-                if tc: tc.VertFeed = settings["plunge_rate_mm_min"]
-            
-            # Explicitly set tool controller
-            if tc:
-                vcarve_op.ToolController = tc
-            
-            # Add operation to job explicitly
-            if hasattr(job, "Proxy") and hasattr(job.Proxy, "addOperation"):
-                job.Proxy.addOperation(vcarve_op, before=None)
-            else:
-                if hasattr(job, "Operations"):
-                    job.Operations.Group = job.Operations.Group + [vcarve_op]
-            
-            # Recompute to generate toolpath
-            doc.recompute()
-            try:
-                from commands.op_view import repair_document
-                repair_document(doc)
-            except Exception as _e:
-                App.Console.PrintLog(f"view provider repair failed: {_e}\n")
-            
-            # DIAGNOSTIC: Print values after recompute
-            App.Console.PrintLog(f"V-carve op '{vcarve_op.Label}' after recompute:\n")
-            App.Console.PrintLog(f"  ExpressionEngine: {vcarve_op.ExpressionEngine}\n")
-            App.Console.PrintLog(f"  StartDepth: {vcarve_op.StartDepth}\n")
-            App.Console.PrintLog(f"  FinalDepth: {vcarve_op.FinalDepth}\n")
-            App.Console.PrintLog(f"  Carve type: {carve_type}\n")
-            App.Console.PrintLog(f"  Base: {vcarve_op.Base}\n")
-            if hasattr(vcarve_op, "ToolController") and vcarve_op.ToolController:
-                tc = vcarve_op.ToolController
-                if hasattr(tc, "Tool") and tc.Tool:
-                    tool = tc.Tool
-                    App.Console.PrintLog(f"  Tool shape: {tool.Shape if hasattr(tool, 'Shape') else 'unknown'}\n")
-                    App.Console.PrintLog(f"  Tool diameter: {tool.Diameter if hasattr(tool, 'Diameter') else 'unknown'}\n")
-                    if hasattr(tool, "CuttingEdgeAngle"):
-                        App.Console.PrintLog(f"  Tool angle: {tool.CuttingEdgeAngle}\n")
-            App.Console.PrintLog(f"  Path commands: {len(vcarve_op.Path.Commands) if hasattr(vcarve_op, 'Path') else 'No Path'}\n")
-            if hasattr(vcarve_op, 'Path') and len(vcarve_op.Path.Commands) > 0:
-                App.Console.PrintLog(f"  Command types: {list(set(cmd.Name for cmd in vcarve_op.Path.Commands))}\n")
-                # Show Z values
-                z_moves = [cmd.Parameters.get('Z') for cmd in vcarve_op.Path.Commands if 'Z' in cmd.Parameters]
-                if z_moves:
-                    App.Console.PrintLog(f"  Z values: min={min(z_moves):.3f}, max={max(z_moves):.3f}\n")
-                # Count G1 moves
-                g1_count = sum(1 for cmd in vcarve_op.Path.Commands if cmd.Name in ['G1', 'G01'])
-                App.Console.PrintLog(f"  G1 moves: {g1_count}\n")
-            
-            # Verify operation generated path
-            if hasattr(vcarve_op, "Path") and len(vcarve_op.Path.Commands) == 0:
-                App.Console.PrintWarning(
-                    f"V-carve operation '{vcarve_op.Label}' has no path commands. "
-                    "Check geometry selection.\n"
-                )
-            
-            Gui.Selection.clearSelection()
-            Gui.Selection.addSelection(vcarve_op)
-            
-            carve_desc = "single-line" if carve_type == "line" else "area"
-            App.Console.PrintMessage(f"Created V-carve operation: {vcarve_op.Label}\n")
-            App.Console.PrintMessage(f"Type: {carve_desc}, Max depth: {vcarve_op.FinalDepth.Value}mm\n")
-
-        except Exception as e:
-            App.Console.PrintError(f"Error creating V-carve operation: {str(e)}\n")
-            import traceback
-            App.Console.PrintError(traceback.format_exc())
-            QtGui.QMessageBox.critical(
-                None,
-                "Operation Error",
-                f"Could not create V-carve operation:\n{str(e)}",
-            )
-
-    def _get_or_create_tool_controller(self, job, tool_number, tool_data):
-        """Get existing tool controller or create a new one using ToolBit.from_dict."""
-        # Check if tool controller already exists
-        for tc in job.Tools.Group:
-            if feeds_speeds.tc_matches(tc, tool_data.get("name")):
-                # reuse the controller for this exact bit, but refresh its speed and feeds
-                feeds_speeds.apply_tc_settings(tc, tool_data)
-                return tc
-        # new bit: never reuse another bit's tool number (e.g. the default 1/4" TC)
-        tool_number = feeds_speeds.next_tool_number(job)
-
-        # Create new tool controller using ToolBit.from_dict (FreeCAD 1.1 proven recipe)
-        try:
-            from Path.Tool.toolbit.models.base import ToolBit
-            from Path.Tool import Controller as PathToolController
-            
-            doc = App.ActiveDocument
-            tool_name = tool_data.get("name", f"Tool {tool_number}")
-            
-            # Map Carbide tool types to FreeCAD shape files
-            tool_type = tool_data.get("type", "EndMill")
-            shape_map = {
-                "EndMill": "endmill.fcstd",
-                "BallEnd": "ballend.fcstd",
-                "VBit": "v-bit.fcstd",  # Note: hyphen, not underscore
-            }
-            shape_file = shape_map.get(tool_type, "endmill.fcstd")
-            
-            # Build parameter dict with UNIT STRINGS (required by ToolBit.from_dict)
-            diameter_mm = tool_data.get("diameter", 6.35)
-            params = {
-                "Diameter": f"{diameter_mm} mm",
-                "Flutes": tool_data.get("flutes", 2),  # Integer, no unit
-            }
-            
-            # Add shape-specific parameters
-            if tool_type == "VBit":
-                params["CuttingEdgeAngle"] = f"{tool_data.get('angle', 90)} °"  # Note: degree symbol
-                params["TipDiameter"] = f"{tool_data.get('tip_diameter', 0.1)} mm"
-            elif tool_type == "BallEnd":
-                # Ball nose specific
-                pass  # Diameter is enough for ball end
-            
-            # Create ToolBit from dict
-            tb = ToolBit.from_dict({
-                "name": tool_name,
-                "shape": shape_file,
-                "parameter": params,
-                "attribute": {}
-            })
-            
-            # Attach to document
-            tool = tb.attach_to_doc(doc=doc)
-            
-            # Create tool controller with the tool
-            tc = PathToolController.Create(
-                name=f"TC: {tool_name}",
-                tool=tool,
-                toolNumber=tool_number
-            )
-            
-            if not tc:
-                raise RuntimeError("ToolController.Create returned None")
-            
-            # Set feeds and speeds on the controller
-            if "speed_rpm" in tool_data:
-                tc.SpindleSpeed = tool_data["speed_rpm"]
-            if "feed_rate_mm_min" in tool_data:
-                tc.HorizFeed = tool_data["feed_rate_mm_min"]
-            if "plunge_rate_mm_min" in tool_data:
-                tc.VertFeed = tool_data["plunge_rate_mm_min"]
-            
-            # Add to job's Tools group
-            if hasattr(job, "Tools") and job.Tools:
-                job.Tools.Group = job.Tools.Group + [tc]
-            
-            return tc
-            
-        except Exception as e:
-            App.Console.PrintError(f"Error creating tool controller: {str(e)}\n")
-            import traceback
-            App.Console.PrintError(traceback.format_exc())
-            return None
+    def Activated(self):
+        job = cam_ops.find_job()
+        if job is None:
+            QtGui.QMessageBox.warning(None, "No Job", "Create a job first (New Shapeoko Project).")
+            return
+        run_wizard(job, Gui.Selection.getSelection())
 
 
-class VCarveWizardDialog(QtGui.QDialog):
-    """
-    Dialog for configuring a V-carve operation.
-    """
-
-    def __init__(self, job, selection, parent=None):
-        super(VCarveWizardDialog, self).__init__(parent)
-        self.setWindowTitle("V-Carve Wizard")
-        self.job = job
-        self.selection = selection
-        self.units_manager = get_units_manager()
-        self.tools = self._load_tools()
-        self.setup_ui()
-
-    def _load_tools(self):
-        """Load Carbide 3D tool library."""
-        try:
-            tools_path = freeshapeoko_path.resource_path("Resources", "tools", "carbide3d_tools.json")
-            with open(tools_path, "r") as f:
-                data = json.load(f)
-                return data.get("tools", [])
-        except Exception as e:
-            App.Console.PrintError(f"Error loading tool library: {str(e)}\n")
-            return []
-
-    def setup_ui(self):
-        """Set up the dialog UI."""
-        layout = QtGui.QVBoxLayout()
-        layout.setSpacing(15)
-
-        # Header
-        header = QtGui.QLabel("<h2>V-Carve Operation</h2>")
-        header.setStyleSheet("QLabel { color: #2c5aa0; font-weight: bold; }")
-        layout.addWidget(header)
-
-        # Selection info
-        sel_count = len(self.selection)
-        sel_info = QtGui.QLabel(f"<i>Selected: {sel_count} object(s)</i>")
-        sel_info.setStyleSheet("QLabel { color: #666; }")
-        layout.addWidget(sel_info)
-
-        # Carve type selection
-        type_group = QtGui.QGroupBox("Carve Type")
-        type_layout = QtGui.QVBoxLayout()
-
-        self.line_radio = QtGui.QRadioButton("Single-line V-carve")
-        self.line_radio.setToolTip("V-carve along sketch lines for engraving text and paths")
-        self.line_radio.setChecked(True)
-        type_layout.addWidget(self.line_radio)
-
-        self.area_radio = QtGui.QRadioButton("Area V-carve")
-        self.area_radio.setToolTip("V-carve entire areas for pocketing with V-bit")
-        type_layout.addWidget(self.area_radio)
-
-        type_note = QtGui.QLabel(
-            "<i><b>Single-line:</b> carves along sketch edges (text, paths)<br>"
-            "<b>Area:</b> carves entire closed regions</i>"
-        )
-        type_note.setWordWrap(True)
-        type_note.setStyleSheet("QLabel { color: #666; font-size: 10px; }")
-        type_layout.addWidget(type_note)
-
-        type_group.setLayout(type_layout)
-        layout.addWidget(type_group)
-
-        # Tool selection
-        tool_group = QtGui.QGroupBox("V-Bit Selection")
-        tool_layout = QtGui.QVBoxLayout()
-
-        tool_select_layout = QtGui.QHBoxLayout()
-        tool_select_layout.addWidget(QtGui.QLabel("V-Bit:"))
-        
-        self.tool_combo = QtGui.QComboBox()
-        for tool in self.tools:
-            # Only show V-bits
-            if tool["type"] == "VBit":
-                name = tool.get("name", "Unknown Tool")
-                angle = tool["geometry"]["angle"]
-                display = f"{name} ({angle}°)"
-                self.tool_combo.addItem(display, tool)
-        
-        self.tool_combo.currentIndexChanged.connect(self.on_tool_changed)
-        tool_select_layout.addWidget(self.tool_combo, 1)
-        tool_layout.addLayout(tool_select_layout)
-
-        # Tool info display
-        self.tool_info_label = QtGui.QLabel()
-        self.tool_info_label.setStyleSheet("QLabel { color: #666; font-size: 10px; }")
-        self.tool_info_label.setWordWrap(True)
-        tool_layout.addWidget(self.tool_info_label)
-        
-        tool_group.setLayout(tool_layout)
-        layout.addWidget(tool_group)
-
-        # Operation settings
-        settings_group = QtGui.QGroupBox("Operation Settings")
-        settings_layout = QtGui.QFormLayout()
-
-        unit_suffix = self.units_manager.get_unit_label()
-        decimals = self.units_manager.get_decimal_places()
-
-        # Max depth
-        self.depth_spin = QtGui.QDoubleSpinBox()
-        self.depth_spin.setRange(0.001, 100.0)
-        self.depth_spin.setValue(self.units_manager.mm_to_display(3.0))  # Default ~1/8"
-        self.depth_spin.setDecimals(decimals)
-        self.depth_spin.setSuffix(unit_suffix)
-        self.depth_spin.setToolTip("Maximum V-carve depth (actual depth depends on V-bit angle)")
-        settings_layout.addRow("Max Depth:", self.depth_spin)
-
-        # Feed rate
-        feed_suffix = " mm/min" if self.units_manager.get_units() == "metric" else " in/min"
-        self.feed_spin = QtGui.QDoubleSpinBox()
-        self.feed_spin.setRange(1.0, 10000.0)
-        self.feed_spin.setValue(1200.0)  # Default for V-carving
-        self.feed_spin.setDecimals(0)
-        self.feed_spin.setSuffix(feed_suffix)
-        self.feed_spin.setToolTip("Horizontal feed rate")
-        settings_layout.addRow("Feed Rate:", self.feed_spin)
-
-        # Plunge rate
-        self.plunge_spin = QtGui.QDoubleSpinBox()
-        self.plunge_spin.setRange(1.0, 5000.0)
-        self.plunge_spin.setValue(400.0)  # Default for V-carving
-        self.plunge_spin.setDecimals(0)
-        self.plunge_spin.setSuffix(feed_suffix)
-        self.plunge_spin.setToolTip("Vertical plunge rate")
-        settings_layout.addRow("Plunge Rate:", self.plunge_spin)
-
-        settings_group.setLayout(settings_layout)
-        layout.addWidget(settings_group)
-
-        # Note
-        note = QtGui.QLabel(
-            "<i>V-carve depth is calculated automatically based on the V-bit angle. "
-            "Max depth prevents cutting too deep on wide features.</i>"
-        )
-        note.setWordWrap(True)
-        note.setStyleSheet("QLabel { color: #666; font-size: 10px; }")
-        layout.addWidget(note)
-
-        # Buttons
-        button_box = QtGui.QDialogButtonBox(
-            QtGui.QDialogButtonBox.Ok | QtGui.QDialogButtonBox.Cancel
-        )
-        button_box.accepted.connect(self.accept)
-        button_box.rejected.connect(self.reject)
-        layout.addWidget(button_box)
-
-        self.setLayout(layout)
-        self.resize(500, 600)
-        
-        # Initialize tool info
-        feeds_speeds.configure_feed_spins(self.units_manager, self.feed_spin, self.plunge_spin)
-        self.on_tool_changed(0)
-
-    def on_tool_changed(self, index):
-        """Update tool info and prefill feeds/speeds from the job's material + router."""
-        tool = self.tool_combo.itemData(index)
-        if tool:
-            part_num = tool.get("part_number", "")
-            angle = tool["geometry"]["angle"]
-            tip_diameter = tool["geometry"]["tip_diameter"]
-            material = tool.get("material", "")
-            rec = feeds_speeds.recommend_for_job(self.job, tool)
-            self.recommendation = rec
-            self.plunge_spin.setValue(feeds_speeds.feed_to_display(self.units_manager, rec["plunge_mm_min"]))
-            self.feed_spin.setValue(feeds_speeds.feed_to_display(self.units_manager, rec["feed_mm_min"]))
-            info_text = f"Part #{part_num} | {angle}\u00b0 angle | Tip: {tip_diameter}mm | {material}" + "\n" + feeds_speeds.describe(rec)
-            self.tool_info_label.setText(info_text)
-
-    def get_settings(self):
-        """Return the operation settings as a dict."""
-        tool = self.tool_combo.currentData()
-        
-        carve_type = "line" if self.line_radio.isChecked() else "area"
-        
-        settings = {
-            "tool_number": self.tool_combo.currentIndex() + 1,
-            "tool_data": {
-                "name": tool.get("name", "Tool"),
-                "type": tool.get("type", "VBit"),
-                "diameter": tool["geometry"]["diameter"],
-                "angle": tool["geometry"]["angle"],
-                "tip_diameter": tool["geometry"]["tip_diameter"],
-                "flutes": tool["geometry"]["flutes"],
-                "cutting_edge_height": tool["geometry"]["cutting_edge_height"],
-                "material": tool.get("material", "Carbide"),
-                "speed_rpm": (getattr(self, "recommendation", None) or {}).get("rpm", 18000),
-                "feed_rate_mm_min": feeds_speeds.feed_from_display(self.units_manager, self.feed_spin.value()),
-                "plunge_rate_mm_min": feeds_speeds.feed_from_display(self.units_manager, self.plunge_spin.value()),
-            },
-            "carve_type": carve_type,
-            "max_depth_mm": self.units_manager.display_to_mm(self.depth_spin.value()),
-            "depth_mm": self.units_manager.display_to_mm(self.depth_spin.value()),
-            "feed_rate_mm_min": feeds_speeds.feed_from_display(self.units_manager, self.feed_spin.value()),
-            "plunge_rate_mm_min": feeds_speeds.feed_from_display(self.units_manager, self.plunge_spin.value()),
-        }
-        
-        return settings
-
-
-# Register the command
 Gui.addCommand("FreeShapeoko_VCarveWizard", VCarveWizardCommand())

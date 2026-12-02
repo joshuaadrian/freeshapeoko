@@ -410,6 +410,7 @@ def vcarve_wall_gcode(faces, vbit, max_depth_mm, stepdown_mm, top_z, clearance_z
     flank lies exactly on the sloped wall plane. Passes step down to max depth; the last pass at
     full depth leaves a smooth plane that meets the flat floor (no medial-axis spokes). Outer
     loops run counter-clockwise and islands clockwise (climb with a clockwise spindle).
+    top_z is the Z the carve starts from (stock top, or the start depth below it).
     Returns (gcode_lines, pass_depths)."""
     tan_a, tip_r, _reach = vbit_limits(vbit)
     n = max(1, int(math.ceil(max_depth_mm / max(stepdown_mm, 0.05) - 1e-9)))
@@ -436,7 +437,7 @@ def vcarve_wall_gcode(faces, vbit, max_depth_mm, stepdown_mm, top_z, clearance_z
             lines.append("G0 Z{:.4f}".format(clearance_z if not lines else safe_z))
             lines.append("G0 X{:.4f} Y{:.4f}".format(*pts[0]))
             lines.append("G0 Z{:.4f}".format(approach))
-            lines.append("G1 Z{:.4f} F{:.4f}".format(-d, vfeed))
+            lines.append("G1 Z{:.4f} F{:.4f}".format(top_z - d, vfeed))
             for x, y in pts[1:]:
                 lines.append("G1 X{:.4f} Y{:.4f} F{:.4f}".format(x, y, hfeed))   # F on every move, like FreeCAD's own ops
             lines.append("G0 Z{:.4f}".format(safe_z))
