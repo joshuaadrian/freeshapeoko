@@ -235,9 +235,9 @@ class PocketWizardCommand:
             
             # Set feeds and speeds
             if "feed_rate_mm_min" in settings and settings["feed_rate_mm_min"] > 0:
-                pocket_op.HorizFeed = settings["feed_rate_mm_min"]
+                if tc: tc.HorizFeed = settings["feed_rate_mm_min"]
             if "plunge_rate_mm_min" in settings and settings["plunge_rate_mm_min"] > 0:
-                pocket_op.VertFeed = settings["plunge_rate_mm_min"]
+                if tc: tc.VertFeed = settings["plunge_rate_mm_min"]
             
             # Explicitly set tool controller (already obtained before Create)
             if tc:

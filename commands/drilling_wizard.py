@@ -206,7 +206,7 @@ class DrillingWizardCommand:
             
             # Set feeds
             if "plunge_rate_mm_min" in settings and settings["plunge_rate_mm_min"] > 0:
-                drilling_op.VertFeed = settings["plunge_rate_mm_min"]
+                if tc: tc.VertFeed = settings["plunge_rate_mm_min"]
             
             # Explicitly set tool controller
             if tc:
