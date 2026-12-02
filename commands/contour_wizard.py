@@ -30,7 +30,7 @@ class ContourWizardCommand:
     def GetResources(self):
         """Return command resources."""
         import freeshapeoko_path
-        icon_path = freeshapeoko_path.resource_path("Resources", "icons", "FreeShapeoko.svg")
+        icon_path = freeshapeoko_path.resource_path("Resources", "icons", "Contour.svg")
         return {
             "Pixmap": icon_path,
             "MenuText": "Contour (Profile)...",

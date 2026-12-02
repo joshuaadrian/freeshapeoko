@@ -30,7 +30,7 @@ class PostGcodeCommand:
     def GetResources(self):
         """Return command resources."""
         import freeshapeoko_path
-        icon_path = freeshapeoko_path.resource_path("Resources", "icons", "FreeShapeoko.svg")
+        icon_path = freeshapeoko_path.resource_path("Resources", "icons", "PostGcode.svg")
         return {
             "Pixmap": icon_path,
             "MenuText": "Post and Save G-code...",

@@ -275,7 +275,7 @@ def _active_job():
 
 class PostSettingsCommand:
     def GetResources(self):
-        icon = freeshapeoko_path.resource_path("Resources", "icons", "FreeShapeoko.svg")
+        icon = freeshapeoko_path.resource_path("Resources", "icons", "PostSettings.svg")
         return {"Pixmap": icon, "MenuText": "Post Settings...",
                 "ToolTip": "Choose your G-code sender and output formatting for Post & Save"}
 

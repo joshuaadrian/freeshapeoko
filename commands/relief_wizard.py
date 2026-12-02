@@ -52,7 +52,7 @@ class ReliefDialog(WizardDialog):
 class ReliefCommand(_Base):
     menu = "3D Relief Wizard..."
     tip = "Turn closed shapes into a 3D relief (dome, taper, flat, ramp) for 3D Rough / Finish"
-    icon = "3DRough.svg"
+    icon = "Relief.svg"
 
     def run(self, job, sel):
         objs = [o for o in sel if cam_ops.faces_from_objects([o])]

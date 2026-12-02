@@ -21,7 +21,7 @@ class ToolbarVisibilityCommand:
     def GetResources(self):
         """Return command resources."""
         import freeshapeoko_path
-        icon_path = freeshapeoko_path.resource_path("Resources", "icons", "FreeShapeoko.svg")
+        icon_path = freeshapeoko_path.resource_path("Resources", "icons", "ToggleToolbars.svg")
         return {
             "Pixmap": icon_path,
             "MenuText": "Toggle Toolbar Mode",

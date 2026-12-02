@@ -127,7 +127,7 @@ def _active_job():
 
 class TiledPostCommand:
     def GetResources(self):
-        return {"Pixmap": freeshapeoko_path.resource_path("Resources", "icons", "FreeShapeoko.svg"),
+        return {"Pixmap": freeshapeoko_path.resource_path("Resources", "icons", "TiledPost.svg"),
                 "MenuText": "Tiled Post (larger than bed)...",
                 "ToolTip": "Post the job as several files (Y bands, X bands or a grid) for parts bigger than the bed"}
 

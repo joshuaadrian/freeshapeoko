@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>FreeShapeoko Relief</title>
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <path d="M6 46 C6 12 58 12 58 46 A26 10 0 0 1 6 46 Z" fill="#e6dbf6" stroke="#2b3642" stroke-width="4" />
+    <path d="M14 40 A18 7 0 0 0 50 40" fill="none" stroke="#7a4bc4" stroke-width="3" stroke-dasharray="5 4.5"/>
+    <path d="M22 33 A10 4 0 0 0 42 33" fill="none" stroke="#7a4bc4" stroke-width="3" stroke-dasharray="5 4.5"/>
+    <path d="M6 46 A26 10 0 0 0 58 46" fill="none" stroke="#2b3642" stroke-width="4" />
+    <polyline points="6,46 6,54" fill="none" stroke="#2b3642" stroke-width="4" />
+    <polyline points="58,46 58,54" fill="none" stroke="#2b3642" stroke-width="4" />
+    <path d="M6 54 A26 10 0 0 0 58 54" fill="none" stroke="#2b3642" stroke-width="4" />
+  </g>
+</svg>

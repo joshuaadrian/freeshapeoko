@@ -1,34 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg width="64" height="64" version="1.1" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
-  <defs>
-    <linearGradient id="grad-3dfinish" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" style="stop-color:#5bc0de;stop-opacity:1" />
-      <stop offset="100%" style="stop-color:#46b8da;stop-opacity:1" />
-    </linearGradient>
-  </defs>
-  
-  <!-- Background circle -->
-  <circle cx="32" cy="32" r="30" fill="url(#grad-3dfinish)" stroke="#31b0d5" stroke-width="2"/>
-  
-  <!-- 3D surface (smooth curve) -->
-  <g fill="#ffffff" opacity="0.9" stroke="#31b0d5" stroke-width="1.5">
-    <path d="M 12,42 Q 20,28 32,26 Q 44,28 52,42 L 52,46 L 12,46 Z"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>FreeShapeoko 3DFinish</title>
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <path d="M6 58 L6 52 C10 14 54 14 58 52 L58 58 Z" fill="#e6dbf6" stroke="#2b3642" stroke-width="4" />
+    <path d="M10 40 C14 8 50 8 54 40" fill="none" stroke="#7a4bc4" stroke-width="3" stroke-dasharray="1 5.5" stroke-linecap="round"/>
+    <rect x="12.5" y="2" width="9" height="16" rx="1" fill="#c7cfd8" stroke="#2b3642" stroke-width="3" />
+    <path d="M12.5 18 V22 A4.5 4.5 0 0 0 21.5 22 V18 Z" fill="#7a4bc4" stroke="#2b3642" stroke-width="3" />
   </g>
-  
-  <!-- Smooth contour lines -->
-  <g fill="none" stroke="#5bc0de" stroke-width="1" opacity="0.6">
-    <path d="M 14,42 Q 22,32 32,30 Q 42,32 50,42"/>
-    <path d="M 16,44 Q 24,36 32,34 Q 40,36 48,44"/>
-  </g>
-  
-  <!-- Ball-nose finishing bit -->
-  <g transform="translate(32, 14)">
-    <rect x="-2" y="0" width="4" height="6" fill="#c0c0c0" stroke="#808080" stroke-width="0.5"/>
-    <circle cx="0" cy="9" r="3" fill="#e0e0e0" stroke="#808080" stroke-width="0.5"/>
-    <line x1="-1" y1="6" x2="-0.5" y2="11" stroke="#a0a0a0" stroke-width="0.5"/>
-    <line x1="1" y1="6" x2="0.5" y2="11" stroke="#a0a0a0" stroke-width="0.5"/>
-  </g>
-  
-  <!-- Base -->
-  <rect x="12" y="46" width="40" height="6" fill="#ffffff" opacity="0.3" stroke="#31b0d5" stroke-width="1"/>
 </svg>

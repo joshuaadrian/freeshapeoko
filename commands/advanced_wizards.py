@@ -392,7 +392,7 @@ class _Base:
 class AdaptiveCommand(_Base):
     menu = "Rough / Adaptive Clear..."
     tip = "Adaptive clearing of a closed area with a roughing bit, optional stock to leave and rest pass"
-    icon = "Pocket.svg"
+    icon = "Adaptive.svg"
 
     def run(self, job, sel):
         d = WizardDialog(self.menu, "Clears the selected closed shape with constant tool load. "
@@ -429,7 +429,7 @@ class FlatVCarveCommand(_Base):
     menu = "Flat-bottom V-Carve..."
     tip = "V-carve with a depth limit: a flat endmill clears the floor, the V-bit cuts the walls " \
           "(opens the V-Carve wizard with Max depth and flat-area clearing on)"
-    icon = "VCarve.svg"
+    icon = "FlatVCarve.svg"
 
     def run(self, job, sel):
         from commands.vcarve_wizard import run_wizard
@@ -439,7 +439,7 @@ class FlatVCarveCommand(_Base):
 class AddTextCommand(_Base):
     menu = "Add Text..."
     tip = "Add text on the stock top for V-carving or pocketing"
-    icon = "VCarve.svg"
+    icon = "AddText.svg"
     needs_selection = False
 
     def IsActive(self):

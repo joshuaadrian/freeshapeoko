@@ -1,35 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg width="64" height="64" version="1.1" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
-  <defs>
-    <linearGradient id="grad1" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" style="stop-color:#4a90e2;stop-opacity:1" />
-      <stop offset="100%" style="stop-color:#2c5aa0;stop-opacity:1" />
-    </linearGradient>
-  </defs>
-  
-  <!-- Background circle -->
-  <circle cx="32" cy="32" r="30" fill="url(#grad1)" stroke="#1a3a6a" stroke-width="2"/>
-  
-  <!-- CNC router bit representation -->
-  <g transform="translate(32, 20)">
-    <!-- Bit shank -->
-    <rect x="-3" y="0" width="6" height="12" fill="#c0c0c0" stroke="#808080" stroke-width="0.5"/>
-    <!-- Bit cutting edge -->
-    <path d="M -6,12 L 0,24 L 6,12 Z" fill="#e0e0e0" stroke="#808080" stroke-width="0.5"/>
-    <!-- Flutes -->
-    <line x1="-1" y1="13" x2="0" y2="23" stroke="#a0a0a0" stroke-width="0.5"/>
-    <line x1="1" y1="13" x2="0" y2="23" stroke="#a0a0a0" stroke-width="0.5"/>
-  </g>
-  
-  <!-- Motion path lines (representing CNC movement) -->
-  <g stroke="#ffffff" stroke-width="2" fill="none" opacity="0.8">
-    <path d="M 12,38 L 24,38 L 24,45 L 40,45 L 40,38 L 52,38"/>
-    <path d="M 20,48 L 32,48 L 32,52 L 44,52"/>
-  </g>
-  
-  <!-- Shapeoko 'S' letter (path, no font required) -->
-  <g transform="translate(32, 50)">
-    <path d="M 3,0 C 3,-1.5 2.5,-2.5 1.5,-3 C 0.5,-3.5 -1,-4 -2.5,-4 C -4,-4 -5,-3.5 -5.5,-2.5 C -6,-1.5 -6,0 -5.5,1.5 C -5,2.5 -4,3 -2.5,3.5 L 0,4 C 1.5,4.5 2.5,5 3.5,6 C 4.5,7 5,8.5 5,10 C 5,11.5 4.5,12.5 3.5,13.5 C 2.5,14.5 1,15 -1,15 C -3,15 -4.5,14.5 -5.5,13.5 C -6.5,12.5 -7,11 -7,9 L -4.5,9 C -4.5,10.5 -4,11.5 -3.5,12 C -3,12.5 -2,13 -1,13 C 0,13 1,12.5 1.5,12 C 2,11.5 2.5,10.5 2.5,9.5 C 2.5,8.5 2,7.5 1.5,7 C 1,6.5 0,6 -1.5,5.5 L -3.5,5 C -5,4.5 -6,3.5 -6.5,2.5 C -7,1.5 -7.5,0 -7.5,-2 C -7.5,-4 -7,-5.5 -6,-6.5 C -5,-7.5 -3.5,-8 -1.5,-8 C 0.5,-8 2,-7.5 3,-6.5 C 4,-5.5 4.5,-4 4.5,-2 Z"
-          fill="#ffffff" opacity="0.9" stroke-width="0"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>FreeShapeoko FreeShapeoko</title>
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <rect x="4" y="4" width="56" height="56" rx="12" fill="#eaf2fb" stroke="#2b3642" stroke-width="4" />
+    <rect x="11" y="12" width="42" height="9" rx="3" fill="#ffffff" stroke="#2b3642" stroke-width="3.5" />
+    <rect x="26" y="21" width="12" height="8" rx="2" fill="#e8750e" stroke="#2b3642" stroke-width="3" />
+    <rect x="28" y="29" width="8" height="8" rx="1.5" fill="#c7cfd8" stroke="#2b3642" stroke-width="3" />
+    <polyline points="32,37 32,43" fill="none" stroke="#2b3642" stroke-width="3.5" />
+    <path d="M10 53 C18 44 24 58 32 50 C40 42 46 58 54 49" fill="none" stroke="#e8750e" stroke-width="4.5" />
   </g>
 </svg>

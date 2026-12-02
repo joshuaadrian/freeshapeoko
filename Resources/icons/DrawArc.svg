@@ -1,13 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg width="64" height="64" version="1.1" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
-  <defs>
-    <linearGradient id="grad-draw" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" style="stop-color:#3a9a8f;stop-opacity:1" />
-      <stop offset="100%" style="stop-color:#2a7a70;stop-opacity:1" />
-    </linearGradient>
-  </defs>
-  <circle cx="32" cy="32" r="30" fill="url(#grad-draw)" stroke="#1f5c54" stroke-width="2"/>
-  <g fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M 16,42 A 18,18 0 0 1 48,42"/><g fill="#fff" stroke="none"><circle cx="16" cy="42" r="2.5"/><circle cx="48" cy="42" r="2.5"/><circle cx="32" cy="24" r="2.5"/></g>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>FreeShapeoko DrawArc</title>
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <path d="M10 40 A22 22 0 0 1 54 40" fill="#d2eef1" stroke="#2b3642" stroke-width="4" />
+    <polyline points="32,40 10,40" fill="none" stroke="#1498a6" stroke-width="3" stroke-dasharray="5 4.5"/>
+    <polyline points="32,40 54,40" fill="none" stroke="#1498a6" stroke-width="3" stroke-dasharray="5 4.5"/>
+    <circle cx="32" cy="40" r="3.6" fill="#1498a6" stroke="#2b3642" stroke-width="3" />
+    <circle cx="10" cy="40" r="3.6" fill="#ffffff" stroke="#2b3642" stroke-width="3" />
+    <circle cx="54" cy="40" r="3.6" fill="#ffffff" stroke="#2b3642" stroke-width="3" />
   </g>
 </svg>

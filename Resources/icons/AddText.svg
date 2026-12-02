@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>FreeShapeoko AddText</title>
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <rect x="5" y="9" width="54" height="46" rx="4" fill="#f1f3f5" stroke="#2b3642" stroke-width="4" />
+    <polyline points="14,46 25,16 36,46" fill="none" stroke="#e8750e" stroke-width="6" />
+    <polyline points="18,36 32,36" fill="none" stroke="#e8750e" stroke-width="5" />
+    <polyline points="47,14 47,50" fill="none" stroke="#2b3642" stroke-width="3" />
+    <polyline points="43,14 51,14" fill="none" stroke="#2b3642" stroke-width="3" />
+    <polyline points="43,50 51,50" fill="none" stroke="#2b3642" stroke-width="3" />
+  </g>
+</svg>
