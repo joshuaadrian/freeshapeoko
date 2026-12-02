@@ -523,8 +523,12 @@ class ManageMachineProfilesCommand:
 
     def GetResources(self):
         import freeshapeoko_path
+        icon_path = freeshapeoko_path.resource_path("Resources", "icons", "ManageProfiles.svg")
+        # Fallback to main icon if specific icon doesn't exist
+        if not os.path.exists(icon_path):
+            icon_path = freeshapeoko_path.resource_path("Resources", "icons", "FreeShapeoko.svg")
         return {
-            "Pixmap": freeshapeoko_path.resource_path("Resources", "icons", "FreeShapeoko.svg"),
+            "Pixmap": icon_path,
             "MenuText": "Manage Machine Profiles",
             "ToolTip": "Create, edit, and manage Shapeoko machine profiles",
         }

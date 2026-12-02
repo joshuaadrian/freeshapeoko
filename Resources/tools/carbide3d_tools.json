@@ -56,6 +56,31 @@
       "freecad_shape": "ballend"
     },
     {
+      "name": "Carbide 3D #111 - 1/16\" Ball End Mill",
+      "part_number": "111",
+      "type": "BallEnd",
+      "material": "Carbide",
+      "geometry": {
+        "diameter": 1.5875,
+        "ball_radius": 0.79375,
+        "length": 38.1,
+        "flutes": 2,
+        "shank_diameter": 3.175,
+        "cutting_edge_height": 6.35
+      },
+      "feeds_speeds": {
+        "material": "hardwood",
+        "speed_rpm": 18000,
+        "feed_rate_mm_min": 500,
+        "plunge_rate_mm_min": 150,
+        "stepover_percent": 10,
+        "stepdown_mm": 0.3
+      },
+      "notes": "1/16\" ball nose for very fine 3D finishing and detail work",
+      "verified": false,
+      "freecad_shape": "ballend"
+    },
+    {
       "name": "Carbide 3D #102 - 1/8\" Square End Mill",
       "part_number": "102",
       "type": "EndMill",

@@ -136,6 +136,7 @@ class ShapeokoModePanel(QtGui.QWidget):
             "1. Design",
             "Create or import your 2D design",
             [
+                ("New Shapeoko Project", self.new_project, "Start a new 2D/3D/V-carve project"),
                 ("New Sketch", self.new_sketch, "Create a new sketch in FreeCAD"),
                 (
                     "Import SVG/DXF (Coming Soon)",
@@ -259,6 +260,16 @@ class ShapeokoModePanel(QtGui.QWidget):
         toggle_simplified_mode(enabled)
 
     # Action handlers
+    def new_project(self):
+        """Create a new Shapeoko project."""
+        try:
+            Gui.runCommand("FreeShapeoko_NewProject")
+            self.workflow.set_step(ShapeokoWorkflowManager.STEP_DESIGN)
+        except Exception as e:
+            QtGui.QMessageBox.warning(
+                self, "Error", f"Could not create project:\n{str(e)}"
+            )
+
     def new_sketch(self):
         """Create a new sketch."""
         try:

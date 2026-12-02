@@ -86,3 +86,17 @@ def resource_path(*parts):
         Absolute path to the resource
     """
     return os.path.join(mod_path(), *parts)
+
+
+# Truly shared activation guard (survives FreeCAD exec() contexts)
+# Using function attribute to ensure single shared state
+def get_activation_state():
+    """Get the shared activation state."""
+    if not hasattr(get_activation_state, '_is_activated'):
+        get_activation_state._is_activated = False
+    return get_activation_state._is_activated
+
+
+def set_activation_state(state):
+    """Set the shared activation state."""
+    get_activation_state._is_activated = state

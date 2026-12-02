@@ -30,8 +30,12 @@ class NewShapeokoJobCommand:
         Return command resources (icon, menu text, tooltip, etc.)
         """
         import freeshapeoko_path
+        icon_path = freeshapeoko_path.resource_path("Resources", "icons", "NewJob.svg")
+        # Fallback to main icon if specific icon doesn't exist
+        if not os.path.exists(icon_path):
+            icon_path = freeshapeoko_path.resource_path("Resources", "icons", "FreeShapeoko.svg")
         return {
-            "Pixmap": freeshapeoko_path.resource_path("Resources", "icons", "FreeShapeoko.svg"),
+            "Pixmap": icon_path,
             "MenuText": "New Shapeoko Job",
             "ToolTip": "Create a new Path Job configured for Shapeoko CNC machines",
         }
@@ -76,35 +80,108 @@ class NewShapeokoJobCommand:
             profile: MachineProfile instance
         """
         try:
+            import Part
             import Path
-            import PathScripts.PathJob as PathJob
-            import PathScripts.PathJobGui as PathJobGui
+            
+            # Import PathJob - FreeCAD 1.x vs 0.21 compatibility
+            try:
+                # FreeCAD 1.x (restructured CAM module)
+                from Path.Main import Job as PathJob
+                # PathJobGui not needed for job creation
+            except (ImportError, AttributeError):
+                # FreeCAD 0.21 (old structure)
+                import PathScripts.PathJob as PathJob
 
             doc = App.ActiveDocument
+            
+            # If document has no objects, create a placeholder
+            # FreeCAD 1.1 requires at least one base object for job creation
+            base_objects = [obj for obj in doc.Objects if hasattr(obj, "Shape")]
+            
+            if not base_objects:
+                # Create a placeholder box
+                placeholder = doc.addObject("Part::Box", "StockPlaceholder")
+                placeholder.Length = profile.work_area_x
+                placeholder.Width = profile.work_area_y
+                placeholder.Height = profile.work_area_z
+                placeholder.Placement.Base = App.Vector(0, 0, 0)
+                
+                # Hide the placeholder
+                if hasattr(placeholder, "ViewObject") and placeholder.ViewObject:
+                    placeholder.ViewObject.Visibility = False
+                
+                placeholder.Label = "Stock Placeholder (hidden)"
+                doc.recompute()
+                base_objects = [placeholder]
 
-            # Create the job object
-            job = PathJob.Create("Job", doc.Objects)
+            # Create the job object with base objects
+            # Job.Create automatically creates a default stock with 1mm extents
+            job = PathJob.Create("Job", base_objects)
 
-            # Apply machine dimensions to stock
-            job.Stock = Path.Stock.Create(doc.Objects)
-            job.Stock.Length = profile.work_area_x
-            job.Stock.Width = profile.work_area_y
-            job.Stock.Height = profile.work_area_z
+            # Remove the default stock and create explicit stock with correct dimensions
+            # Profile dimensions are already in mm (internal FreeCAD units)
+            try:
+                # Try FreeCAD 1.x method: CreateBox for explicit dimensions
+                from Path.Main import Stock as PathStock
+                
+                # Remove default stock created by Job.Create
+                if job.Stock:
+                    doc.removeObject(job.Stock.Name)
+                
+                # Create new box stock with exact dimensions from profile
+                extent = App.Vector(profile.work_area_x, profile.work_area_y, profile.work_area_z)
+                placement = App.Placement(App.Vector(0, 0, 0), App.Rotation())
+                job.Stock = PathStock.CreateBox(job, extent, placement)
+                
+            except (ImportError, AttributeError):
+                # Fall back to FreeCAD 0.21 method
+                if job.Stock:
+                    doc.removeObject(job.Stock.Name)
+                
+                job.Stock = Path.Stock.Create(job)
+                job.Stock.Length = profile.work_area_x
+                job.Stock.Width = profile.work_area_y
+                job.Stock.Height = profile.work_area_z
 
             # Set the FreeShapeoko GRBL post-processor
             import freeshapeoko_path
-            post_processor_path = freeshapeoko_path.resource_path("post", "freeshapeoko_grbl_post.py")
-
-            if os.path.exists(post_processor_path):
-                job.PostProcessor = "freeshapeoko_grbl"
-                
-                # Use profile's post-processor args or defaults
-                args = profile.post_processor_args or "--precision=4 --safe-z=10"
-                job.PostProcessorArgs = args
-                
-                job.PostProcessorOutputFile = os.path.join(
-                    os.path.expanduser("~"), "shapeoko_job.nc"
+            
+            # Check if post-processor is available in FreeCAD's enumeration
+            available_posts = []
+            try:
+                # Try to get available post-processors
+                if hasattr(job, "getEnumerationsOfProperty"):
+                    available_posts = job.getEnumerationsOfProperty("PostProcessor")
+                else:
+                    # Fallback: try Path.Preferences
+                    try:
+                        from Path.Preferences import allAvailablePostProcessors
+                        available_posts = allAvailablePostProcessors()
+                    except (ImportError, AttributeError):
+                        pass
+            except Exception:
+                pass
+            
+            # Set post-processor if available
+            post_processor_name = "freeshapeoko_grbl"
+            if post_processor_name in available_posts:
+                job.PostProcessor = post_processor_name
+                App.Console.PrintLog(f"Set post-processor: {post_processor_name}\n")
+            else:
+                # Post-processor not found, log warning but continue
+                App.Console.PrintWarning(
+                    f"FreeShapeoko post-processor '{post_processor_name}' not found in enumeration.\n"
+                    f"Available: {', '.join(available_posts[:5])}{'...' if len(available_posts) > 5 else ''}\n"
+                    "Job created without custom post-processor. You can set it manually.\n"
                 )
+            
+            # Set post-processor arguments and output file regardless
+            args = profile.post_processor_args or "--precision=4 --safe-z=10"
+            job.PostProcessorArgs = args
+            
+            job.PostProcessorOutputFile = os.path.join(
+                os.path.expanduser("~"), "shapeoko_job.nc"
+            )
 
             # Store profile info in job description
             job.Label = f"Job ({profile.name})"

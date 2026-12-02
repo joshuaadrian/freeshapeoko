@@ -22,23 +22,25 @@ The first release establishes the core infrastructure:
 - ✅ **Bounds checking** with automatic warnings
 - ✅ **Multiple saved profiles** per user
 - ✅ **Per-profile post-processor configuration**
-- ✅ Tool library with common Carbide 3D bits
+- ✅ Tool library with 20 Carbide 3D bits (including #111 1/16" ball nose)
+- ✅ **"New Shapeoko Project" command** with guided workflows (2D/3D/V-carve)
 - ✅ "New Shapeoko Job" command with profile selection
 - ✅ "Manage Machine Profiles" command
 - ✅ **Simplified workflow mode foundation** (task panel UI)
-- ✅ Unit tests for post-processor and machine profiles
+- ✅ Unit tests for post-processor, machine profiles, and new project
 - ✅ GitHub Actions CI
 - ✅ Comprehensive documentation
 
 ### Key Deliverables
 - Users can create properly configured Shapeoko jobs in FreeCAD
+- **New Project dialog** with guided workflows for common use cases
 - **Support for all Shapeoko models** with verified dimensions
 - **Machine profiles** with custom dimensions and persistent storage
 - **Bounds checking** to prevent exceeding machine capacity
 - **Simplified workflow UI foundation** for future guided operations
 - G-code output is GRBL-compliant and Carbide Motion compatible
 - Installation via manual or Addon Manager
-- Tested codebase with CI (34 unit tests passing)
+- Tested codebase with CI (43 unit tests passing)
 
 ---
 

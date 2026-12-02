@@ -27,8 +27,16 @@ def import_carbide3d_tools(library_path=None):
     try:
         import FreeCAD as App
         import Path
-        import PathScripts.PathToolBit as PathToolBit
-        import PathScripts.PathToolController as PathToolController
+        
+        # Import Tool modules - FreeCAD 1.x vs 0.21 compatibility
+        try:
+            # FreeCAD 1.x
+            from Path.Tool import Bit as PathToolBit
+            from Path.Tool import Controller as PathToolController
+        except (ImportError, AttributeError):
+            # FreeCAD 0.21
+            import PathScripts.PathToolBit as PathToolBit
+            import PathScripts.PathToolController as PathToolController
     except ImportError:
         print("Error: This script must be run from within FreeCAD")
         return False

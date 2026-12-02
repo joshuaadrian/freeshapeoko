@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="64" height="64" version="1.1" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="grad-vcarve" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#d9534f;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#c9302c;stop-opacity:1" />
+    </linearGradient>
+  </defs>
+  
+  <!-- Background circle -->
+  <circle cx="32" cy="32" r="30" fill="url(#grad-vcarve)" stroke="#a02622" stroke-width="2"/>
+  
+  <!-- V-bit tool -->
+  <g transform="translate(32, 18)">
+    <rect x="-3" y="0" width="6" height="10" fill="#c0c0c0" stroke="#808080" stroke-width="0.5"/>
+    <path d="M -8,10 L 0,28 L 8,10 Z" fill="#e0e0e0" stroke="#808080" stroke-width="0.5"/>
+    <line x1="-5" y1="13" x2="0" y2="26" stroke="#a0a0a0" stroke-width="0.5"/>
+    <line x1="5" y1="13" x2="0" y2="26" stroke="#a0a0a0" stroke-width="0.5"/>
+  </g>
+  
+  <!-- V-carved line in material -->
+  <g stroke="#ffffff" stroke-width="2" fill="none" opacity="0.9">
+    <path d="M 12,42 L 20,42 L 32,34 L 44,42 L 52,42"/>
+  </g>
+  
+  <!-- Material block -->
+  <rect x="12" y="42" width="40" height="12" fill="none" stroke="#ffffff" stroke-width="1.5" opacity="0.6"/>
+</svg>

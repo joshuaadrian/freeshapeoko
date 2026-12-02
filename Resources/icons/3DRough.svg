@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="64" height="64" version="1.1" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="grad-3drough" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#8b4789;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#6c3a6b;stop-opacity:1" />
+    </linearGradient>
+  </defs>
+  
+  <!-- Background circle -->
+  <circle cx="32" cy="32" r="30" fill="url(#grad-3drough)" stroke="#4a2749" stroke-width="2"/>
+  
+  <!-- 3D surface (rough, stepped) -->
+  <g fill="#ffffff" opacity="0.9" stroke="#4a2749" stroke-width="1.5">
+    <path d="M 12,42 L 12,38 L 18,38 L 18,34 L 24,34 L 24,30 L 32,30 L 32,26 L 40,26 L 40,30 L 46,30 L 46,34 L 52,34 L 52,42 Z"/>
+  </g>
+  
+  <!-- Rough surface texture lines -->
+  <g stroke="#8b4789" stroke-width="1" opacity="0.6">
+    <line x1="12" y1="40" x2="18" y2="40"/>
+    <line x1="18" y1="36" x2="24" y2="36"/>
+    <line x1="24" y1="32" x2="32" y2="32"/>
+    <line x1="32" y1="28" x2="40" y2="28"/>
+    <line x1="40" y1="28" x2="46" y2="28"/>
+    <line x1="46" y1="32" x2="52" y2="32"/>
+  </g>
+  
+  <!-- Large roughing bit -->
+  <g transform="translate(32, 14)">
+    <rect x="-3" y="0" width="6" height="6" fill="#c0c0c0" stroke="#808080" stroke-width="0.5"/>
+    <rect x="-4" y="6" width="8" height="6" fill="#e0e0e0" stroke="#808080" stroke-width="0.5"/>
+  </g>
+  
+  <!-- Base -->
+  <rect x="12" y="42" width="40" height="8" fill="#ffffff" opacity="0.3" stroke="#4a2749" stroke-width="1"/>
+</svg>
