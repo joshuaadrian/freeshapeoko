@@ -1,10 +1,12 @@
 """FreeShapeoko self-update logic (no GUI imports, so it is testable headless).
 
 - ``install_dir()`` resolves symlinks from this file to the real add-on directory.
-- Git checkouts: ``check()`` runs ``git fetch`` and reports branch, commit, commits behind and the incoming
-  commit subjects; ``update()`` stashes (if asked) and fast-forwards (``merge --ff-only``) and reports the result.
+- Git checkouts: updates come only from ``origin/main``. ``check()`` fetches main and reports branch, commit,
+  commits on main not in HEAD, and the incoming subjects. On main, ``update()`` stashes (if asked) and
+  fast-forwards. On another branch whose commits are already in main, it offers to switch to main and pull.
+  If the branch has commits that are not on main yet, nothing is applied (no downgrade).
 - Other installs (zip / Addon Manager copy without .git): ``download_zip_update()`` downloads the GitHub zip of
-  a branch, backs the current files up outside the Mod folder and copies the new files over.
+  main, backs the current files up outside the Mod folder and copies the new files over.
 - ``state`` is what the toolbar badge shows: number of new commits found by the last (background) check.
 All git / network calls have timeouts and raise ``UpdateError`` with a human readable message.
 """
@@ -21,6 +23,7 @@ import time
 
 GITHUB_REPO = "joshuaadrian/freeshapeoko"
 DEFAULT_BRANCH = "main"
+MAIN_REF = "origin/main"
 GIT_FALLBACKS = ("/usr/bin/git", "/opt/homebrew/bin/git", "/usr/local/bin/git")
 FETCH_TIMEOUT = 45
 QUICK_TIMEOUT = 15
@@ -166,26 +169,6 @@ def about_text(path=None):
 
 # --- git status / check ---------------------------------------------------------------------------
 
-def _remote_of(upstream):
-    if upstream and "/" in upstream:
-        return upstream.split("/", 1)[0]
-    return "origin"
-
-
-def _resolve_target(cwd, branch, choice):
-    """(target_ref, remote, upstream_name) - remote-tracking ref the update moves to."""
-    if choice:
-        return "origin/%s" % choice, "origin"
-    if branch:
-        rc, up, _ = run_git(["rev-parse", "--abbrev-ref", "--symbolic-full-name", "%s@{u}" % branch], cwd=cwd)
-        if rc == 0 and up:
-            return up, _remote_of(up)
-        rc, _, _ = run_git(["rev-parse", "--verify", "-q", "origin/%s" % branch], cwd=cwd)
-        if rc == 0:
-            return "origin/%s" % branch, "origin"
-    return "origin/%s" % DEFAULT_BRANCH, "origin"
-
-
 def dirty_files(path=None):
     """Tracked files with local changes (untracked files do not block a fast-forward)."""
     path = path or install_dir()
@@ -196,11 +179,12 @@ def dirty_files(path=None):
     return [re.sub(r"^\s*(\S+)\s+", r"\1 ", line) for line in out.splitlines() if line.strip()]
 
 
-def check(path=None, choice=None, fetch=True):
-    """Fetch and compare. Returns a dict:
+def check(path=None, fetch=True):
+    """Fetch origin/main and compare. Returns a dict:
 
-    is_git, git, branch, commit, subject, target, switch (update would change branch), behind, ahead,
-    incoming [(short, subject)], dirty [lines], branches (choices), version, requirements_changed (bool).
+    is_git, git, branch, commit, subject, target (always origin/main), switch (not on main), behind, ahead,
+    incoming [(short, subject)], dirty [lines], on_dev_branch (unique commits not on main),
+    can_update (safe to move to main: main already contains HEAD), version, requirements_changed (bool).
     Raises UpdateError when git is missing or fetch fails (offline / authentication).
     """
     path = path or install_dir()
@@ -214,31 +198,28 @@ def check(path=None, choice=None, fetch=True):
         raise UpdateError("git was not found on this computer (looked on PATH, /usr/bin, /opt/homebrew/bin).")
     branch = current_branch(path)
     info["branch"] = branch
-    target, remote = _resolve_target(path, branch, choice)
     if fetch:
-        _git_ok(["fetch", "--prune", remote], path, timeout=FETCH_TIMEOUT, what="git fetch")
-    rc, _, _ = run_git(["rev-parse", "--verify", "-q", target], cwd=path)
+        _git_ok(["fetch", "--prune", "origin", "refs/heads/%s:%s" % (DEFAULT_BRANCH, MAIN_REF)],
+                path, timeout=FETCH_TIMEOUT, what="git fetch")
+    rc, _, _ = run_git(["rev-parse", "--verify", "-q", MAIN_REF], cwd=path)
     if rc != 0:
-        raise UpdateError("The remote branch %s does not exist on GitHub." % target)
-    info["target"] = target
-    info["target_branch"] = target.split("/", 1)[1] if "/" in target else target
-    info["switch"] = bool(branch) is False or info["target_branch"] != branch
+        raise UpdateError("The remote branch origin/main does not exist on GitHub.")
+    info["target"] = MAIN_REF
+    info["target_branch"] = DEFAULT_BRANCH
+    info["switch"] = branch != DEFAULT_BRANCH
     info["commit"] = _git_ok(["rev-parse", "--short", "HEAD"], path)
     info["subject"] = _git_ok(["log", "-1", "--format=%s", "HEAD"], path)
-    info["target_commit"] = _git_ok(["rev-parse", "--short", target], path)
-    info["behind"] = int(_git_ok(["rev-list", "--count", "HEAD..%s" % target], path))
-    info["ahead"] = int(_git_ok(["rev-list", "--count", "%s..HEAD" % target], path))
-    log = _git_ok(["log", "--format=%h\t%s", "-n", "40", "HEAD..%s" % target], path) if info["behind"] else ""
+    info["target_commit"] = _git_ok(["rev-parse", "--short", MAIN_REF], path)
+    info["behind"] = int(_git_ok(["rev-list", "--count", "HEAD..%s" % MAIN_REF], path))
+    info["ahead"] = int(_git_ok(["rev-list", "--count", "%s..HEAD" % MAIN_REF], path))
+    log = _git_ok(["log", "--format=%h\t%s", "-n", "40", "HEAD..%s" % MAIN_REF], path) if info["behind"] else ""
     info["incoming"] = [tuple(l.split("\t", 1)) if "\t" in l else (l, "") for l in log.splitlines() if l]
     info["dirty"] = dirty_files(path)
-    rc, out, _ = run_git(["branch", "-r", "--format=%(refname:short)"], cwd=path)
-    remote_branches = [b.split("/", 1)[1] for b in out.splitlines() if b.startswith("origin/") and "HEAD" not in b]
-    choices = []
-    for b in [info["target_branch"], branch, DEFAULT_BRANCH] + sorted(remote_branches)[:12]:
-        if b and b in remote_branches and b not in choices:
-            choices.append(b)
-    info["branches"] = choices
-    info["requirements_changed"] = _requirements_changed(path, "HEAD", target) if info["behind"] else False
+    info["on_dev_branch"] = info["ahead"] > 0 and info["switch"]
+    info["can_update"] = info["ahead"] == 0 and (info["behind"] > 0 or info["switch"])
+    info["branches"] = [DEFAULT_BRANCH]
+    info["requirements_changed"] = (_requirements_changed(path, "HEAD", MAIN_REF)
+                                    if info["can_update"] and info["behind"] else False)
     return info
 
 
@@ -265,7 +246,8 @@ def quiet_check(path=None):
         return state
     try:
         info = check(path)
-        set_state(info["behind"], info["incoming"], target=info.get("target"))
+        n = badge_count(info)
+        set_state(n, info["incoming"] if n else [], target=info.get("target"))
     except UpdateError as e:
         # keep an existing badge on a transient failure; just remember the error
         state["error"] = str(e)
@@ -275,13 +257,20 @@ def quiet_check(path=None):
     return state
 
 
+def badge_count(info):
+    """How many new main commits to show on the toolbar badge. 0 if updating would leave unique commits behind."""
+    if not info or not info.get("is_git") or info.get("ahead", 0) > 0:
+        return 0
+    return int(info.get("behind") or 0)
+
+
 def badge_texts(behind):
     """(menu/text, tooltip) for the toolbar button."""
     if behind > 0:
         return ("Update available (%d new)" % behind,
-                "Update available (%d new commit%s) - click to review and update FreeShapeoko"
+                "Update available (%d new commit%s on main) - click to review and update FreeShapeoko"
                 % (behind, "" if behind == 1 else "s"))
-    return ("Check for Updates\u2026", "Check GitHub for a newer FreeShapeoko and update from here")
+    return ("Check for Updates\u2026", "Check GitHub for a newer FreeShapeoko on main and update from here")
 
 
 # --- updating ---------------------------------------------------------------------------------------
@@ -293,16 +282,26 @@ def stash_changes(path=None):
     return msg
 
 
-def update(path=None, choice=None, stash=False):
-    """Fast-forward to the checked target. Returns a dict with ok, old, new, log, stashed, switched,
-    requirements (None / 'installed' / message)."""
+def update(path=None, stash=False):
+    """Move this checkout to origin/main (fast-forward only). Never leaves unique commits behind.
+
+    Returns a dict with ok, old, new, stashed, switched, requirements (None / 'installed' / message)."""
     path = path or install_dir()
-    info = check(path, choice=choice, fetch=True)
+    info = check(path, fetch=True)
     if not info["is_git"]:
         raise UpdateError("This copy of FreeShapeoko is not a git checkout.")
     res = {"ok": False, "old": info["commit"], "branch": info["branch"], "stashed": None, "switched": False,
            "requirements": None, "incoming": info["incoming"]}
-    if info["behind"] == 0 and not info["switch"]:
+    if info["on_dev_branch"]:
+        raise UpdateError(
+            "This copy is on the development branch '%s', which has commits that are not on main yet. "
+            "Updates come only from main, and will be offered again once this work is merged into main."
+            % (info["branch"] or "HEAD"))
+    if not info["can_update"]:
+        if info["ahead"] and info["behind"]:
+            raise UpdateError("This copy of main has %d commit%s that are not on GitHub, so it can't be "
+                              "fast-forwarded. Merge or rebase it by hand."
+                              % (info["ahead"], "" if info["ahead"] == 1 else "s"))
         res.update(ok=True, new=info["commit"], up_to_date=True)
         return res
     if info["dirty"]:
@@ -310,17 +309,16 @@ def update(path=None, choice=None, stash=False):
             raise UpdateError("You have local changes in:\n%s\n\nStash them (or commit them) first."
                               % "\n".join(info["dirty"][:10]))
         res["stashed"] = stash_changes(path)
-    target = info["target"]
+    target = MAIN_REF
     old_head = _git_ok(["rev-parse", "HEAD"], path)
     if info["switch"]:
-        tb = info["target_branch"]
-        rc, _, _ = run_git(["rev-parse", "--verify", "-q", "refs/heads/%s" % tb], cwd=path)
+        rc, _, _ = run_git(["rev-parse", "--verify", "-q", "refs/heads/%s" % DEFAULT_BRANCH], cwd=path)
         if rc == 0:
-            _git_ok(["checkout", tb], path, what="git checkout")
+            _git_ok(["checkout", DEFAULT_BRANCH], path, what="git checkout")
         else:
-            _git_ok(["checkout", "-b", tb, "--track", target], path, what="git checkout")
+            _git_ok(["checkout", "-b", DEFAULT_BRANCH, "--track", target], path, what="git checkout")
         res["switched"] = True
-        res["branch"] = tb
+        res["branch"] = DEFAULT_BRANCH
     rc, out, err = run_git(["merge", "--ff-only", target], cwd=path, timeout=FETCH_TIMEOUT)
     if rc != 0:
         raise UpdateError("The update could not be applied as a fast-forward (your copy has commits that "
@@ -377,9 +375,10 @@ def backup_root():
     return os.path.join(base, "FreeShapeoko-backups")      # outside Mod/, FreeCAD must not load backups
 
 
-def download_zip_update(branch=DEFAULT_BRANCH, path=None, url=None, backup_dir=None, timeout=60):
-    """Download the GitHub zip of `branch`, back up the current files, copy the new files over.
-    Returns {ok, backup, files}. On a failure while copying, the backup is restored."""
+def download_zip_update(branch=None, path=None, url=None, backup_dir=None, timeout=60):
+    """Download the GitHub zip of main (the branch argument is ignored), back up the current files,
+    copy the new files over. Returns {ok, backup, files}. On a failure while copying, the backup is restored."""
+    branch = DEFAULT_BRANCH
     import urllib.error
     import urllib.request
     import zipfile

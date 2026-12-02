@@ -74,7 +74,7 @@ Gui.getMainWindow().findChild(QtWidgets.QMdiArea).hide()
 sys.path.insert(0, os.environ.get("FS_ROOT") or os.path.expanduser("~/Sites/freeshapeoko"))
 if os.environ.get("FS_ROOT"):     # test a checkout other than the installed workbench
     _ours = ("commands", "cam_ops", "vcarve", "relief", "feeds_speeds", "fonts", "units_manager", "tiling",
-             "post_settings", "machine", "machine_profiles", "accessories", "freeshapeoko_path")
+             "post_settings", "machine", "machine_profiles", "accessories", "freeshapeoko_path", "updater")
     for _m in [k for k in list(sys.modules) if k.split(".")[0] in _ours]:
         del sys.modules[_m]
     # post with the checkout's own freeshapeoko_grbl post processor too, not the installed one
@@ -550,7 +550,7 @@ try:
             assert spin(lambda: dlg.info is not None and not dlg.busy())
             P("UPD dialog status:", dlg.status_label.text().replace("\n", " / "), "| list:", dlg.incoming_list.count(),
               "| update visible/enabled:", not dlg.btn_update.isHidden(), dlg.btn_update.isEnabled())
-            assert "2 new commits" in dlg.status_label.text() and "On branch main" in dlg.status_label.text()
+            assert "2 new commits available on main" in dlg.status_label.text() and "On branch main" in dlg.status_label.text()
             assert dlg.incoming_list.count() == 2 and "remote change 2" in dlg.incoming_list.item(0).text()
             assert not dlg.btn_update.isHidden() and dlg.btn_update.isEnabled() and dlg.stash_check.isHidden()
             assert "0.1.0" in dlg.version_label.text() and "main @" in dlg.version_label.text()
@@ -574,6 +574,38 @@ try:
             dlg.refresh(); assert spin(lambda: not dlg.busy() and dlg.info["behind"] == 0)
             assert "up to date" in dlg.status_label.text() and dlg.btn_update.isHidden() and dlg.incoming_list.isHidden()
             dlg.grab().save("/tmp/fs_update/dialog_uptodate.png")
+            # ---- development branch: no badge, no update, no downgrade -----------------------------------
+            ufx.git(rp.install, "checkout", "-b", "cursor/phase2-roadmap-items-f21a")
+            rp.write(rp.install, "feat.py", "F = 1\n")
+            rp.commit("feature work", cwd=rp.install)
+            rp.push_new(1, prefix="later main")
+            assert chk.check_now()
+            assert spin(lambda: not chk.worker.isRunning())
+            P("UPD dev branch badge", uc.applied, "state", updater.state["behind"])
+            assert uc.applied["behind"] == 0 and not is_red(px(act)[1]), uc.applied
+            dlg.refresh(); assert spin(lambda: not dlg.busy() and dlg.info and dlg.info.get("on_dev_branch"))
+            P("UPD dev dialog:", dlg.status_label.text().replace("\n", " / "))
+            assert "development branch" in dlg.status_label.text()
+            assert "cursor/phase2-roadmap-items-f21a" in dlg.status_label.text()
+            assert "cursor/phase2-roadmap-items-f21a" in dlg.version_label.text()
+            assert dlg.btn_update.isHidden() and dlg.incoming_list.isHidden()
+            dlg.grab().save("/tmp/fs_update/dialog_devbranch.png")
+            # ---- merged branch: badge + switch to main ---------------------------------------------------
+            ufx.git(rp.install, "checkout", "main")
+            ufx.git(rp.install, "checkout", "-b", "already-merged")
+            assert chk.check_now()
+            assert spin(lambda: uc.applied["behind"] == 1), uc.applied
+            assert is_red(px(act)[1]) and act.text() == "Update available (1 new)"
+            dlg.refresh(); assert spin(lambda: not dlg.busy() and dlg.info and dlg.info.get("can_update"))
+            P("UPD merged dialog:", dlg.status_label.text().replace("\n", " / "), dlg.btn_update.text())
+            assert "already included in main" in dlg.status_label.text()
+            assert not dlg.btn_update.isHidden() and dlg.btn_update.isEnabled()
+            assert dlg.btn_update.text() == "Switch to main and Update"
+            dlg.btn_update.click()
+            assert spin(lambda: "Updated" in dlg.result_label.text() or "Switched" in dlg.result_label.text() or "failed" in dlg.result_label.text())
+            P("UPD merged result:", dlg.result_label.text().replace("\n", " / "))
+            assert ufx.git(rp.install, "symbolic-ref", "--short", "HEAD") == "main"
+            assert uc.applied["behind"] == 0 and not is_red(px(act)[1])
             # ---- dialog: offline ---------------------------------------------------------------------------
             ufx.git(rp.install, "remote", "set-url", "origin", "http://127.0.0.1:9/nope.git")
             dlg.refresh(); assert spin(lambda: not dlg.busy() and "internet" in dlg.status_label.text())

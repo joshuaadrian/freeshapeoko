@@ -1,9 +1,10 @@
 """FreeShapeoko > Check for Updates...: update the add-on from inside FreeCAD.
 
-A toolbar / menu button opens a dialog (git fetch in a background thread, current branch + commit, commits
-behind, incoming subjects, stash offer for local changes, fast-forward update, restart offer). The add-on also
+A toolbar / menu button opens a dialog (git fetch of origin/main in a background thread, current branch + commit,
+commits on main not in HEAD, incoming subjects, stash offer for local changes, fast-forward update, restart offer).
+Updates come only from main: a development branch with unmerged commits is left alone. The add-on also
 checks quietly on activation and every few hours (menu toggle "Check for Updates Automatically", on by default);
-when something new exists the button's icon gets a red dot and its text / tooltip say
+when new commits exist on main and this copy can take them, the button's icon gets a red dot and its text / tooltip say
 "Update available (N new)". No popups. Logic lives in updater.py.
 """
 
@@ -249,16 +250,7 @@ class UpdateDialog(QtGui.QDialog):
         self.progress.setTextVisible(False)
         lay.addWidget(self.progress)
 
-        self.branch_row = QtGui.QWidget()
-        bl = QtGui.QHBoxLayout(self.branch_row)
-        bl.setContentsMargins(0, 0, 0, 0)
-        bl.addWidget(QtGui.QLabel("Update from branch:"))
-        self.branch_combo = QtGui.QComboBox()
-        self.branch_combo.setToolTip("Default follows the branch you are on. Choosing another branch switches to it.")
-        bl.addWidget(self.branch_combo, 1)
-        lay.addWidget(self.branch_row)
-
-        self.incoming_label = QtGui.QLabel("What's new:")
+        self.incoming_label = QtGui.QLabel("What's new on main:")
         lay.addWidget(self.incoming_label)
         self.incoming_list = QtGui.QListWidget()
         self.incoming_list.setMinimumHeight(110)
@@ -300,7 +292,6 @@ class UpdateDialog(QtGui.QDialog):
         self.btn_restart.clicked.connect(self.do_restart)
         self.btn_close.clicked.connect(self.accept)
         self.stash_check.toggled.connect(self._sync_buttons)
-        self.branch_combo.activated.connect(lambda _i: self.refresh(use_choice=True))
         self._show_idle_state()
         self.version_label.setText("<b>FreeShapeoko</b> %s" % _esc(updater.version_string(self.path)))
         if auto_check:
@@ -311,7 +302,6 @@ class UpdateDialog(QtGui.QDialog):
         return self.worker is not None and self.worker.isRunning()
 
     def _show_idle_state(self):
-        self.branch_row.setVisible(False)
         for w in (self.incoming_label, self.incoming_list, self.stash_check, self.btn_restart, self.btn_addon,
                   self.btn_zip, self.btn_update):
             w.setVisible(False)
@@ -346,9 +336,8 @@ class UpdateDialog(QtGui.QDialog):
 
     # -- check -----------------------------------------------------------------------------------------
     def refresh(self, use_choice=False):
-        choice = self.branch_combo.currentText() if use_choice and self.branch_combo.count() else None
         self.result_label.setText("")
-        self._run(lambda: updater.check(self.path, choice=choice), "Contacting GitHub\u2026", self._checked)
+        self._run(lambda: updater.check(self.path), "Contacting GitHub\u2026", self._checked)
 
     def _checked(self, info, error):
         self.info = info
@@ -367,57 +356,56 @@ class UpdateDialog(QtGui.QDialog):
             self.btn_zip.setEnabled(True)
             self.btn_addon.setVisible(True)
             return
-        if not info["switch"]:
-            updater.set_state(info["behind"], info["incoming"], target=info["target"])
+        n = updater.badge_count(info)
+        updater.set_state(n, info["incoming"] if n else [], target=info["target"])
         apply_badge()
         where = info["branch"] or "(detached HEAD)"
         behind = info["behind"]
         head = "On branch %s at %s - %s" % (where, info["commit"], info["subject"])
-        if info["switch"] and info["branch"] != info["target_branch"]:
-            head += "\nWill switch to branch %s (%s)." % (info["target_branch"], info["target_commit"])
-        if behind == 0 and not info["switch"]:
+        if info["on_dev_branch"]:
+            head += ("\n\nThis copy is on a development branch with commits that are not on main yet. "
+                     "Updates come only from main, and will be offered again once this work is merged into main.")
+        elif behind == 0 and not info["switch"]:
             head += "\n\nYou're up to date."
-        elif behind == 0:
-            head += "\n\nNothing new on %s." % info["target_branch"]
+        elif info["switch"] and behind == 0:
+            head += "\n\nThis branch already matches main. You can switch to main."
+        elif info["switch"]:
+            head += ("\n\nThis branch is already included in main. %d new commit%s available on main. "
+                     "Switch to main to update." % (behind, "" if behind == 1 else "s"))
         else:
-            head += "\n\n%d new commit%s available." % (behind, "" if behind == 1 else "s")
+            head += "\n\n%d new commit%s available on main." % (behind, "" if behind == 1 else "s")
         self.status_label.setText(head)
 
-        self.branch_combo.blockSignals(True)
-        self.branch_combo.clear()
-        for b in info["branches"]:
-            self.branch_combo.addItem(b)
-        if info["target_branch"] in info["branches"]:
-            self.branch_combo.setCurrentIndex(info["branches"].index(info["target_branch"]))
-        self.branch_combo.blockSignals(False)
-        self.branch_row.setVisible(len(info["branches"]) > 1)
-
+        show_incoming = bool(info["can_update"] and behind)
         self.incoming_list.clear()
-        for short, subject in info["incoming"]:
-            self.incoming_list.addItem("%s  %s" % (short, subject))
-        if behind > len(info["incoming"]):
-            self.incoming_list.addItem("\u2026 and %d more" % (behind - len(info["incoming"])))
-        self.incoming_label.setVisible(behind > 0)
-        self.incoming_list.setVisible(behind > 0)
+        if show_incoming:
+            for short, subject in info["incoming"]:
+                self.incoming_list.addItem("%s  %s" % (short, subject))
+            if behind > len(info["incoming"]):
+                self.incoming_list.addItem("\u2026 and %d more" % (behind - len(info["incoming"])))
+        self.incoming_label.setVisible(show_incoming)
+        self.incoming_list.setVisible(show_incoming)
 
         warn = []
-        if info["dirty"]:
+        if info["dirty"] and info["can_update"]:
             warn.append("You have uncommitted changes in %d file%s (%s). Stash them to update, or Close and "
                         "commit them first." % (len(info["dirty"]), "" if len(info["dirty"]) == 1 else "s",
                                                 ", ".join(l.split(" ", 1)[-1] for l in info["dirty"][:4])))
-        if info["ahead"] and behind:
+        if info["ahead"] and behind and not info["on_dev_branch"]:
             warn.append("This copy also has %d commit%s that are not on GitHub, so it can't be fast-forwarded. "
                         "Merge or rebase it by hand." % (info["ahead"], "" if info["ahead"] == 1 else "s"))
-        elif info["switch"] and info["ahead"]:
-            warn.append("Switching branches leaves %d local commit%s that exist only on %s."
-                        % (info["ahead"], "" if info["ahead"] == 1 else "s", info["branch"] or "this checkout"))
         if info.get("requirements_changed"):
             warn.append("This update changes requirements.txt; the new packages will be installed (pip --user).")
         self.warn_label.setText("\n".join(warn))
-        self.stash_check.setVisible(bool(info["dirty"]))
+        self.stash_check.setVisible(bool(info["dirty"] and info["can_update"]))
         self.stash_check.setChecked(False)
-        self.btn_update.setVisible(behind > 0 or info["switch"])
-        self.btn_update.setText("Switch and Update" if info["switch"] and behind else "Update Now")
+        self.btn_update.setVisible(bool(info["can_update"]))
+        if info["switch"] and behind:
+            self.btn_update.setText("Switch to main and Update")
+        elif info["switch"]:
+            self.btn_update.setText("Switch to main")
+        else:
+            self.btn_update.setText("Update Now")
         self.btn_restart.setVisible(False)
         self._sync_buttons()
 
@@ -425,7 +413,7 @@ class UpdateDialog(QtGui.QDialog):
         info = self.info
         if not info or not info.get("is_git") or self.busy():
             return
-        can = bool(info["behind"] or info["switch"]) and not (info["ahead"] and info["behind"])
+        can = bool(info.get("can_update"))
         if info["dirty"] and not self.stash_check.isChecked():
             can = False
         self.btn_update.setEnabled(can)
@@ -435,9 +423,8 @@ class UpdateDialog(QtGui.QDialog):
         info = self.info
         if not info:
             return
-        choice = self.branch_combo.currentText() if self.branch_combo.count() else None
         stash = self.stash_check.isChecked()
-        self._run(lambda: updater.update(self.path, choice=choice, stash=stash), "Updating\u2026", self._updated)
+        self._run(lambda: updater.update(self.path, stash=stash), "Updating\u2026", self._updated)
 
     def _updated(self, res, error):
         self._sync_buttons()
@@ -463,7 +450,6 @@ class UpdateDialog(QtGui.QDialog):
         self.stash_check.setVisible(False)
         self.incoming_label.setVisible(False)
         self.incoming_list.setVisible(False)
-        self.branch_row.setVisible(False)
         self.warn_label.setText("")
         if not res.get("up_to_date"):
             unsaved = unsaved_documents()
@@ -488,14 +474,13 @@ class UpdateDialog(QtGui.QDialog):
 
     # -- non-git installs -------------------------------------------------------------------------------
     def do_zip(self):
-        branch = (self.branch_combo.currentText() if self.branch_combo.count() else "") or updater.DEFAULT_BRANCH
         ok = QtGui.QMessageBox.question(
             self, "Download update",
-            "Download the latest '%s' from GitHub and replace the FreeShapeoko files in\n%s\n\nThe current files "
-            "are backed up first." % (branch, self.path), QtGui.QMessageBox.Ok | QtGui.QMessageBox.Cancel)
+            "Download the latest main from GitHub and replace the FreeShapeoko files in\n%s\n\nThe current files "
+            "are backed up first." % self.path, QtGui.QMessageBox.Ok | QtGui.QMessageBox.Cancel)
         if ok != QtGui.QMessageBox.Ok:
             return
-        self._run(lambda: updater.download_zip_update(branch, self.path), "Downloading\u2026", self._zipped)
+        self._run(lambda: updater.download_zip_update(path=self.path), "Downloading\u2026", self._zipped)
 
     def _zipped(self, res, error):
         self.btn_zip.setEnabled(True)

@@ -48,8 +48,8 @@ class UpdaterTests(unittest.TestCase):
         updater.quiet_check(self.r.install)
         self.assertEqual(updater.state["behind"], 3)
         self.assertEqual(updater.badge_texts(3)[0], "Update available (3 new)")
-        self.assertIn("3 new commits", updater.badge_texts(3)[1])
-        self.assertIn("1 new commit)", updater.badge_texts(1)[1])
+        self.assertIn("3 new commits on main", updater.badge_texts(3)[1])
+        self.assertIn("1 new commit on main", updater.badge_texts(1)[1])
 
     def test_update_fast_forwards_and_clears_state(self):
         new = self.r.push_new(2)
@@ -102,30 +102,68 @@ class UpdaterTests(unittest.TestCase):
         self.assertIn("fast-forward", str(cm.exception))
         self.assertEqual(fx.git(self.r.install, "rev-parse", "HEAD"), before)
 
-    # -- branches ---------------------------------------------------------------------------------------------
-    def test_branch_choice_switches_branch(self):
+    # -- only origin/main ------------------------------------------------------------------------------------
+    def test_always_targets_origin_main(self):
         fx.git(self.r.dev, "checkout", "-b", "feature")
         self.r.write(self.r.dev, "feature.py", "F = 1\n")
-        feat = self.r.commit("feature work")
+        self.r.commit("feature work")
         fx.git(self.r.dev, "push", "-u", "origin", "feature")
-        info = updater.check(self.r.install)                   # tracks main's upstream by default
-        self.assertEqual((info["target_branch"], info["behind"], info["switch"]), ("main", 0, False))
-        self.assertIn("feature", info["branches"])
-        info = updater.check(self.r.install, choice="feature")
-        self.assertTrue(info["switch"])
-        self.assertEqual(info["behind"], 1)
-        res = updater.update(self.r.install, choice="feature")
-        self.assertTrue(res["ok"] and res["switched"])
-        self.assertEqual(updater.current_branch(self.r.install), "feature")
-        self.assertEqual(fx.git(self.r.install, "rev-parse", "--short", "HEAD"), feat)
-        # on the feature branch the default now follows its own upstream
-        self.assertEqual(updater.check(self.r.install)["target_branch"], "feature")
+        fx.git(self.r.dev, "checkout", "main")
+        info = updater.check(self.r.install)
+        self.assertEqual((info["target"], info["target_branch"], info["behind"], info["switch"]),
+                         ("origin/main", "main", 0, False))
+        self.assertEqual(info["branches"], ["main"])
 
-    def test_branch_without_upstream_follows_origin_same_name(self):
+    def test_feature_branch_is_not_downgraded_or_badged(self):
+        """Unmerged development branch: even if main has moved, do not badge or update."""
+        fx.git(self.r.install, "checkout", "-b", "cursor/phase2-roadmap-items-f21a")
+        self.r.write(self.r.install, "feat.py", "F = 1\n")
+        feat = self.r.commit("feature work", cwd=self.r.install)
+        later = self.r.push_new(2, prefix="later main")
+        info = updater.check(self.r.install)
+        self.assertEqual(info["target"], "origin/main")
+        self.assertTrue(info["on_dev_branch"] and info["switch"])
+        self.assertGreater(info["behind"], 0)
+        self.assertGreater(info["ahead"], 0)
+        self.assertFalse(info["can_update"])
+        updater.quiet_check(self.r.install)
+        self.assertEqual(updater.state["behind"], 0)
+        self.assertEqual(updater.badge_count(info), 0)
+        before = fx.git(self.r.install, "rev-parse", "HEAD")
+        with self.assertRaises(updater.UpdateError) as cm:
+            updater.update(self.r.install)
+        self.assertIn("development branch", str(cm.exception))
+        self.assertIn("cursor/phase2-roadmap-items-f21a", str(cm.exception))
+        self.assertEqual(fx.git(self.r.install, "rev-parse", "HEAD"), before)
+        self.assertEqual(fx.git(self.r.install, "rev-parse", "--short", "HEAD"), feat)
+        self.assertNotEqual(feat, later)
+
+    def test_merged_branch_can_switch_to_main_and_pull(self):
+        """A branch whose commits are already on main can switch to main and fast-forward."""
+        fx.git(self.r.install, "checkout", "-b", "already-merged")
+        new = self.r.push_new(2)
+        info = updater.check(self.r.install)
+        self.assertTrue(info["switch"] and not info["on_dev_branch"] and info["can_update"])
+        self.assertEqual(info["behind"], 2)
+        updater.quiet_check(self.r.install)
+        self.assertEqual(updater.state["behind"], 2)
+        res = updater.update(self.r.install)
+        self.assertTrue(res["ok"] and res["switched"])
+        self.assertEqual(updater.current_branch(self.r.install), "main")
+        self.assertEqual(fx.git(self.r.install, "rev-parse", "--short", "HEAD"), new)
+        self.assertEqual(updater.check(self.r.install)["behind"], 0)
+
+    def test_branch_matching_main_can_switch_without_pull(self):
         fx.git(self.r.install, "checkout", "-b", "mine")
         info = updater.check(self.r.install)
-        self.assertEqual(info["target"], "origin/main")      # no origin/mine -> default branch
-        self.assertTrue(info["switch"])
+        self.assertEqual(info["target"], "origin/main")
+        self.assertTrue(info["switch"] and info["can_update"] and not info["on_dev_branch"])
+        self.assertEqual((info["behind"], info["ahead"]), (0, 0))
+        updater.quiet_check(self.r.install)
+        self.assertEqual(updater.state["behind"], 0)          # nothing new, so no badge
+        res = updater.update(self.r.install)
+        self.assertTrue(res["ok"] and res["switched"])
+        self.assertEqual(updater.current_branch(self.r.install), "main")
 
     # -- requirements ---------------------------------------------------------------------------------------
     def test_requirements_installed_only_when_the_file_changed(self):
