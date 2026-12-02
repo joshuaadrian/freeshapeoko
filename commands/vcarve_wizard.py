@@ -17,6 +17,7 @@ import freeshapeoko_path
 sys.path.insert(0, freeshapeoko_path.mod_path())
 
 from units_manager import get_units_manager
+import feeds_speeds
 
 
 class VCarveWizardCommand:
@@ -301,8 +302,12 @@ class VCarveWizardCommand:
         """Get existing tool controller or create a new one using ToolBit.from_dict."""
         # Check if tool controller already exists
         for tc in job.Tools.Group:
-            if hasattr(tc, "ToolNumber") and tc.ToolNumber == tool_number:
+            if feeds_speeds.tc_matches(tc, tool_data.get("name")):
+                # reuse the controller for this exact bit, but refresh its speed and feeds
+                feeds_speeds.apply_tc_settings(tc, tool_data)
                 return tc
+        # new bit: never reuse another bit's tool number (e.g. the default 1/4" TC)
+        tool_number = feeds_speeds.next_tool_number(job)
 
         # Create new tool controller using ToolBit.from_dict (FreeCAD 1.1 proven recipe)
         try:
@@ -531,25 +536,22 @@ class VCarveWizardDialog(QtGui.QDialog):
         self.resize(500, 600)
         
         # Initialize tool info
+        feeds_speeds.configure_feed_spins(self.units_manager, self.feed_spin, self.plunge_spin)
         self.on_tool_changed(0)
 
     def on_tool_changed(self, index):
-        """Update tool info when selection changes."""
+        """Update tool info and prefill feeds/speeds from the job's material + router."""
         tool = self.tool_combo.itemData(index)
         if tool:
             part_num = tool.get("part_number", "")
             angle = tool["geometry"]["angle"]
             tip_diameter = tool["geometry"]["tip_diameter"]
             material = tool.get("material", "")
-            
-            # Update feed defaults
-            feeds = tool.get("feeds_speeds", {})
-            if "feed_rate_mm_min" in feeds:
-                self.feed_spin.setValue(feeds["feed_rate_mm_min"])
-            if "plunge_rate_mm_min" in feeds:
-                self.plunge_spin.setValue(feeds["plunge_rate_mm_min"])
-            
-            info_text = f"Part #{part_num} | {angle}° angle | Tip: {tip_diameter}mm | {material}"
+            rec = feeds_speeds.recommend_for_job(self.job, tool)
+            self.recommendation = rec
+            self.plunge_spin.setValue(feeds_speeds.feed_to_display(self.units_manager, rec["plunge_mm_min"]))
+            self.feed_spin.setValue(feeds_speeds.feed_to_display(self.units_manager, rec["feed_mm_min"]))
+            info_text = f"Part #{part_num} | {angle}\u00b0 angle | Tip: {tip_diameter}mm | {material}" + "\n" + feeds_speeds.describe(rec)
             self.tool_info_label.setText(info_text)
 
     def get_settings(self):
@@ -569,15 +571,15 @@ class VCarveWizardDialog(QtGui.QDialog):
                 "flutes": tool["geometry"]["flutes"],
                 "cutting_edge_height": tool["geometry"]["cutting_edge_height"],
                 "material": tool.get("material", "Carbide"),
-                "speed_rpm": tool.get("feeds_speeds", {}).get("speed_rpm", 18000),
-                "feed_rate_mm_min": self.feed_spin.value(),
-                "plunge_rate_mm_min": self.plunge_spin.value(),
+                "speed_rpm": (getattr(self, "recommendation", None) or {}).get("rpm", 18000),
+                "feed_rate_mm_min": feeds_speeds.feed_from_display(self.units_manager, self.feed_spin.value()),
+                "plunge_rate_mm_min": feeds_speeds.feed_from_display(self.units_manager, self.plunge_spin.value()),
             },
             "carve_type": carve_type,
             "max_depth_mm": self.units_manager.display_to_mm(self.depth_spin.value()),
             "depth_mm": self.units_manager.display_to_mm(self.depth_spin.value()),
-            "feed_rate_mm_min": self.feed_spin.value(),
-            "plunge_rate_mm_min": self.plunge_spin.value(),
+            "feed_rate_mm_min": feeds_speeds.feed_from_display(self.units_manager, self.feed_spin.value()),
+            "plunge_rate_mm_min": feeds_speeds.feed_from_display(self.units_manager, self.plunge_spin.value()),
         }
         
         return settings

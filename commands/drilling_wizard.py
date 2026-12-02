@@ -17,6 +17,7 @@ import freeshapeoko_path
 sys.path.insert(0, freeshapeoko_path.mod_path())
 
 from units_manager import get_units_manager
+import feeds_speeds
 
 
 class DrillingWizardCommand:
@@ -271,8 +272,12 @@ class DrillingWizardCommand:
         """Get existing tool controller or create a new one using ToolBit.from_dict."""
         # Check if tool controller already exists
         for tc in job.Tools.Group:
-            if hasattr(tc, "ToolNumber") and tc.ToolNumber == tool_number:
+            if feeds_speeds.tc_matches(tc, tool_data.get("name")):
+                # reuse the controller for this exact bit, but refresh its speed and feeds
+                feeds_speeds.apply_tc_settings(tc, tool_data)
                 return tc
+        # new bit: never reuse another bit's tool number (e.g. the default 1/4" TC)
+        tool_number = feeds_speeds.next_tool_number(job)
 
         # Create new tool controller using ToolBit.from_dict (FreeCAD 1.1 proven recipe)
         try:
@@ -512,6 +517,7 @@ class DrillingWizardDialog(QtGui.QDialog):
         self.resize(500, 600)
         
         # Initialize tool info
+        feeds_speeds.configure_feed_spins(self.units_manager, self.plunge_spin)
         self.on_tool_changed(0)
 
     def on_peck_toggled(self, checked):
@@ -519,20 +525,16 @@ class DrillingWizardDialog(QtGui.QDialog):
         self.peck_depth_spin.setEnabled(checked)
 
     def on_tool_changed(self, index):
-        """Update tool info when selection changes."""
+        """Update tool info and prefill feeds/speeds from the job's material + router."""
         tool = self.tool_combo.itemData(index)
         if tool:
             part_num = tool.get("part_number", "")
-            diameter_mm = tool["geometry"]["diameter"]
             flutes = tool["geometry"]["flutes"]
             material = tool.get("material", "")
-            
-            # Update feed defaults
-            feeds = tool.get("feeds_speeds", {})
-            if "plunge_rate_mm_min" in feeds:
-                self.plunge_spin.setValue(feeds["plunge_rate_mm_min"])
-            
-            info_text = f"Part #{part_num} | {flutes} flutes | {material}"
+            rec = feeds_speeds.recommend_for_job(self.job, tool)
+            self.recommendation = rec
+            self.plunge_spin.setValue(feeds_speeds.feed_to_display(self.units_manager, rec["plunge_mm_min"]))
+            info_text = f"Part #{part_num} | {flutes} flutes | {material}" + "\n" + feeds_speeds.describe(rec)
             self.tool_info_label.setText(info_text)
 
     def get_settings(self):
@@ -548,11 +550,11 @@ class DrillingWizardDialog(QtGui.QDialog):
                 "flutes": tool["geometry"]["flutes"],
                 "cutting_edge_height": tool["geometry"]["cutting_edge_height"],
                 "material": tool.get("material", "Carbide"),
-                "speed_rpm": tool.get("feeds_speeds", {}).get("speed_rpm", 18000),
-                "plunge_rate_mm_min": self.plunge_spin.value(),
+                "speed_rpm": (getattr(self, "recommendation", None) or {}).get("rpm", 18000),
+                "plunge_rate_mm_min": feeds_speeds.feed_from_display(self.units_manager, self.plunge_spin.value()),
             },
             "depth_mm": self.units_manager.display_to_mm(self.depth_spin.value()),
-            "plunge_rate_mm_min": self.plunge_spin.value(),
+            "plunge_rate_mm_min": feeds_speeds.feed_from_display(self.units_manager, self.plunge_spin.value()),
             "use_peck": self.peck_check.isChecked(),
             "peck_depth_mm": self.units_manager.display_to_mm(self.peck_depth_spin.value()),
             "dwell_enabled": self.dwell_check.isChecked(),

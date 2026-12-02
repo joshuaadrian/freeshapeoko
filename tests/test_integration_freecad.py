@@ -1222,6 +1222,87 @@ class TestVCarveOperation(unittest.TestCase):
                                msg="FinalDepth should be -3.0 (3mm max below stock top)")
 
 
+class TestFeedsSpeeds(unittest.TestCase):
+    """Material/router data-driven feeds and speeds (pure data + Job properties)."""
+
+    T201 = {"part_number": "201", "type": "EndMill", "geometry": {"diameter": 6.35, "flutes": 3}}
+    T102 = {"part_number": "102", "type": "EndMill", "geometry": {"diameter": 3.175, "flutes": 2}}
+
+    def setUp(self):
+        import feeds_speeds
+        self.fs = feeds_speeds
+
+    def test_hardwood_slower_than_softwood(self):
+        for rid, _name in self.fs.list_routers():
+            for tool in (self.T201, self.T102):
+                sw = self.fs.recommend("softwood", rid, tool)
+                hw = self.fs.recommend("hardwood", rid, tool)
+                self.assertLess(hw["feed_mm_min"], sw["feed_mm_min"], (rid, tool["part_number"]))
+
+    def test_carbide_create_values_on_compact_router(self):
+        sw = self.fs.recommend("softwood", "carbide_compact_router", self.T201)
+        self.assertEqual(sw["dial"], "3")
+        self.assertEqual(sw["rpm"], 18250)
+        self.assertAlmostEqual(sw["feed_mm_min"], 75 * 25.4, places=2)
+        self.assertAlmostEqual(sw["depth_per_pass_mm"], 0.06 * 25.4, places=3)
+        hw = self.fs.recommend("hardwood", "carbide_compact_router", self.T201)
+        self.assertAlmostEqual(hw["feed_mm_min"], 60 * 25.4, places=2)
+        self.assertAlmostEqual(hw["plunge_mm_min"], 12 * 25.4, places=2)
+        self.assertAlmostEqual(hw["depth_per_pass_mm"], 0.04 * 25.4, places=3)
+        mdf = self.fs.recommend("mdf", "carbide_compact_router", self.T201)
+        self.assertEqual(mdf["feed_mm_min"], sw["feed_mm_min"])
+
+    def test_vfd_has_no_dial_and_comment(self):
+        r = self.fs.recommend("softwood", "vfd_65mm", self.T201)
+        self.assertIsNone(r["dial"])
+        self.assertEqual(r["rpm"], 18000)
+        self.assertIsNone(self.fs.dial_comment("vfd_65mm", 18000))
+        self.assertEqual(self.fs.dial_comment("carbide_compact_router", 18000),
+                         "Set router dial to 3 ~ 18250 RPM")
+
+    def test_fallback_for_unlisted_bit(self):
+        vbit = {"part_number": "302", "type": "VBit", "geometry": {"diameter": 6.35, "flutes": 2}}
+        r = self.fs.recommend("hardwood", "carbide_compact_router", vbit)
+        self.assertTrue(r["derived"])
+        self.assertGreater(r["feed_mm_min"], 0)
+        self.assertLess(r["feed_mm_min"], self.fs.recommend("hardwood", "carbide_compact_router", self.T201)["feed_mm_min"])
+
+    def test_feed_unit_conversion(self):
+        class UM:
+            def __init__(self, imperial): self.i = imperial
+            def mm_to_display(self, v): return v / 25.4 if self.i else v
+            def display_to_mm(self, v): return v * 25.4 if self.i else v
+        um = UM(True)
+        self.assertAlmostEqual(self.fs.feed_to_display(um, 1905.0), 75.0)
+        self.assertAlmostEqual(self.fs.feed_from_display(um, 75.0), 1905.0)
+
+    def test_tool_library_angles(self):
+        import json
+        path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                            "Resources", "tools", "carbide3d_tools.json")
+        with open(path) as f:
+            tools = {t["part_number"]: t for t in json.load(f)["tools"]}
+        self.assertEqual(tools["301"]["geometry"]["angle"], 90)
+        self.assertEqual(tools["302"]["geometry"]["angle"], 60)
+        self.assertEqual(tools["201"]["geometry"]["flutes"], 3)
+
+    @unittest.skipUnless(FREECAD_AVAILABLE, "needs FreeCAD")
+    def test_job_choice_properties(self):
+        import Path.Main.Job as PathJob
+        doc = App.newDocument("FSChoice")
+        try:
+            box = doc.addObject("Part::Box", "B")
+            job = PathJob.Create("Job", [box])
+            self.assertEqual(self.fs.get_job_choice(job)[0] in dict(self.fs.list_materials()), True)
+            self.fs.set_job_choice(job, "hardwood", "makita_rt0701")
+            self.assertEqual(job.FreeShapeokoMaterial, "hardwood")
+            self.assertEqual(job.FreeShapeokoRouter, "makita_rt0701")
+            self.assertEqual(self.fs.get_job_choice(job), ("hardwood", "makita_rt0701"))
+            self.assertFalse(self.fs.apply_stock_color(job))  # headless: no ViewObject
+        finally:
+            App.closeDocument(doc.Name)
+
+
 def run_tests():
     """Run all integration tests."""
     if not FREECAD_AVAILABLE:
@@ -1248,6 +1329,7 @@ def run_tests():
     # New operation tests
     suite.addTests(loader.loadTestsFromTestCase(TestDrillingOperation))
     suite.addTests(loader.loadTestsFromTestCase(TestVCarveOperation))
+    suite.addTests(loader.loadTestsFromTestCase(TestFeedsSpeeds))
     
     runner = unittest.TextTestRunner(verbosity=2)
     result = runner.run(suite)

@@ -1,0 +1,373 @@
+{
+  "schema": 1,
+  "default_material": "softwood",
+  "units": "mm, mm/min, RPM (imperial chart values converted exactly x25.4)",
+  "sources": {
+    "cc_201_softwood": "https://community.carbide3d.com/t/1-4-upcut-feeds-speeds/80157",
+    "cc_201_hardwood": "https://community.carbide3d.com/t/feeds-speeds-carbide-create-vs-materialmondays-vs-wiki/30858",
+    "cc_102_softwood": "https://community.carbide3d.com/t/speeds-feeds-plunge-rates/32060",
+    "cc_mdf_is_softwood": "https://community.carbide3d.com/t/question-about-3-4-mdf-speeds-and-feeds-for-thru-cut/48321",
+    "s3_chart": "https://docs.google.com/spreadsheets/d/1W9qJwvAab4wG3X_33UDxojnT4U-X_ajUnJlPFmh2LtM/export?format=csv"
+  },
+  "reference_bits": {
+    "201": {
+      "diameter_mm": 6.35,
+      "flutes": 3
+    },
+    "102": {
+      "diameter_mm": 3.175,
+      "flutes": 2
+    }
+  },
+  "fallback": {
+    "small_bit_max_diameter_mm": 3.5,
+    "reference_small": "102",
+    "reference_large": "201",
+    "max_depth_fraction_of_diameter": 0.25,
+    "rule": "chipload scales linearly with diameter; see data/feeds_speeds_sources.md section 3 rule 6"
+  },
+  "materials": {
+    "softwood": {
+      "name": "Softwood (pine, poplar)",
+      "color": [
+        222,
+        184,
+        135
+      ],
+      "bits": {
+        "201": {
+          "rpm": 18000,
+          "feed_mm_min": 1905.0,
+          "plunge_mm_min": 381.0,
+          "depth_per_pass_mm": 1.524,
+          "stepover_pct": 40,
+          "source": "cc_201_softwood",
+          "derived": [
+            "plunge"
+          ]
+        },
+        "102": {
+          "rpm": 18000,
+          "feed_mm_min": 1524.0,
+          "plunge_mm_min": 457.2,
+          "depth_per_pass_mm": 0.508,
+          "stepover_pct": 40,
+          "source": "cc_102_softwood",
+          "derived": []
+        }
+      },
+      "notes": "Carbide Create softwood presets for #201 and #102."
+    },
+    "mdf": {
+      "name": "MDF",
+      "color": [
+        176,
+        140,
+        100
+      ],
+      "bits": {
+        "201": {
+          "rpm": 18000,
+          "feed_mm_min": 1905.0,
+          "plunge_mm_min": 381.0,
+          "depth_per_pass_mm": 1.524,
+          "stepover_pct": 40,
+          "source": "cc_mdf_is_softwood",
+          "derived": [
+            "mapped_from_softwood",
+            "plunge"
+          ]
+        },
+        "102": {
+          "rpm": 18000,
+          "feed_mm_min": 1524.0,
+          "plunge_mm_min": 457.2,
+          "depth_per_pass_mm": 0.508,
+          "stepover_pct": 40,
+          "source": "cc_mdf_is_softwood",
+          "derived": [
+            "mapped_from_softwood"
+          ]
+        }
+      },
+      "notes": "Carbide staff: the softwood setting works well for MDF. Wear a dust mask; MDF dust is hazardous."
+    },
+    "plywood": {
+      "name": "Plywood",
+      "color": [
+        205,
+        170,
+        125
+      ],
+      "bits": {
+        "201": {
+          "rpm": 18000,
+          "feed_mm_min": 1905.0,
+          "plunge_mm_min": 381.0,
+          "depth_per_pass_mm": 1.524,
+          "stepover_pct": 40,
+          "source": "cc_201_softwood",
+          "derived": [
+            "mapped_from_softwood",
+            "plunge"
+          ]
+        },
+        "102": {
+          "rpm": 18000,
+          "feed_mm_min": 1524.0,
+          "plunge_mm_min": 457.2,
+          "depth_per_pass_mm": 0.508,
+          "stepover_pct": 40,
+          "source": "cc_102_softwood",
+          "derived": [
+            "mapped_from_softwood"
+          ]
+        }
+      },
+      "notes": "Mapped to the softwood presets (conservative). The S3 chart lists 100 IPM for plywood, not used."
+    },
+    "hardwood": {
+      "name": "Hardwood (oak, maple, walnut)",
+      "color": [
+        139,
+        90,
+        43
+      ],
+      "bits": {
+        "201": {
+          "rpm": 18000,
+          "feed_mm_min": 1524.0,
+          "plunge_mm_min": 304.8,
+          "depth_per_pass_mm": 1.016,
+          "stepover_pct": 40,
+          "source": "cc_201_hardwood",
+          "derived": []
+        },
+        "102": {
+          "rpm": 18000,
+          "feed_mm_min": 1219.2,
+          "plunge_mm_min": 365.76,
+          "depth_per_pass_mm": 0.508,
+          "stepover_pct": 40,
+          "source": "cc_201_hardwood",
+          "derived": [
+            "feed",
+            "plunge",
+            "depth_per_pass"
+          ]
+        }
+      },
+      "notes": "Carbide Create hardwood #201 preset; #102 scaled by 0.8 from softwood #102."
+    },
+    "acrylic": {
+      "name": "Acrylic (cast)",
+      "color": [
+        173,
+        216,
+        230
+      ],
+      "bits": {
+        "201": {
+          "rpm": 18900,
+          "feed_mm_min": 1651.0,
+          "plunge_mm_min": 635.0,
+          "depth_per_pass_mm": 1.524,
+          "stepover_pct": 40,
+          "source": "s3_chart",
+          "derived": [],
+          "chart_depth_mm": 1.524
+        },
+        "102": {
+          "rpm": 18900,
+          "feed_mm_min": 1320.8,
+          "plunge_mm_min": 508.0,
+          "depth_per_pass_mm": 0.508,
+          "stepover_pct": 40,
+          "source": "s3_chart",
+          "derived": [
+            "feed",
+            "plunge",
+            "depth_per_pass"
+          ]
+        }
+      },
+      "notes": "Use an O-flute/single-flute bit for best finish."
+    },
+    "hdpe": {
+      "name": "HDPE",
+      "color": [
+        240,
+        240,
+        235
+      ],
+      "bits": {
+        "201": {
+          "rpm": 21600,
+          "feed_mm_min": 2032.0,
+          "plunge_mm_min": 1016.0,
+          "depth_per_pass_mm": 1.5875,
+          "stepover_pct": 40,
+          "source": "s3_chart",
+          "derived": [
+            "depth_per_pass"
+          ],
+          "chart_depth_mm": 3.175
+        },
+        "102": {
+          "rpm": 21600,
+          "feed_mm_min": 1625.6,
+          "plunge_mm_min": 812.8,
+          "depth_per_pass_mm": 0.508,
+          "stepover_pct": 40,
+          "source": "s3_chart",
+          "derived": [
+            "feed",
+            "plunge",
+            "depth_per_pass"
+          ]
+        }
+      },
+      "notes": ""
+    },
+    "aluminum_6061": {
+      "name": "Aluminum 6061",
+      "color": [
+        192,
+        192,
+        198
+      ],
+      "bits": {
+        "201": {
+          "rpm": 17400,
+          "feed_mm_min": 762.0,
+          "plunge_mm_min": 254.0,
+          "depth_per_pass_mm": 0.762,
+          "stepover_pct": 25,
+          "source": "s3_chart",
+          "derived": [],
+          "chart_depth_mm": 0.762
+        },
+        "102": {
+          "rpm": 17400,
+          "feed_mm_min": 609.6,
+          "plunge_mm_min": 203.2,
+          "depth_per_pass_mm": 0.508,
+          "stepover_pct": 25,
+          "source": "s3_chart",
+          "derived": [
+            "feed",
+            "plunge",
+            "depth_per_pass"
+          ]
+        }
+      },
+      "notes": "Use lubricant/air blast; small cuts only."
+    },
+    "brass": {
+      "name": "Brass (360)",
+      "color": [
+        200,
+        170,
+        60
+      ],
+      "bits": {
+        "201": {
+          "rpm": 18000,
+          "feed_mm_min": 635.0,
+          "plunge_mm_min": 279.4,
+          "depth_per_pass_mm": 0.508,
+          "stepover_pct": 25,
+          "source": "s3_chart",
+          "derived": [],
+          "chart_depth_mm": 0.508
+        },
+        "102": {
+          "rpm": 18000,
+          "feed_mm_min": 508.0,
+          "plunge_mm_min": 223.52,
+          "depth_per_pass_mm": 0.508,
+          "stepover_pct": 25,
+          "source": "s3_chart",
+          "derived": [
+            "feed",
+            "plunge",
+            "depth_per_pass"
+          ]
+        }
+      },
+      "notes": "Small cuts only."
+    },
+    "renshape": {
+      "name": "Renshape / tooling board",
+      "color": [
+        180,
+        150,
+        110
+      ],
+      "bits": {
+        "201": {
+          "rpm": 18900,
+          "feed_mm_min": 1905.0,
+          "plunge_mm_min": 889.0,
+          "depth_per_pass_mm": 1.5875,
+          "stepover_pct": 40,
+          "source": "s3_chart",
+          "derived": [
+            "depth_per_pass"
+          ],
+          "chart_depth_mm": 4.572
+        },
+        "102": {
+          "rpm": 18900,
+          "feed_mm_min": 1524.0,
+          "plunge_mm_min": 711.2,
+          "depth_per_pass_mm": 0.508,
+          "stepover_pct": 40,
+          "source": "s3_chart",
+          "derived": [
+            "feed",
+            "plunge",
+            "depth_per_pass"
+          ]
+        }
+      },
+      "notes": "Dust is hazardous."
+    },
+    "foamcore": {
+      "name": "Foamcore",
+      "color": [
+        240,
+        235,
+        215
+      ],
+      "bits": {
+        "201": {
+          "rpm": 16500,
+          "feed_mm_min": 1651.0,
+          "plunge_mm_min": 889.0,
+          "depth_per_pass_mm": 1.5875,
+          "stepover_pct": 40,
+          "source": "s3_chart",
+          "derived": [
+            "depth_per_pass"
+          ],
+          "chart_depth_mm": 2.54
+        },
+        "102": {
+          "rpm": 16500,
+          "feed_mm_min": 1320.8,
+          "plunge_mm_min": 711.2,
+          "depth_per_pass_mm": 0.508,
+          "stepover_pct": 40,
+          "source": "s3_chart",
+          "derived": [
+            "feed",
+            "plunge",
+            "depth_per_pass"
+          ]
+        }
+      },
+      "notes": ""
+    }
+  }
+}

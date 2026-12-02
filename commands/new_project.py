@@ -23,6 +23,7 @@ sys.path.insert(0, freeshapeoko_path.mod_path())
 
 from machine_profiles import get_profile_manager
 from units_manager import get_units_manager
+import feeds_speeds
 
 
 class NewProjectCommand:
@@ -50,13 +51,14 @@ class NewProjectCommand:
             project_type = dialog.get_project_type()
             stock_dims = dialog.get_stock_dimensions()
             if project_type and stock_dims:
-                self.create_project(project_type, stock_dims)
+                material_id, router_id = dialog.get_material_router()
+                self.create_project(project_type, stock_dims, material_id, router_id)
 
     def IsActive(self):
         """Return True if the command should be active."""
         return True  # Always active, creates new document if needed
 
-    def create_project(self, project_type, stock_dims):
+    def create_project(self, project_type, stock_dims, material_id=None, router_id=None):
         """
         Create a new project with the specified type and stock dimensions.
         
@@ -70,7 +72,7 @@ class NewProjectCommand:
             doc = App.newDocument(doc_name)
             
             # Create the job with stock
-            job = self._create_job_with_stock(doc, stock_dims)
+            job = self._create_job_with_stock(doc, stock_dims, material_id, router_id)
             
             # Open the appropriate next step based on project type
             if project_type == "2d_carving":
@@ -103,8 +105,10 @@ class NewProjectCommand:
         }
         return names.get(project_type, "Shapeoko_Project")
 
-    def _create_job_with_stock(self, doc, stock_dims):
+    def _create_job_with_stock(self, doc, stock_dims, material_id=None, router_id=None):
         """Create a Path Job with the specified stock dimensions."""
+        material_id = material_id or feeds_speeds.default_material()
+        router_id = router_id or feeds_speeds.default_router()
         try:
             import Part
             import Path
@@ -191,9 +195,11 @@ class NewProjectCommand:
                     tool=None,
                     toolNumber=1
                 )
-                default_tc.SpindleSpeed = 18000  # 18k RPM for wood/plastic
-                default_tc.HorizFeed = 1500      # 1500 mm/min
-                default_tc.VertFeed = 500        # 500 mm/min plunge
+                # Defaults for the 1/4" #201 from the chosen material + router
+                rec = feeds_speeds.recommend(material_id, router_id, "201")
+                default_tc.SpindleSpeed = rec["rpm"]
+                default_tc.HorizFeed = rec["feed_mm_min"]
+                default_tc.VertFeed = rec["plunge_mm_min"]
                 
                 # Set tool diameter properly - critical for path compensation
                 if hasattr(default_tc, "Tool") and default_tc.Tool:
@@ -270,6 +276,13 @@ class NewProjectCommand:
                 os.path.expanduser("~"), f"{doc.Name}.nc"
             )
             
+            # Remember material + router on the job so wizards can read them
+            try:
+                feeds_speeds.set_job_choice(job, material_id, router_id)
+                feeds_speeds.apply_stock_color(job, material_id)
+            except Exception as e:
+                App.Console.PrintWarning(f"Could not store material/router on job: {e}\n")
+
             return job
             
         except Exception as e:
@@ -415,6 +428,34 @@ class NewProjectDialog(QtGui.QDialog):
         units_layout.addStretch()
         layout.addLayout(units_layout)
 
+        # Material and router/spindle: drive default feeds and speeds in the wizards
+        mr_group = QtGui.QGroupBox("Material and Router")
+        mr_layout = QtGui.QFormLayout()
+        last_material, last_router = feeds_speeds.get_last_choice()
+
+        self.material_combo = QtGui.QComboBox()
+        for mid, mname in feeds_speeds.list_materials():
+            self.material_combo.addItem(mname, mid)
+        idx = self.material_combo.findData(last_material)
+        self.material_combo.setCurrentIndex(idx if idx >= 0 else 0)
+        mr_layout.addRow("Material:", self.material_combo)
+
+        self.router_combo = QtGui.QComboBox()
+        for rid, rname in feeds_speeds.list_routers():
+            self.router_combo.addItem(rname, rid)
+        idx = self.router_combo.findData(last_router)
+        self.router_combo.setCurrentIndex(idx if idx >= 0 else 0)
+        self.router_combo.currentIndexChanged.connect(self.on_router_changed)
+        mr_layout.addRow("Router / spindle:", self.router_combo)
+
+        self.router_info = QtGui.QLabel()
+        self.router_info.setWordWrap(True)
+        self.router_info.setStyleSheet("QLabel { color: #666; font-size: 10px; }")
+        mr_layout.addRow(self.router_info)
+        mr_group.setLayout(mr_layout)
+        layout.addWidget(mr_group)
+        self.on_router_changed(0)
+
         # Stock configuration
         stock_group = QtGui.QGroupBox("Stock Dimensions")
         stock_layout = QtGui.QVBoxLayout()
@@ -511,7 +552,7 @@ class NewProjectDialog(QtGui.QDialog):
         layout.addWidget(button_box)
 
         self.setLayout(layout)
-        self.resize(500, 520)
+        self.resize(500, 640)
 
     def on_preset_changed(self, index):
         """Handle stock preset selection."""
@@ -600,6 +641,24 @@ class NewProjectDialog(QtGui.QDialog):
                 self.height_spin.setValue(new_height)
         finally:
             self._updating_units = False
+
+    def on_router_changed(self, index):
+        """Show the dial table / speed control note for the chosen router."""
+        router = feeds_speeds.get_router(self.router_combo.currentData())
+        dials = router.get("dials")
+        if dials:
+            table = ", ".join("{}={:,}".format(k, v) for k, v in dials.items())
+            text = "Manual speed dial (RPM): " + table
+        else:
+            text = "Spindle speed is set by G-code ({:,}-{:,} RPM).".format(router["rpm_min"], router["rpm_max"])
+        self.router_info.setText(text)
+
+    def get_material_router(self):
+        """Return (material_id, router_id) and remember them as last used."""
+        material_id = self.material_combo.currentData()
+        router_id = self.router_combo.currentData()
+        feeds_speeds.save_last_choice(material_id, router_id)
+        return material_id, router_id
 
     def get_project_type(self):
         """Return the selected project type."""

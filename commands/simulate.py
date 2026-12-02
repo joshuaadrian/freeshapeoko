@@ -50,6 +50,18 @@ class SimulateCommand:
         if doc.mustExecute():
             doc.recompute()
         _load_cam_gui()
+        # The CAM simulator's renderer has no stock-color API, so color the Stock object
+        # in the normal 3D view from the job's material instead.
+        try:
+            import sys
+            import freeshapeoko_path
+            if freeshapeoko_path.mod_path() not in sys.path:
+                sys.path.insert(0, freeshapeoko_path.mod_path())
+            import feeds_speeds
+            if feeds_speeds.apply_stock_color(job):
+                App.Console.PrintLog("FreeShapeoko: stock colored for its material\n")
+        except Exception as e:
+            App.Console.PrintLog(f"FreeShapeoko: could not color stock: {e}\n")
         Gui.Selection.clearSelection()
         Gui.Selection.addSelection(job)
         available = Gui.listCommands()

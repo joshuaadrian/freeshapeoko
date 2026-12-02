@@ -397,6 +397,26 @@ class PreferencesManager:
             except:
                 pass
     
+    def get_last_material(self):
+        """Last material chosen in the New Project dialog (id)."""
+        self.load()
+        return self._preferences.get("last_material") or "softwood"
+
+    def set_last_material(self, material_id):
+        self.load()
+        self._preferences["last_material"] = material_id
+        self.save()
+
+    def get_last_router(self):
+        """Last router/spindle chosen in the New Project dialog (id)."""
+        self.load()
+        return self._preferences.get("last_router") or "carbide_compact_router"
+
+    def set_last_router(self, router_id):
+        self.load()
+        self._preferences["last_router"] = router_id
+        self.save()
+
     def get_simplified_toolbars(self):
         """Check if simplified toolbar mode is enabled."""
         self.load()

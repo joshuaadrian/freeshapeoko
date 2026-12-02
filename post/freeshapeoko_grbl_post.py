@@ -237,6 +237,22 @@ def expand_canned_cycle(cmd_name, params, current_x, current_y, current_z, retra
     return lines
 
 
+def _router_dial_comment(tc, rpm):
+    """Dial hint like 'Set router dial to 3 ~ 18250 RPM' for the job's router, or None."""
+    try:
+        router_id = None
+        for o in tc.Document.Objects:
+            if "FreeShapeokoRouter" in o.PropertiesList:
+                router_id = o.FreeShapeokoRouter
+                break
+        if not router_id:
+            return None
+        import feeds_speeds
+        return feeds_speeds.dial_comment(router_id, float(rpm))
+    except Exception:
+        return None
+
+
 def export(objectslist, filename, argstring):
     """
     Main export function called by FreeCAD Path.
@@ -378,6 +394,10 @@ def export(objectslist, filename, argstring):
                                 gcode.append("M0 ; Pause for BitSetter tool length measurement")
                             # Emit M3 S after tool change with ToolController spindle speed
                             gcode.append(f"M3 S{int(spindle_speed)}")
+                            if USE_COMMENTS:
+                                dial_text = _router_dial_comment(current_tc, spindle_speed)
+                                if dial_text:
+                                    gcode.append(f"({dial_text})")
                             if SPINDLE_WAIT > 0:
                                 gcode.append(f"G4 P{SPINDLE_WAIT} ; Spindle startup dwell")
                             spindle_on = True
