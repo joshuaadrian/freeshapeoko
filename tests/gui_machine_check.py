@@ -35,6 +35,15 @@ try:
     fake = FakeGrbl(homing=True)
     fake.motion_time = 0.002
 
+    FAILS = []
+    def CHECK(name, cond):
+        P("CHECK", "ok  " if cond else "FAIL", name)
+        if not cond:
+            FAILS.append(name)
+
+    def shown(w):          # the widget's own show/hide state (independent of the dock being on screen)
+        return not w.isHidden()
+
     def spin(sec, pred=None):
         end = time.time() + sec
         while time.time() < end:
@@ -49,17 +58,82 @@ try:
     dock = mp.get_dock(False)
     P("dock:", dock is not None, dock.isVisible(), dock.windowTitle())
     panel = mp._panel
+    # panel-local light stylesheet: on the panel only, no font families, never app-wide
+    qss_text = panel.styleSheet()
+    CHECK("stylesheet set on the panel", "#MachinePanel" in qss_text)
+    CHECK("stylesheet not app-wide", "MachinePanel" not in app.styleSheet())
+    CHECK("stylesheet has no font-family", "font-family" not in qss_text)
+    CHECK("panel object name", panel.objectName() == "MachinePanel")
+    # disconnected state
+    panel._tick()
+    CHECK("disc: pill reads Disconnected", panel.badge.property("state") == "Disconnected")
+    CHECK("disc: Unlock hidden", not shown(panel.unlock_btn))
+    CHECK("disc: override strip hidden", not shown(panel.ov_bar))
+    CHECK("disc: status line hidden (empty)", not shown(panel.status_line) and panel.status_line.text() == "")
+    CHECK("disc: homed chip hidden", not shown(panel.homed_chip))
+    CHECK("disc: alarm banner hidden", not shown(panel.alarm_banner))
+    CHECK("disc: Home + Reset visible but disabled", shown(panel.home_btn) and shown(panel.reset_btn)
+          and not panel.home_btn.isEnabled() and not panel.reset_btn.isEnabled())
+    CHECK("disc: zeroing, jog, WCS, Save disabled", not any(b.isEnabled() for b in panel.zero_btns + panel.jog_btns
+          + [panel.zero_all_btn, panel.goto_btn, panel.wcs, panel.zero_save_btn, panel.zero_restore_btn]))
+    CHECK("disc: DRO shows --", [w.text() for w in panel.dro_w] == ["--"] * 3)
+    CHECK("disc: Connect is the primary (blue) button", panel.connect_btn.property("connected") == "false")
+    CHECK("disc: keys hint says connect", "Connect" in panel.keys_hint.text())
     panel.ctl = grbl.GrblController(transport_factory=lambda port: FakeTransport(fake), poll_interval=0.05)
     panel.port.setCurrentText("fake")
     panel._toggle_connect()
     P("connected:", spin(5, lambda: panel.ctl.connected and panel.ctl.state != "Unknown"), panel.badge.text())
     spin(0.5)
+    CHECK("alarm: pill reads Alarm", panel.badge.property("state") == "Alarm")
+    CHECK("alarm: Unlock visible + enabled", shown(panel.unlock_btn) and panel.unlock_btn.isEnabled())
+    CHECK("alarm: banner says homing required", shown(panel.alarm_banner) and "Homing" in panel.alarm_title.text())
+    CHECK("alarm: Home is primary", panel.home_btn.property("primary") == "true")
+    CHECK("alarm: chip says Not homed", shown(panel.homed_chip) and panel.homed_chip.text() == "Not homed")
+    CHECK("alarm: override strip shown but disabled", shown(panel.ov_bar) and not panel.ov_bar.isEnabled())
+    CHECK("alarm: status line says position untrusted", "untrusted" in panel.status_line.text())
+    CHECK("alarm: DRO muted", panel.dro_w[0].property("empty") == "true")
+    CHECK("alarm: jog + zero disabled", not any(b.isEnabled() for b in panel.jog_btns + panel.zero_btns))
+    CHECK("alarm: Connect button reads Disconnect and is no longer primary",
+          panel.connect_btn.text() == "Disconnect" and panel.connect_btn.property("connected") == "true")
     P("alarm state badge:", panel.badge.text(), "run enabled:", panel.run_btn.isEnabled(),
       "home enabled:", panel.home_btn.isEnabled(), "jog enabled:", panel.jog_btns[0].isEnabled())
     panel._home()
     P("homed:", spin(3, lambda: panel.ctl.homed and panel.ctl.state == "Idle"), panel.badge.text())
     spin(0.3)
     P("jog enabled after home:", panel.jog_btns[0].isEnabled())
+    CHECK("idle: pill reads Idle", panel.badge.property("state") == "Idle")
+    CHECK("idle: Unlock hidden again", not shown(panel.unlock_btn))
+    CHECK("idle: banner hidden", not shown(panel.alarm_banner))
+    CHECK("idle: Home no longer primary", panel.home_btn.property("primary") == "false")
+    CHECK("idle: chip says Homed", panel.homed_chip.text() == "Homed")
+    CHECK("idle: override strip shown + enabled", shown(panel.ov_bar) and panel.ov_bar.isEnabled())
+    CHECK("idle: status line shows feed + spindle", shown(panel.status_line)
+          and "Feed" in panel.status_line.text() and "Spindle" in panel.status_line.text())
+    CHECK("idle: DRO not muted", panel.dro_w[0].property("empty") == "false")
+    CHECK("idle: jog, zero, WCS, Save enabled", all(b.isEnabled() for b in panel.jog_btns + panel.zero_btns
+          + [panel.zero_all_btn, panel.goto_btn, panel.wcs, panel.zero_save_btn]))
+    CHECK("idle: Reset enabled", panel.reset_btn.isEnabled())
+    CHECK("idle: keys hint (panel not focused)", "Click the panel" in panel.keys_hint.text()
+          and panel.keys_hint.property("active") == "false")
+    _ka = panel._keys_active
+    panel._keys_active = lambda: True
+    panel._update_enabled()
+    CHECK("idle: keys hint when panel focused", "Keys active" in panel.keys_hint.text()
+          and panel.keys_hint.property("active") == "true")
+    panel._keys_active = _ka
+    # override strip drives the controller and mirrors the reported percentages
+    panel._rt(grbl.OV_FEED_PLUS_10)
+    CHECK("idle: feed override + shows 110%", spin(2, lambda: panel.ov_pct["feed"].text() == "110%"))
+    panel.ov_pct["feed"].click()
+    CHECK("idle: feed % button resets to 100%", spin(2, lambda: panel.ov_pct["feed"].text() == "100%"))
+    panel._rapid_step(-1)
+    CHECK("idle: rapid - goes to 50%", spin(2, lambda: panel.ov_pct["rapid"].text() == "50%"))
+    panel._rapid_step(-1)
+    CHECK("idle: rapid - goes to 25%", spin(2, lambda: panel.ov_pct["rapid"].text() == "25%"))
+    panel._rapid_step(1)
+    spin(2, lambda: panel.ov_pct["rapid"].text() == "50%")
+    panel._rapid_step(1)
+    CHECK("idle: rapid + back to 100%", spin(2, lambda: panel.ov_pct["rapid"].text() == "100%"))
     panel.step_group.button(2).setChecked(True)
     m0 = list(fake.mpos)
     panel._jog_step(1, 0, 0)
@@ -124,7 +198,19 @@ try:
     # modal line, G55, saved zeros
     spin(1, lambda: panel.ctl.modal)
     panel._tick()
-    P("modal label:", panel.modal_label.text())
+    P("modal (status line tooltip):", panel.status_line.toolTip(), "| warning label:", panel.modal_label.text())
+    CHECK("modal: description lives on the status line tooltip", panel.status_line.toolTip().startswith("Modal:"))
+    CHECK("modal: no warning label while metric + absolute", not shown(panel.modal_label))
+    panel.ctl.send("G20", wait=True)
+    panel.ctl.refresh_modal()
+    spin(1.5, lambda: "G20" in (panel.ctl.modal or ""))
+    panel._tick()
+    CHECK("modal: inch warning shown", shown(panel.modal_label) and "\u26a0" in panel.modal_label.text())
+    panel.ctl.send("G21", wait=True)
+    panel.ctl.refresh_modal()
+    spin(1.5, lambda: "G21" in (panel.ctl.modal or ""))
+    panel._tick()
+    CHECK("modal: warning clears again", not shown(panel.modal_label))
     panel.wcs.setCurrentIndex(1)
     panel._set_wcs()
     spin(2, lambda: panel.ctl.active_wcs() == "G55")
@@ -146,7 +232,7 @@ try:
     P("restored XY:", fake.coords[55], "Z kept:", fake.coords[55][2] != saved["z"] or saved["z"] == fake.mpos[2])
     spin(1)
     panel._tick()
-    P("modal label G55:", panel.modal_label.text(), "| combo:", panel.wcs.currentText())
+    P("modal G55:", panel.status_line.toolTip(), "| combo:", panel.wcs.currentText())
     P("settings file has zero:", "Jig A" in open(_ms._path).read())
     panel._delete_zero()
     P("after delete:", panel.zero_list.count(), panel.cfg["saved_zeros"])
@@ -166,6 +252,11 @@ try:
     panel.ctl.disconnect()
     spin(0.5)
     P("badge after disconnect:", panel.badge.text())
+    CHECK("after disconnect: pill Disconnected", panel.badge.property("state") == "Disconnected")
+    CHECK("after disconnect: override strip hidden", not shown(panel.ov_bar))
+    CHECK("after disconnect: status line hidden", not shown(panel.status_line))
+    CHECK("after disconnect: Unlock hidden, banner hidden", not shown(panel.unlock_btn) and not shown(panel.alarm_banner))
+    P("UX CHECKS:", "ALL PASSED" if not FAILS else "FAILED: {}".format(FAILS))
 except Exception:
     P(traceback.format_exc())
 P("DONE"); LOG.close(); os._exit(0)

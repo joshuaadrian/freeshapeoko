@@ -32,12 +32,6 @@ except Exception:  # pragma: no cover
     accessories = None
 
 DOCK_NAME = "FreeShapeokoMachineControl"
-STATE_COLORS = {
-    "Idle": "#2e7d32", "Run": "#1565c0", "Jog": "#1565c0", "Home": "#1565c0",
-    "Hold": "#ef6c00", "Door": "#ef6c00", "Check": "#6a1b9a", "Alarm": "#c62828",
-    "Sleep": "#616161", "Unknown": "#616161", "Disconnected": "#616161",
-}
-
 PROBE_TYPES = [
     ("corner", "BitZero V2 - lower-left corner (X, Y, Z)"),
     ("z", "BitZero V2 - Z only (flat on the stock)"),
@@ -92,6 +86,8 @@ class MachinePanel(QtGui.QWidget):
         self._connecting = False
         self._checking = False
         self._cont_jog = None
+        self._alarm_text = ""
+        self._modal_desc = ""
         self._build()
         self._refresh_ports()
         self.timer = QtCore.QTimer(self)
@@ -122,101 +118,193 @@ class MachinePanel(QtGui.QWidget):
         return b
 
     def _build(self):
+        self.setObjectName("MachinePanel")
+        self.setFocusPolicy(QtCore.Qt.FocusPolicy.StrongFocus)
+        self.setAttribute(QtCore.Qt.WidgetAttribute.WA_StyledBackground, True)
+        self._apply_style()
+        mono = QtGui.QFontDatabase.systemFont(QtGui.QFontDatabase.FixedFont)
         outer = QtGui.QVBoxLayout(self)
-        outer.setContentsMargins(4, 4, 4, 4)
+        outer.setContentsMargins(6, 6, 6, 6)
+        outer.setSpacing(6)
 
-        # connection row
+        # connection row: port, icon-only refresh, connect
         row = QtGui.QHBoxLayout()
+        row.setSpacing(6)
         self.port = QtGui.QComboBox()
         self.port.setEditable(True)
-        self.port.setMinimumWidth(160)
+        self._compact_combo(self.port, 130)
+        self.port.lineEdit().setPlaceholderText("Select a port")
         self.port.setToolTip("Shapeoko USB port (/dev/cu.usbmodem...). You can type a path.")
         row.addWidget(self.port, 1)
-        row.addWidget(self._btn("Refresh", self._refresh_ports, "Look for USB ports again"))
+        self.refresh_btn = QtGui.QToolButton()
+        self.refresh_btn.setObjectName("refreshBtn")
+        self.refresh_btn.setIcon(self.style().standardIcon(QtGui.QStyle.StandardPixmap.SP_BrowserReload))
+        self.refresh_btn.setAutoRaise(False)
+        self.refresh_btn.setFixedSize(24, 24)
+        self.refresh_btn.setToolTip("Look for USB ports again")
+        self.refresh_btn.clicked.connect(self._refresh_ports)
+        row.addWidget(self.refresh_btn)
         self.connect_btn = self._btn("Connect", self._toggle_connect)
+        self.connect_btn.setObjectName("connectBtn")
+        self.connect_btn.setProperty("connected", "false")
         row.addWidget(self.connect_btn)
         outer.addLayout(row)
 
+        # status strip: state pill + homed chip | Home, Unlock (alarm only) | Reset
         row = QtGui.QHBoxLayout()
+        row.setSpacing(6)
         self.badge = QtGui.QLabel("Disconnected")
-        self.badge.setAlignment(QtCore.Qt.AlignCenter)
-        self.badge.setMinimumWidth(110)
-        f = self.badge.font()
-        f.setBold(True)
-        f.setPointSizeF(f.pointSizeF() * 1.2)
-        self.badge.setFont(f)
+        self.badge.setObjectName("statusPill")
+        self.badge.setProperty("state", "Disconnected")
+        self.badge.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
         row.addWidget(self.badge)
+        self.homed_chip = QtGui.QLabel("Not homed")
+        self.homed_chip.setObjectName("homedChip")
+        self.homed_chip.setProperty("homed", "false")
+        self.homed_chip.hide()
+        row.addWidget(self.homed_chip)
+        row.addStretch(1)
         self.home_btn = self._btn("Home", self._home, "Run the homing cycle ($H)")
+        self.home_btn.setObjectName("homeBtn")
         self.unlock_btn = self._btn("Unlock", self._unlock, "Clear an alarm without homing ($X)")
+        self.unlock_btn.setObjectName("unlockBtn")
+        self.unlock_btn.hide()
         self.reset_btn = self._btn("Reset", self._reset, "Soft reset GRBL (Ctrl-X)")
-        for b in (self.home_btn, self.unlock_btn, self.reset_btn):
-            row.addWidget(b)
+        self.reset_btn.setObjectName("resetBtn")
+        sep = QtGui.QFrame()
+        sep.setObjectName("stripSep")
+        sep.setFixedSize(1, 16)
+        for w in (self.home_btn, self.unlock_btn, sep, self.reset_btn):
+            row.addWidget(w)
         outer.addLayout(row)
+
+        # alarm banner (amber): why and what to do; shown only in Alarm
+        self.alarm_banner = QtGui.QFrame()
+        self.alarm_banner.setObjectName("alarmBanner")
+        bl = QtGui.QVBoxLayout(self.alarm_banner)
+        bl.setContentsMargins(8, 6, 8, 6)
+        bl.setSpacing(2)
+        self.alarm_title = QtGui.QLabel("Homing required")
+        self.alarm_title.setObjectName("alarmTitle")
         self.alarm_label = QtGui.QLabel("")
         self.alarm_label.setWordWrap(True)
-        self.alarm_label.setStyleSheet("color: #c62828;")
-        self.alarm_label.hide()
-        outer.addWidget(self.alarm_label)
+        bl.addWidget(self.alarm_title)
+        bl.addWidget(self.alarm_label)
+        self.alarm_banner.hide()
+        outer.addWidget(self.alarm_banner)
 
-        # DRO
-        dro = QtGui.QGroupBox("Position ({})".format(self.ulabel))
-        g = QtGui.QGridLayout(dro)
-        g.addWidget(QtGui.QLabel("Work"), 0, 1)
-        g.addWidget(QtGui.QLabel("Machine"), 0, 2)
-        mono = QtGui.QFontDatabase.systemFont(QtGui.QFontDatabase.FixedFont)
-        big = QtGui.QFont(mono)
-        big.setPointSizeF(max(big.pointSizeF(), 10.0) * 1.6)
-        big.setBold(True)
-        self.dro_w, self.dro_m, self.zero_btns = [], [], []
-        for i, ax in enumerate("XYZ"):
-            lab = QtGui.QLabel(ax)
-            lab.setFont(big)
-            g.addWidget(lab, i + 1, 0)
-            w = QtGui.QLabel("--")
-            w.setFont(big)
-            w.setAlignment(QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter)
-            m = QtGui.QLabel("--")
-            m.setFont(mono)
-            m.setAlignment(QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter)
-            zb = self._btn("Zero " + ax, lambda checked=False, a=ax: self._zero(a),
-                           "Make the current position {}0 (G10 L20)".format(ax))
-            g.addWidget(w, i + 1, 1)
-            g.addWidget(m, i + 1, 2)
-            g.addWidget(zb, i + 1, 3)
-            self.dro_w.append(w)
-            self.dro_m.append(m)
-            self.zero_btns.append(zb)
-        row = QtGui.QHBoxLayout()
-        self.zero_all_btn = self._btn("Zero XYZ", lambda: self._zero("XYZ"))
-        self.goto_btn = self._btn("Go to X0 Y0", self._goto_zero,
-                                  "Raise Z first, then move to X0 Y0 (Z stays up)")
+        # position card: work coordinates (hero), machine coordinates, zeroing, saved zeros
+        dro = QtGui.QFrame()
+        dro.setObjectName("droCard")
+        dl = QtGui.QVBoxLayout(dro)
+        dl.setContentsMargins(10, 8, 10, 8)
+        dl.setSpacing(6)
+        g = QtGui.QGridLayout()
+        g.setHorizontalSpacing(8)
+        g.setVerticalSpacing(2)
+        g.setColumnStretch(1, 3)
+        g.setColumnStretch(2, 2)
+        hdr = QtGui.QHBoxLayout()
+        hdr.setSpacing(5)
+        hdr.addStretch(1)
+        wl = QtGui.QLabel("WORK")
+        wl.setObjectName("droHdr")
+        self.units_chip = QtGui.QLabel(self.ulabel)
+        self.units_chip.setObjectName("unitsChip")
+        hdr.addWidget(wl)
+        hdr.addWidget(self.units_chip)
+        g.addLayout(hdr, 0, 1)
+        ml = QtGui.QLabel("MACHINE")
+        ml.setObjectName("droHdr")
+        ml.setAlignment(QtCore.Qt.AlignmentFlag.AlignRight | QtCore.Qt.AlignmentFlag.AlignVCenter)
+        g.addWidget(ml, 0, 2)
         self.wcs = QtGui.QComboBox()
+        self.wcs.setObjectName("wcsCombo")
         for n in range(54, 60):
             self.wcs.addItem("G%d" % n)
         self.wcs.setToolTip("Work coordinate system")
         self.wcs.activated.connect(self._set_wcs)
+        self.wcs.setMinimumWidth(62)
+        g.addWidget(self.wcs, 0, 3, QtCore.Qt.AlignmentFlag.AlignRight)
+        mono.setStyleHint(QtGui.QFont.StyleHint.Monospace)
+        mono.setFixedPitch(True)
+        big = QtGui.QFont(mono)
+        big.setPointSizeF(max(big.pointSizeF(), 10.0) * 1.6)
+        big.setWeight(QtGui.QFont.Weight.Medium)
+        small = QtGui.QFont(mono)
+        small.setPointSizeF(max(small.pointSizeF() * 0.9, 9.0))
+        right = QtCore.Qt.AlignmentFlag.AlignRight | QtCore.Qt.AlignmentFlag.AlignVCenter
+        self.dro_w, self.dro_m, self.zero_btns = [], [], []
+        for i, ax in enumerate("XYZ"):
+            lab = QtGui.QLabel(ax)
+            lab.setObjectName("axis" + ax)
+            lab.setFont(big)
+            g.addWidget(lab, i + 1, 0)
+            w = QtGui.QLabel("--")
+            w.setObjectName("droWork")
+            w.setProperty("empty", "true")
+            w.setFont(big)
+            w.setAlignment(right)
+            m = QtGui.QLabel("--")
+            m.setObjectName("droMachine")
+            m.setFont(small)
+            m.setAlignment(right)
+            zb = self._btn("0", lambda checked=False, a=ax: self._zero(a),
+                           "Zero {} - make the current position {}0 (G10 L20)".format(ax, ax))
+            zb.setObjectName("zeroAxisBtn")
+            g.addWidget(w, i + 1, 1)
+            g.addWidget(m, i + 1, 2)
+            g.addWidget(zb, i + 1, 3, QtCore.Qt.AlignmentFlag.AlignRight)
+            self.dro_w.append(w)
+            self.dro_m.append(m)
+            self.zero_btns.append(zb)
+        dl.addLayout(g)
+        row = QtGui.QHBoxLayout()
+        row.setSpacing(6)
+        self.zero_all_btn = self._btn("Zero XYZ", lambda: self._zero("XYZ"),
+                                      "Make the current position X0 Y0 Z0 (G10 L20)")
+        self.goto_btn = self._btn("Go to X0 Y0", self._goto_zero,
+                                  "Raise Z first, then move to X0 Y0 (Z stays up)")
         row.addWidget(self.zero_all_btn)
         row.addWidget(self.goto_btn)
-        row.addWidget(self.wcs)
-        g.addLayout(row, 4, 0, 1, 4)
+        row.addStretch(1)
+        dl.addLayout(row)
+        div = QtGui.QFrame()
+        div.setObjectName("droDivider")
+        div.setFixedHeight(1)
+        dl.addWidget(div)
         row = QtGui.QHBoxLayout()
-        row.addWidget(QtGui.QLabel("Saved zeros:"))
+        row.setSpacing(4)
+        lbl = QtGui.QLabel("Saved zeros")
+        lbl.setObjectName("fieldLabel")
+        row.addWidget(lbl)
         self.zero_list = QtGui.QComboBox()
-        self.zero_list.setMinimumWidth(120)
+        self._compact_combo(self.zero_list, 80)
         self.zero_list.setToolTip("Work zeros saved by name (machine coordinates; need a homed machine)")
         row.addWidget(self.zero_list, 1)
         self.zero_save_btn = self._btn("Save...", self._save_zero,
                                        "Save the current work zero of the active G54-G59 under a name")
         self.zero_restore_btn = self._btn("Restore", self._restore_zero,
                                           "Write the selected saved zero back into its G54-G59 (G10 L2)")
-        self.zero_delete_btn = self._btn("Delete", self._delete_zero)
+        self.zero_delete_btn = self._btn("Delete", self._delete_zero, "Delete the selected saved zero")
+        grp = QtGui.QHBoxLayout()
+        grp.setSpacing(-1)
+        for b, pos in ((self.zero_save_btn, "first"), (self.zero_restore_btn, "mid"),
+                       (self.zero_delete_btn, "last")):
+            b.setProperty("seg", pos)
+            grp.addWidget(b)
+        row.addLayout(grp)
         self.zero_with_z = QtGui.QCheckBox("incl. Z")
         self.zero_with_z.setToolTip("Also restore Z zero. Only if the same bit is in the collet at the "
                                     "same length; otherwise probe Z again.")
-        for w in (self.zero_save_btn, self.zero_restore_btn, self.zero_delete_btn, self.zero_with_z):
-            row.addWidget(w)
-        g.addLayout(row, 5, 0, 1, 4)
-        self.show3d = QtGui.QCheckBox("Show bit, machine travel and job in the 3D view")
+        row.addWidget(self.zero_with_z)
+        dl.addLayout(row)
+        outer.addWidget(dro)
+
+        # meta row: 3D overlay checkbox + one status line (hidden when empty)
+        row = QtGui.QHBoxLayout()
+        row.setSpacing(8)
+        self.show3d = QtGui.QCheckBox("Show machine in 3D view")
         self.show3d.setToolTip("Pink cone = bit at the current work position; orange box = the machine's "
                                "travel at the current zero (red when the loaded job does not fit); blue box = "
                                "the loaded job's extents. Work coordinates match the model when you zero on "
@@ -224,19 +312,64 @@ class MachinePanel(QtGui.QWidget):
         self.show3d.setChecked(bool(self.cfg.get("show_3d", False)))
         self.show3d.toggled.connect(self._toggle_3d)
         self.overlay = view3d.MachineOverlay()
-        g.addWidget(self.show3d, 8, 0, 1, 4)
-        self.info_label = QtGui.QLabel("")
-        self.info_label.setWordWrap(True)
-        g.addWidget(self.info_label, 6, 0, 1, 4)
+        row.addWidget(self.show3d)
+        self.status_line = QtGui.QLabel("")
+        self.status_line.setObjectName("statusLine")
+        self.status_line.setWordWrap(True)
+        self.status_line.setAlignment(QtCore.Qt.AlignmentFlag.AlignRight | QtCore.Qt.AlignmentFlag.AlignVCenter)
+        self.status_line.setToolTip("")
+        self.status_line.hide()
+        self.info_label = self.status_line          # old name
+        row.addWidget(self.status_line, 1)
+        outer.addLayout(row)
+        # inches / incremental-mode warnings from the parser state stay visible (amber), only when present
         self.modal_label = QtGui.QLabel("")
+        self.modal_label.setObjectName("modalWarn")
         self.modal_label.setWordWrap(True)
-        self.modal_label.setToolTip("GRBL parser state ($G): work coordinate system, units, distance mode, ...")
-        self.modal_label.setStyleSheet("color: #616161;")
-        g.addWidget(self.modal_label, 7, 0, 1, 4)
+        self.modal_label.hide()
+        outer.addWidget(self.modal_label)
+        self._modal_desc = ""
         self._fill_zero_list()
-        outer.addWidget(dro)
+
+        # override strip: only while connected
+        self.ov_bar = QtGui.QFrame()
+        self.ov_bar.setObjectName("overrideBar")
+        ob = QtGui.QHBoxLayout(self.ov_bar)
+        ob.setContentsMargins(4, 2, 4, 2)
+        ob.setSpacing(2)
+        cap = QtGui.QLabel("OV")
+        cap.setObjectName("droHdr")
+        ob.addWidget(cap)
+        self.ov_pct = {}
+
+        def ov_group(name, key, minus, plus, reset):
+            lab = QtGui.QLabel(name)
+            lab.setObjectName("fieldLabel")
+            ob.addSpacing(4)
+            ob.addWidget(lab)
+            bm = self._btn("\u2212", minus, "{} override down".format(name))
+            bp = self._btn("+", plus, "{} override up".format(name))
+            pc = self._btn("100%", reset, "{} override back to 100%".format(name))
+            for b in (bm, bp):
+                b.setObjectName("ovStep")
+            pc.setObjectName("ovPct")
+            ob.addWidget(bm)
+            ob.addWidget(pc)
+            ob.addWidget(bp)
+            self.ov_pct[key] = pc
+        ov_group("Feed", "feed", lambda: self._rt(grbl.OV_FEED_MINUS_10),
+                 lambda: self._rt(grbl.OV_FEED_PLUS_10), lambda: self._rt(grbl.OV_FEED_100))
+        ov_group("Spindle", "spindle", lambda: self._rt(grbl.OV_SPINDLE_MINUS_10),
+                 lambda: self._rt(grbl.OV_SPINDLE_PLUS_10), lambda: self._rt(grbl.OV_SPINDLE_100))
+        ov_group("Rapid", "rapid", lambda: self._rapid_step(-1), lambda: self._rapid_step(1),
+                 lambda: self._rt(grbl.OV_RAPID_100))
+        ob.addStretch(1)
+        self.ov_bar.hide()
+        outer.addWidget(self.ov_bar)
 
         self.tabs = QtGui.QTabWidget()
+        self.tabs.tabBar().setExpanding(True)
+        self.tabs.tabBar().setDrawBase(False)
         self.tabs.addTab(self._build_jog(), "Jog")
         self.tabs.addTab(self._build_probe(), "Probe")
         self.tabs.addTab(self._build_job(), "Job")
@@ -244,34 +377,76 @@ class MachinePanel(QtGui.QWidget):
         outer.addWidget(self.tabs, 1)
 
         note = QtGui.QLabel("Stop is a software stop. Keep the machine's power switch within reach.")
+        note.setObjectName("note")
         note.setWordWrap(True)
-        note.setStyleSheet("color: #616161;")
         outer.addWidget(note)
 
-        for key, d in ((QtCore.Qt.Key_Left, (-1, 0, 0)), (QtCore.Qt.Key_Right, (1, 0, 0)),
-                       (QtCore.Qt.Key_Up, (0, 1, 0)), (QtCore.Qt.Key_Down, (0, -1, 0)),
-                       (QtCore.Qt.Key_PageUp, (0, 0, 1)), (QtCore.Qt.Key_PageDown, (0, 0, -1))):
+        for key, d in ((QtCore.Qt.Key.Key_Left, (-1, 0, 0)), (QtCore.Qt.Key.Key_Right, (1, 0, 0)),
+                       (QtCore.Qt.Key.Key_Up, (0, 1, 0)), (QtCore.Qt.Key.Key_Down, (0, -1, 0)),
+                       (QtCore.Qt.Key.Key_PageUp, (0, 0, 1)), (QtCore.Qt.Key.Key_PageDown, (0, 0, -1))):
             sc = QtGui.QShortcut(QtGui.QKeySequence(key), self)
-            sc.setContext(QtCore.Qt.WidgetWithChildrenShortcut)
+            sc.setContext(QtCore.Qt.ShortcutContext.WidgetWithChildrenShortcut)
             sc.activated.connect(lambda d=d: self._jog_step(*d))
+
+    def _apply_style(self):
+        """Panel-local light stylesheet (never app-wide)."""
+        try:
+            p = freeshapeoko_path.resource_path("Resources", "stylesheets", "shapeoko_control.qss")
+            with open(p, "r", encoding="utf-8") as f:
+                self.setStyleSheet(f.read())
+        except Exception as e:  # missing file: fall back to the plain Qt look
+            App.Console.PrintWarning("FreeShapeoko: Shapeoko Control stylesheet not loaded: {}\n".format(e))
+
+    @staticmethod
+    def _compact_combo(cb, minw=120):
+        """Let a combo with long items shrink with the dock instead of widening the panel."""
+        cb.setSizeAdjustPolicy(QtGui.QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        cb.setMinimumWidth(minw)
+        cb.setMinimumContentsLength(1)
+        cb.setSizePolicy(QtGui.QSizePolicy.Policy.Expanding, QtGui.QSizePolicy.Policy.Fixed)
+
+    @staticmethod
+    def _set_prop(w, name, value):
+        """Set a dynamic QSS property and re-polish only when it changed."""
+        value = value if isinstance(value, str) else ("true" if value else "false")
+        if w.property(name) != value:
+            w.setProperty(name, value)
+            w.style().unpolish(w)
+            w.style().polish(w)
 
     def _build_jog(self):
         w = QtGui.QWidget()
         lay = QtGui.QVBoxLayout(w)
+        lay.setSpacing(8)
         row = QtGui.QHBoxLayout()
-        row.addWidget(QtGui.QLabel("Step:"))
+        lbl = QtGui.QLabel("Step")
+        lbl.setObjectName("fieldLabel")
+        lbl.setMinimumWidth(38)
+        row.addWidget(lbl)
+        seg = QtGui.QFrame()
+        seg.setObjectName("stepSeg")
+        sl = QtGui.QHBoxLayout(seg)
+        sl.setContentsMargins(1, 1, 1, 1)
+        sl.setSpacing(1)
         self.step_group = QtGui.QButtonGroup(w)
+        self.step_group.setExclusive(True)
         steps = msettings.JOG_STEPS_IN if self.inch else msettings.JOG_STEPS_MM
         for i, s in enumerate(steps):
-            b = QtGui.QRadioButton("{:g} {}".format(s, self.ulabel))
+            b = QtGui.QToolButton()
+            b.setText("{:g} {}".format(s, self.ulabel))
+            b.setCheckable(True)
+            b.setSizePolicy(QtGui.QSizePolicy.Policy.Expanding, QtGui.QSizePolicy.Policy.Preferred)
             self.step_group.addButton(b, i)
-            row.addWidget(b)
+            sl.addWidget(b)
         idx = min(int(self.cfg.get("jog_step_index", 1)), len(steps) - 1)
         self.step_group.button(idx).setChecked(True)
-        row.addStretch(1)
+        row.addWidget(seg, 1)
         lay.addLayout(row)
         row = QtGui.QHBoxLayout()
-        row.addWidget(QtGui.QLabel("Speed:"))
+        lbl = QtGui.QLabel("Speed")
+        lbl.setObjectName("fieldLabel")
+        lbl.setMinimumWidth(38)
+        row.addWidget(lbl)
         self.jog_speed = QtGui.QComboBox()
         for k in ("slow", "normal", "fast"):
             self.jog_speed.addItem("{} ({:.0f} {}/min)".format(
@@ -279,36 +454,61 @@ class MachinePanel(QtGui.QWidget):
         i = self.jog_speed.findData(self.cfg.get("jog_speed", "normal"))
         self.jog_speed.setCurrentIndex(max(0, i))
         row.addWidget(self.jog_speed)
-        self.cont_jog = QtGui.QCheckBox("Continuous (hold button)")
+        self.cont_jog = QtGui.QCheckBox("Continuous")
         self.cont_jog.setChecked(bool(self.cfg.get("continuous_jog")))
-        self.cont_jog.setToolTip("Moves while the button is held, stopping short of the soft "
+        self.cont_jog.setToolTip("Hold a jog button to keep moving, stopping short of the soft "
                                  "limits. Needs a homed machine.")
         row.addWidget(self.cont_jog)
         row.addStretch(1)
         lay.addLayout(row)
 
+        # X/Y cross with a Z column aligned to Y+ and Y-
         pad = QtGui.QGridLayout()
+        pad.setSpacing(6)
         self.jog_btns = []
 
-        def jb(text, d, r, c):
-            b = QtGui.QPushButton(text)
-            b.setMinimumSize(56, 40)
+        def jb(label, axis, d, r, c):
+            arrow = {"+": "\u25b2" if axis != "X" else "\u25b6", "-": "\u25bc" if axis != "X" else "\u25c0"}
+            sign = label[-1]
+            b = QtGui.QPushButton("{}\n{}{}".format(arrow[sign], axis, "+" if sign == "+" else "\u2212"))
+            b.setObjectName("jogBtn")
+            b.setProperty("axis", axis)
+            b.setMinimumSize(64, 52)
+            b.setToolTip("Jog {}{}".format(axis, sign))
             b.setAutoRepeat(False)
             b.pressed.connect(lambda d=d: self._jog_pressed(d))
             b.released.connect(lambda d=d: self._jog_released(d))
             pad.addWidget(b, r, c)
             self.jog_btns.append(b)
-        jb("Y+", (0, 1, 0), 0, 1)
-        jb("X-", (-1, 0, 0), 1, 0)
-        jb("X+", (1, 0, 0), 1, 2)
-        jb("Y-", (0, -1, 0), 2, 1)
-        jb("Z+", (0, 0, 1), 0, 4)
-        jb("Z-", (0, 0, -1), 2, 4)
+        jb("Y+", "Y", (0, 1, 0), 0, 1)
+        jb("X-", "X", (-1, 0, 0), 1, 0)
+        jb("X+", "X", (1, 0, 0), 1, 2)
+        jb("Y-", "Y", (0, -1, 0), 2, 1)
+        jb("Z+", "Z", (0, 0, 1), 0, 4)
+        jb("Z-", "Z", (0, 0, -1), 2, 4)
+        origin = QtGui.QFrame()
+        origin.setObjectName("jogOrigin")
+        origin.setMinimumSize(64, 52)
+        ol = QtGui.QVBoxLayout(origin)
+        ol.setContentsMargins(0, 0, 0, 0)
+        dot = QtGui.QLabel("+")
+        dot.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
+        dot.setObjectName("jogOriginMark")
+        ol.addWidget(dot)
+        pad.addWidget(origin, 1, 1)
         pad.setColumnMinimumWidth(3, 16)
-        lay.addLayout(pad)
-        hint = QtGui.QLabel("Keys (click the panel first): arrows = X/Y, Page Up/Down = Z.")
-        hint.setStyleSheet("color: #616161;")
-        lay.addWidget(hint)
+        for c in (0, 1, 2):
+            pad.setColumnStretch(c, 1)
+        prow = QtGui.QHBoxLayout()
+        prow.addStretch(1)
+        prow.addLayout(pad)
+        prow.addStretch(1)
+        lay.addLayout(prow)
+        self.keys_hint = QtGui.QLabel("")
+        self.keys_hint.setObjectName("keysHint")
+        self.keys_hint.setProperty("active", "false")
+        self.keys_hint.setWordWrap(True)
+        lay.addWidget(self.keys_hint)
         lay.addStretch(1)
         return w
 
@@ -321,6 +521,7 @@ class MachinePanel(QtGui.QWidget):
             self.probe_type.addItem(label, k)
         i = self.probe_type.findData(self.cfg.get("probe_type", "corner"))
         self.probe_type.setCurrentIndex(max(0, i))
+        self._compact_combo(self.probe_type)
         self.probe_type.currentIndexChanged.connect(self._probe_type_changed)
         form.addRow("Probe:", self.probe_type)
         self.thickness = QtGui.QDoubleSpinBox()
@@ -351,6 +552,7 @@ class MachinePanel(QtGui.QWidget):
         row.addWidget(self.probe_pin)
         row.addStretch(1)
         self.probe_btn = self._btn("Probe", self._run_probe)
+        self.probe_btn.setProperty("primary", "true")
         row.addWidget(self.probe_btn)
         lay.addLayout(row)
         self._probe_type_changed()
@@ -375,9 +577,13 @@ class MachinePanel(QtGui.QWidget):
                                         "Probe the BitSetter with the bit in the router now. "
                                         "Needed once before a job with tool changes.")
         row.addWidget(self.bs_set_btn)
+        bl.addRow(row)
+        row = QtGui.QHBoxLayout()
         row.addWidget(self.bs_measure_btn)
+        row.addStretch(1)
         bl.addRow(row)
         self.bs_ref = QtGui.QLabel("Reference: not measured")
+        self.bs_ref.setWordWrap(True)
         bl.addRow(self.bs_ref)
         frow = QtGui.QHBoxLayout()
         self.bs_fast = QtGui.QDoubleSpinBox()
@@ -400,6 +606,7 @@ class MachinePanel(QtGui.QWidget):
         self.tc_pos.addItem("Stay put (raise Z only)", "stay")
         i = self.tc_pos.findData(self.cfg.get("toolchange_position", "bitsetter"))
         self.tc_pos.setCurrentIndex(max(0, i))
+        self._compact_combo(self.tc_pos)
         self.tc_pos.setToolTip("Where the router parks for a bit change (needs a homed machine)")
         self.tc_pos.currentIndexChanged.connect(self._save_cfg)
         bl.addRow("Tool change at:", self.tc_pos)
@@ -425,7 +632,7 @@ class MachinePanel(QtGui.QWidget):
 
         # tool change / pause banner
         self.banner = QtGui.QFrame()
-        self.banner.setStyleSheet("QFrame { background: #fff3e0; border: 1px solid #ef6c00; }")
+        self.banner.setObjectName("jobBanner")
         bl = QtGui.QVBoxLayout(self.banner)
         self.banner_text = QtGui.QLabel("")
         self.banner_text.setWordWrap(True)
@@ -448,7 +655,8 @@ class MachinePanel(QtGui.QWidget):
         self.resume_btn = self._btn("Resume", self._resume, "Cycle start (~)")
         self.stop_btn = self._btn("Stop", self._stop,
                                   "Feed hold, reset, spindle off, raise Z")
-        self.stop_btn.setStyleSheet("QPushButton { color: white; background: #c62828; font-weight: bold; }")
+        self.stop_btn.setObjectName("stopBtn")
+        self.run_btn.setProperty("primary", "true")
         for b in (self.run_btn, self.check_btn, self.hold_btn, self.resume_btn, self.stop_btn):
             row.addWidget(b)
         lay.addLayout(row)
@@ -466,6 +674,7 @@ class MachinePanel(QtGui.QWidget):
         self.br_enable.toggled.connect(self._accessories_changed)
         rrow.addWidget(self.br_enable)
         self.router_label = QtGui.QLabel("Router: --")
+        self.router_label.setWordWrap(True)
         rrow.addWidget(self.router_label, 1)
         self.router_off_btn = self._btn("Router off (M5)", self._router_off,
                                         "Spindle/router output off now (spindle-stop override "
@@ -475,6 +684,7 @@ class MachinePanel(QtGui.QWidget):
 
         ov = QtGui.QGridLayout()
         self.ov_label = QtGui.QLabel("Overrides: feed 100%  rapid 100%  spindle 100%")
+        self.ov_label.setWordWrap(True)
         ov.addWidget(self.ov_label, 0, 0, 1, 4)
         ov.addWidget(QtGui.QLabel("Feed"), 1, 0)
         ov.addWidget(self._btn("-10%", lambda: self._rt(grbl.OV_FEED_MINUS_10)), 1, 1)
@@ -492,7 +702,7 @@ class MachinePanel(QtGui.QWidget):
         sp = QtGui.QLabel("Spindle override only changes speed on a controlled spindle (VFD / "
                           "BitRunner / PWM). A manual router keeps its dial speed.")
         sp.setWordWrap(True)
-        sp.setStyleSheet("color: #616161;")
+        sp.setObjectName("note")
         lay.addWidget(sp)
         lay.addStretch(1)
         return w
@@ -598,12 +808,6 @@ class MachinePanel(QtGui.QWidget):
                 self.ctl.events.put(("connect_failed", str(e)))
         threading.Thread(target=work, daemon=True).start()
 
-    def badge_set(self, state):
-        col = STATE_COLORS.get(state.split(":")[0], "#616161")
-        self.badge.setText(state)
-        self.badge.setStyleSheet("QLabel {{ color: white; background: {}; border-radius: 4px; "
-                                 "padding: 3px; }}".format(col))
-
     # ---- periodic update -----------------------------------------------------------------
     def _tick(self):
         try:
@@ -641,8 +845,8 @@ class MachinePanel(QtGui.QWidget):
             self._update_bs_labels()
         elif kind == "alarm":
             self.log(data, "#c62828")
-            self.alarm_label.setText(data)
-            self.alarm_label.show()
+            self._alarm_text = str(data)
+            self._refresh_alarm_banner()
         elif kind == "error":
             self.log(data, "#c62828")
         elif kind == "msg":
@@ -695,35 +899,112 @@ class MachinePanel(QtGui.QWidget):
             if name not in ("Stop",):
                 self.warn_box(name, "{} failed:\n{}".format(name, err))
 
+    def badge_set(self, state):
+        """State pill. `state` is the GRBL state, optionally 'State:substate'."""
+        name = state.split(":")[0]
+        self.badge.setText("\u25cf  " + name)
+        self.badge.setToolTip(state if ":" in state else "")
+        self._set_prop(self.badge, "state", name)
+
+    def _refresh_alarm_banner(self):
+        c = self.ctl
+        if not (c.connected and c.state == "Alarm"):
+            self.alarm_banner.hide()
+            self._alarm_text = ""
+            return
+        if self._alarm_text:
+            title, detail = "Alarm", self._alarm_text
+        elif not c.homed:
+            title = "Homing required"
+            detail = ("Normal after power-up. Home the machine before jogging, zeroing, or "
+                      "running a job.")
+        else:
+            title = "Alarm"
+            detail = "Click Home, or Unlock only if you are sure it is safe to move."
+        self.alarm_title.setText(title)
+        self.alarm_label.setText(detail)
+        self.alarm_banner.show()
+
+    def _rapid_step(self, direction):
+        levels = (25, 50, 100)
+        cur = self.ctl.status.ov[1] if self.ctl.status.ov else 100
+        if direction > 0:
+            nxt = next((v for v in levels if v > cur), levels[-1])
+        else:
+            nxt = next((v for v in reversed(levels) if v < cur), levels[0])
+        self._rt({25: grbl.OV_RAPID_25, 50: grbl.OV_RAPID_50, 100: grbl.OV_RAPID_100}[nxt])
+
+    def _keys_active(self):
+        """True when the panel (or a non-text child) has keyboard focus: arrow keys will jog."""
+        fw = QtGui.QApplication.focusWidget()
+        if fw is None or not (fw is self or self.isAncestorOf(fw)):
+            return False
+        return not isinstance(fw, (QtGui.QLineEdit, QtGui.QAbstractSpinBox, QtGui.QComboBox,
+                                   QtGui.QPlainTextEdit))
+
+    def _update_keys_hint(self, conn, can_jog):
+        if not conn:
+            text, active = "Connect to enable jogging", False
+        elif not can_jog:
+            text, active = "Jogging locked until the machine is idle and unlocked", False
+        elif self._keys_active():
+            text, active = "Keys active \u00b7 arrows = X/Y \u00b7 PgUp/PgDn = Z", True
+        else:
+            text, active = "Click the panel to jog with keys \u00b7 arrows = X/Y \u00b7 PgUp/PgDn = Z", False
+        if self.keys_hint.text() != text:
+            self.keys_hint.setText(text)
+        self._set_prop(self.keys_hint, "active", active)
+
+    def _set_status_line(self, text):
+        text = text or ""
+        if self.status_line.text() != text:
+            self.status_line.setText(text)
+        self.status_line.setVisible(bool(text))
+
     def _update_dro(self):
         c = self.ctl
         if not c.connected:
             self.badge_set("Connecting" if self._connecting else "Disconnected")
-            for w in self.dro_w + self.dro_m:
+            for w in self.dro_w:
+                w.setText("--")
+                self._set_prop(w, "empty", True)
+            for w in self.dro_m:
                 w.setText("--")
             self.probe_pin.setText("Probe: --")
+            self.homed_chip.hide()
+            self._set_status_line("")
+            self.status_line.setToolTip("")
+            self.modal_label.hide()
+            self._shown_modal = None
+            self._modal_desc = ""
+            self._refresh_alarm_banner()
             return
         st = c.status
         state = st.state if st.substate is None else "{}:{}".format(st.state, st.substate)
         self.badge_set(state)
-        if st.state != "Alarm":
-            self.alarm_label.hide()
+        self.homed_chip.setText("Homed" if c.homed else "Not homed")
+        self._set_prop(self.homed_chip, "homed", bool(c.homed))
+        self.homed_chip.show()
+        self._refresh_alarm_banner()
+        untrusted = st.state == "Alarm" and not c.homed
         if st.wpos:
             for i in range(3):
                 self.dro_w[i].setText(self.fmt_pos(st.wpos[i]))
                 self.dro_m[i].setText(self.fmt_pos(st.mpos[i]))
+                self._set_prop(self.dro_w[i], "empty", untrusted)
         bits = []
-        if st.feed or st.spindle:
-            bits.append("Feed {:.0f} {}/min  Spindle {:.0f}".format(self.to_disp(st.feed),
-                                                                    self.ulabel, st.spindle))
-        bits.append("Homed" if c.homed else "Not homed")
+        if untrusted:
+            bits.append("Position untrusted until homed")
+        else:
+            bits.append("Feed {:.0f} {}/min".format(self.to_disp(st.feed), self.ulabel))
+            bits.append("Spindle {:.0f}".format(st.spindle) if st.spindle_on else "Spindle off")
         if self.zero_set_session:
             bits.append("zero set")
         if st.pins:
             bits.append("Pins: " + st.pins)
         if st.buffer:
             bits.append("Buffer: {} blocks / {} bytes free".format(*st.buffer))
-        self.info_label.setText("  |  ".join(bits))
+        self._set_status_line("  \u00b7  ".join(bits))
         if self.show3d.isChecked():
             self._update_3d()
         modal = c.modal or ""
@@ -731,8 +1012,10 @@ class MachinePanel(QtGui.QWidget):
             self._shown_modal = modal
             text = workzero.describe_modal(modal)
             warn = workzero.modal_warnings(modal)
-            self.modal_label.setText(("Modal: " + text if text else "") +
-                                     ("\n\u26a0 " + " ".join(warn) if warn else ""))
+            self._modal_desc = "Modal: " + text if text else ""
+            self.status_line.setToolTip(self._modal_desc or "GRBL parser state ($G) is not known yet")
+            self.modal_label.setText("\u26a0 " + " ".join(warn) if warn else "")
+            self.modal_label.setVisible(bool(warn))
             active = c.active_wcs()
             if self.wcs.currentText() != active and not self.wcs.view().isVisible():
                 self.wcs.setCurrentIndex(max(0, self.wcs.findText(active)))
@@ -745,6 +1028,8 @@ class MachinePanel(QtGui.QWidget):
                 "ON" if st.spindle_on else "off"))
         if st.ov:
             self.ov_label.setText("Overrides: feed {}%  rapid {}%  spindle {}%".format(*st.ov))
+            for key, val in zip(("feed", "rapid", "spindle"), st.ov):
+                self.ov_pct[key].setText("{}%".format(val))
         if c.job_active and c.stream:
             self._show_progress(c.stream.progress())
 
@@ -757,13 +1042,20 @@ class MachinePanel(QtGui.QWidget):
         idle = conn and st == "Idle"
         can_jog = conn and c.can_jog()
         self.connect_btn.setText("Disconnect" if conn else "Connect")
+        self._set_prop(self.connect_btn, "connected", conn)
         self.connect_btn.setEnabled(not self._connecting)
         self.port.setEnabled(not conn and not self._connecting)
         self.home_btn.setEnabled(conn and not busy and st in ("Idle", "Alarm"))
+        self._set_prop(self.home_btn, "primary", conn and st == "Alarm")
+        self.unlock_btn.setVisible(conn and st == "Alarm")      # only useful in Alarm
         self.unlock_btn.setEnabled(conn and st == "Alarm")
         self.reset_btn.setEnabled(conn)
+        self.ov_bar.setVisible(conn)
+        self.ov_bar.setEnabled(conn and st != "Alarm")
+        jog_ok = can_jog or (self._cont_jog is not None)
         for b in self.jog_btns:
-            b.setEnabled(can_jog or (self._cont_jog is not None))
+            b.setEnabled(jog_ok)
+        self._update_keys_hint(conn, jog_ok)
         self.cont_jog.setEnabled(conn and c.homed)
         zero_ok = conn and idle and (not busy or (waiting and not c.macro_running))
         for b in self.zero_btns + [self.zero_all_btn]:
