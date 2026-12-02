@@ -513,6 +513,78 @@ class TextOnPathCommand(_Base):
             _error("Text on Path", e)
 
 
+class TraceImageCommand(_Base):
+    menu = "Trace Image..."
+    tip = "Turn a PNG / JPG / BMP into closed outline shapes (dark areas become shapes) for the wizards"
+    icon = "TraceImage.svg"
+    needs_selection = False
+
+    def IsActive(self):
+        return App.ActiveDocument is not None
+
+    def run(self, job, sel, path=None):
+        import trace_image
+        if path is None:
+            path, _f = QtGui.QFileDialog.getOpenFileName(
+                Gui.getMainWindow(), "Trace an image", os.path.expanduser("~"),
+                "Images (*.png *.jpg *.jpeg *.bmp *.gif *.tif *.tiff);;All files (*)")
+            if not path:
+                return
+        try:
+            gray = trace_image.load_gray(path)
+        except Exception as e:
+            _error("Trace Image", e)
+            return
+        h, w = gray.shape
+        d = WizardDialog(self.menu, "Dark areas of the image become closed shapes (outlines inside outlines are "
+                         "holes and islands). Pocket, V-carve or contour them with the usual wizards.", job)
+        d.add_len("width", "Width:", 100.0, "Width of the traced artwork; the height follows the image",
+                  minimum=0.1)
+        d.add_len("x", "X position:", 0.0)
+        d.add_len("y", "Y position:", 0.0)
+        d.add_pct("threshold", "Threshold:", 50, "Pixels darker than this are traced")
+        d.add_check("invert", "Invert (trace the light areas)")
+        d.add_pct("despeckle", "Ignore specks smaller than (px):", 4, "Outlines enclosing fewer pixels are dropped")
+        d.fields["despeckle"][1].setSuffix(" px")
+        d.fields["despeckle"][1].setRange(0.0, 10000.0)
+        d.add_combo("smooth", "Smoothing:", [("Normal", 0.8), ("Fine (more points)", 0.4),
+                                            ("Smooth (fewer points)", 1.5)])
+        info = QtGui.QLabel("")
+        info.setWordWrap(True)
+        d.form.addRow(info)
+        d.trace_info = info
+
+        def update():
+            try:
+                loops, scale = trace_image.trace(
+                    trace_image.mask_from_gray(gray, d.v("threshold") / 100.0, d.v("invert")),
+                    d.v("width"), d.v("despeckle"), d.v("smooth"))
+                info.setText("{} x {} px image, {} outline(s), {:.1f} x {:.1f} {}".format(
+                    w, h, len(loops), d.um.mm_to_display(d.v("width")),
+                    d.um.mm_to_display(d.v("width") * h / max(w, 1)), d.um.get_unit_label().strip()))
+            except Exception as e:
+                info.setText("Preview failed: {}".format(e))
+
+        for key in ("threshold", "despeckle", "width"):
+            d.fields[key][1].valueChanged.connect(lambda *_a: update())
+        d.fields["invert"][1].toggled.connect(lambda *_a: update())
+        d.fields["smooth"][1].currentIndexChanged.connect(lambda *_a: update())
+        d.finish()
+        update()
+        if not d.exec_():
+            return
+        try:
+            feat, n = trace_image.make_trace_feature(
+                App.ActiveDocument, path, d.v("width"), d.v("threshold") / 100.0, d.v("invert"), d.v("despeckle"),
+                d.v("smooth"), (d.v("x"), d.v("y")))
+            App.Console.PrintMessage("FreeShapeoko: traced {} outline(s) from {}\n".format(n, os.path.basename(path)))
+            Gui.Selection.clearSelection()
+            Gui.Selection.addSelection(feat)
+            return feat
+        except Exception as e:
+            _error("Trace Image", e)
+
+
 class AddTextCommand(_Base):
     menu = "Add Text..."
     tip = "Add text on the stock top for V-carving or pocketing"
@@ -773,5 +845,6 @@ Gui.addCommand("FreeShapeoko_FlatVCarve", FlatVCarveCommand())
 Gui.addCommand("FreeShapeoko_AddText", AddTextCommand())
 Gui.addCommand("FreeShapeoko_Chamfer", ChamferCommand())
 Gui.addCommand("FreeShapeoko_TextOnPath", TextOnPathCommand())
+Gui.addCommand("FreeShapeoko_TraceImage", TraceImageCommand())
 Gui.addCommand("FreeShapeoko_3DRoughWizard", Rough3DCommand())
 Gui.addCommand("FreeShapeoko_3DFinishWizard", Finish3DCommand())

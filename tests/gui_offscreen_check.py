@@ -43,7 +43,8 @@ wear: Tool Wear dialog - icon + menu, record a G-code file, life limit -> warnin
 finishing in Shapeoko Control records wear (temp log file, your real log is not touched).
 
 ccpro: Carbide Create Pro parity commands - icons + toolbar/menu; Chamfer wizard (V-bit, width, inside/outside)
-builds a Custom op that simulates.
+builds a Custom op that simulates; Text on Path round a circle; Trace Image of a drawn PNG (live outline count,
+invert, width / position) pocketed.
 
 update: Check for Updates button + dialog against a temporary git remote: badge (red dot, 'Update available
 (N new)' text / tooltip) appears when the background check finds commits and clears after the update or when
@@ -121,7 +122,7 @@ def _old_style_job():
     feeds_speeds.set_job_choice(job, "hardwood", "carbide_compact_router")
     return doc, job
 
-CCPRO_COMMANDS = ["FreeShapeoko_Chamfer", "FreeShapeoko_TextOnPath"]
+CCPRO_COMMANDS = ["FreeShapeoko_Chamfer", "FreeShapeoko_TextOnPath", "FreeShapeoko_TraceImage"]
 
 
 def _make_old_fixture(path):
@@ -1186,6 +1187,39 @@ try:
         cs = [f.CenterOfMass for f in tp[0].Shape.Faces]
         assert all(35 < math.hypot(c.x - 60, c.y - 50) < 47 and c.y > 70 for c in cs), cs
         assert Gui.Selection.getSelection() == [tp[0]]
+        # Trace Image: a drawn PNG -> outline shapes, then pocketed
+        import tempfile
+        img = QtGui.QImage(100, 50, QtGui.QImage.Format.Format_RGB32)
+        img.fill(QtGui.QColor(255, 255, 255))
+        pn = QtGui.QPainter(img)
+        pn.fillRect(10, 10, 30, 30, QtGui.QColor(0, 0, 0))
+        pn.fillRect(20, 20, 10, 10, QtGui.QColor(255, 255, 255))
+        pn.fillRect(60, 10, 20, 20, QtGui.QColor(40, 40, 40))
+        pn.fillRect(90, 45, 1, 1, QtGui.QColor(0, 0, 0))
+        pn.end()
+        ipath = os.path.join(tempfile.mkdtemp(prefix="fs_trace_"), "logo.png")
+        assert img.save(ipath)
+        seen = {}
+        def fake_trace(self):
+            seen["before"] = self.trace_info.text()
+            self.fields["width"][1].setValue(self.um.mm_to_display(50.0))
+            self.fields["x"][1].setValue(self.um.mm_to_display(5.0))
+            self.fields["invert"][1].setChecked(True)
+            seen["inverted"] = self.trace_info.text()
+            self.fields["invert"][1].setChecked(False)
+            seen["after"] = self.trace_info.text()
+            return 1
+        aw.WizardDialog.exec_ = fake_trace
+        feat = aw.TraceImageCommand().run(job, [], path=ipath)
+        P("CCP trace:", seen, feat and feat.Label, feat and [round(f.Area, 1) for f in feat.Shape.Faces])
+        assert "3 outline(s)" in seen["before"] and "3 outline(s)" in seen["after"] and seen["inverted"] != seen["after"]
+        assert feat is not None and len(feat.Shape.Faces) == 2
+        assert abs(sum(f.Area for f in feat.Shape.Faces) - (900 - 100 + 400) * 0.25) < 0.5
+        P("CCP trace bbox:", feat.Shape.BoundBox)
+        assert abs(feat.Shape.BoundBox.XMin - 10.0) < 0.05
+        op, _r = cam_ops.create_pocket(job, [feat], cam_ops.find_tool("102"), 1.0, name="TracePocket")
+        doc.recompute()
+        assert len(op.Path.Commands) > 10
         exceptions = [l for l in open(LOGPATH) if "Traceback" in l]
         assert not exceptions, exceptions
         P("CCPOK")
