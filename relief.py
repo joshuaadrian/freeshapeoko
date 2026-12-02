@@ -1,0 +1,413 @@
+"""3D Relief: turn closed 2D shapes into a height-field solid inside the Job's stock
+(Carbide Create-style 3D components: flat, dome, taper, ramp).
+
+Method (robust for islands, holes, text and any outline): rasterise each face on a rectilinear
+grid (fine over the shape's bounding box, coarse out to the stock edges), compute the signed
+distance `s` from every grid vertex to the face boundary (even-odd inside test, distance to
+polyline segments), map `s` through the profile, and mesh the height field into a closed solid
+(top surface, vertical walls to the stock bottom, flat bottom). Grid lines are also placed through
+each shape's deepest point so dome peaks and taper ridges are exact.
+
+Profiles (d = inset distance from the outline, D = largest inset of that shape):
+  flat   z = height
+  dome   by height: z = h*sqrt(1-(1-d/D)^2)             (elliptical, vertical at the rim)
+         by angle : circular arc meeting the rim at `angle` above horizontal (90 = hemisphere)
+  taper  z = d*tan(angle), optionally capped at `height` (V / chamfer to a ridge)
+  ramp   z rises linearly from 0 to `height` along a direction (degrees from +X)
+The shape sits on `base_height` of straight wall; the surface outside every shape is the start
+level (stock top + start height) for a new relief, or the existing relief for Add/Subtract/Merge.
+Needs numpy (ships with FreeCAD).
+"""
+
+import base64
+import io
+import math
+import zlib
+
+import numpy as np
+
+import FreeCAD as App
+
+PROFILES = ("flat", "dome", "taper", "ramp")
+COMBINE = ("add", "subtract", "merge")
+GRID_PROP = "ReliefGrid"
+MIN_THICKNESS = 0.1
+SEW_TOL = 1e-4
+
+
+# ---------------------------------------------------------------------------------------
+# distance field
+# ---------------------------------------------------------------------------------------
+
+def face_polylines(face, deflection):
+    """Closed polylines (N,2) for every wire of a face."""
+    out = []
+    for w in face.Wires:
+        pts = w.discretize(Deflection=max(deflection, 1e-4))
+        if len(pts) < 3:
+            continue
+        a = np.array([(p.x, p.y) for p in pts], dtype=float)
+        if np.hypot(*(a[0] - a[-1])) > 1e-9:
+            a = np.vstack([a, a[0]])
+        out.append(a)
+    return out
+
+
+def signed_distance(points, polys, chunk=1500):
+    """(inside bool (M,), dist (M,)) of points (M,2) against closed polylines (even-odd inside)."""
+    A = np.vstack([p[:-1] for p in polys])
+    B = np.vstack([p[1:] for p in polys])
+    AB = B - A
+    L2 = np.maximum((AB ** 2).sum(1), 1e-18)
+    M = len(points)
+    inside = np.zeros(M, dtype=bool)
+    dist = np.zeros(M)
+    for k in range(0, M, chunk):
+        P = points[k:k + chunk]
+        px, py = P[:, 0:1], P[:, 1:2]
+        t = np.clip(((px - A[:, 0]) * AB[:, 0] + (py - A[:, 1]) * AB[:, 1]) / L2, 0.0, 1.0)
+        dx = A[:, 0] + t * AB[:, 0] - px
+        dy = A[:, 1] + t * AB[:, 1] - py
+        dist[k:k + chunk] = np.sqrt((dx * dx + dy * dy).min(1))
+        cond = (A[:, 1] > py) != (B[:, 1] > py)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            xint = A[:, 0] + (py - A[:, 1]) * AB[:, 0] / np.where(AB[:, 1] == 0, 1, AB[:, 1])
+        inside[k:k + chunk] = ((cond & (px < xint)).sum(1) % 2) == 1
+    return inside, dist
+
+
+def deepest_point(polys, bbox, cell):
+    """(x, y, D): where the inset distance is largest, refined past the grid resolution."""
+    x0, y0, x1, y1 = bbox
+    n = 41
+    gx, gy = np.meshgrid(np.linspace(x0, x1, n), np.linspace(y0, y1, n), indexing="ij")
+    P = np.column_stack([gx.ravel(), gy.ravel()])
+    ins, d = signed_distance(P, polys)
+    s = np.where(ins, d, -d)
+    i = int(np.argmax(s))
+    best = (P[i, 0], P[i, 1], s[i])
+    step = max(x1 - x0, y1 - y0) / (n - 1)
+    for _ in range(7):
+        gx, gy = np.meshgrid(np.linspace(best[0] - step, best[0] + step, 7),
+                             np.linspace(best[1] - step, best[1] + step, 7), indexing="ij")
+        P = np.column_stack([gx.ravel(), gy.ravel()])
+        ins, d = signed_distance(P, polys)
+        s = np.where(ins, d, -d)
+        i = int(np.argmax(s))
+        if s[i] >= best[2]:
+            best = (P[i, 0], P[i, 1], s[i])
+        step /= 3.0
+    return best
+
+
+def profile_height(kind, s, D, height=5.0, angle=45.0, dome_by="height", taper_cap=0.0):
+    """Relief height for inset distance s (array, >0 inside) with deepest inset D."""
+    s = np.clip(s, 0.0, None)
+    if kind == "flat":
+        return np.full_like(s, float(height))
+    if kind == "taper":
+        z = s * math.tan(math.radians(min(max(angle, 0.1), 89.9)))
+        return np.minimum(z, taper_cap) if taper_cap and taper_cap > 0 else z
+    if kind == "dome":
+        D = max(D, 1e-9)
+        if dome_by == "angle":
+            th = math.radians(min(max(angle, 1.0), 90.0))
+            R = D / math.sin(th)
+            u = np.minimum(s, D)
+            return np.sqrt(np.maximum(R * R - (D - u) ** 2, 0.0)) - R * math.cos(th)
+        u = np.minimum(s / D, 1.0)
+        return float(height) * np.sqrt(np.maximum(1.0 - (1.0 - u) ** 2, 0.0))
+    raise ValueError("Unknown profile: %s" % kind)
+
+
+def dome_height_by_angle(D, angle):
+    th = math.radians(min(max(angle, 1.0), 90.0))
+    R = D / math.sin(th)
+    return R * (1.0 - math.cos(th))
+
+
+# ---------------------------------------------------------------------------------------
+# height field on a rectilinear grid
+# ---------------------------------------------------------------------------------------
+
+def _merge_lines(lines, tol):
+    """Sorted unique grid lines; lines closer than tol to the previous one are dropped, but the
+    first and last (stock edges) always survive."""
+    a = np.unique(np.round(np.asarray(lines, dtype=float), 9))
+    out = [a[0]]
+    for v in a[1:-1]:
+        if v - out[-1] > tol and a[-1] - v > tol:
+            out.append(v)
+    if len(a) > 1:
+        out.append(a[-1])
+    return np.array(out)
+
+
+def auto_cell(faces, stock_bb):
+    span = 1.0
+    for f in faces:
+        bb = f.BoundBox
+        span = max(span, bb.XLength, bb.YLength)
+    span = min(span, max(stock_bb.XLength, stock_bb.YLength))
+    return float(min(max(span / 140.0, 0.2), 1.0))
+
+
+def relief_field(faces, stock_bb, kind="dome", height=5.0, angle=45.0, base_height=0.0,
+                 dome_by="height", taper_cap=0.0, ramp_angle=0.0, cell=None, extra_x=(), extra_y=()):
+    """Height of the relief above its base plane on a grid. Returns (xs, ys, F, mask, info):
+    F[i, j] >= 0 is the height of the relief at (xs[i], ys[j]); mask marks vertices inside a shape."""
+    if kind not in PROFILES:
+        raise ValueError("Unknown profile: %s" % kind)
+    cell = float(cell or auto_cell(faces, stock_bb))
+    sx0, sx1, sy0, sy1 = stock_bb.XMin, stock_bb.XMax, stock_bb.YMin, stock_bb.YMax
+    infos = []
+    for f in faces:
+        bb = f.BoundBox
+        polys = face_polylines(f, min(cell / 6.0, 0.02))
+        if not polys:
+            continue
+        box = (max(bb.XMin, sx0), max(bb.YMin, sy0), min(bb.XMax, sx1), min(bb.YMax, sy1))
+        if box[2] <= box[0] or box[3] <= box[1]:
+            continue
+        info = {"face": f, "polys": polys, "box": box, "peak": None, "D": 0.0}
+        if kind in ("dome", "taper"):
+            px, py, D = deepest_point(polys, (bb.XMin, bb.YMin, bb.XMax, bb.YMax), cell)
+            info["peak"], info["D"] = (px, py), max(D, 1e-6)
+        infos.append(info)
+    if not infos:
+        raise ValueError("None of the selected shapes lies inside the stock")
+    xl, yl = [sx0, sx1], [sy0, sy1]
+    for i in infos:
+        x0, y0, x1, y1 = i["box"]
+        fx0, fx1 = max(sx0, x0 - 2 * cell), min(sx1, x1 + 2 * cell)
+        fy0, fy1 = max(sy0, y0 - 2 * cell), min(sy1, y1 + 2 * cell)
+        xl += list(np.linspace(fx0, fx1, max(2, int(math.ceil((fx1 - fx0) / cell)) + 1)))
+        yl += list(np.linspace(fy0, fy1, max(2, int(math.ceil((fy1 - fy0) / cell)) + 1)))
+        if i["peak"] is not None:
+            for v, lst, lo, hi in ((i["peak"][0], xl, sx0, sx1), (i["peak"][1], yl, sy0, sy1)):
+                if lo < v < hi:
+                    lst.append(v)
+    xl += [v for v in extra_x if sx0 <= v <= sx1]
+    yl += [v for v in extra_y if sy0 <= v <= sy1]
+    xs, ys = _merge_lines(xl, cell * 0.02), _merge_lines(yl, cell * 0.02)
+    X, Y = np.meshgrid(xs, ys, indexing="ij")
+    F = np.zeros(X.shape)
+    mask = np.zeros(X.shape, dtype=bool)
+    for i in infos:
+        x0, y0, x1, y1 = i["box"]
+        ix = np.where((xs >= x0 - 1e-9) & (xs <= x1 + 1e-9))[0]
+        iy = np.where((ys >= y0 - 1e-9) & (ys <= y1 + 1e-9))[0]
+        if len(ix) == 0 or len(iy) == 0:
+            continue
+        sl = np.ix_(ix, iy)
+        P = np.column_stack([X[sl].ravel(), Y[sl].ravel()])
+        ins, d = signed_distance(P, i["polys"])
+        s = np.where(ins, d, 0.0)
+        if kind == "ramp":
+            th = math.radians(ramp_angle)
+            ux, uy = math.cos(th), math.sin(th)
+            allp = np.vstack(i["polys"])
+            proj = allp[:, 0] * ux + allp[:, 1] * uy
+            t = np.clip((P[:, 0] * ux + P[:, 1] * uy - proj.min()) / max(proj.max() - proj.min(), 1e-9), 0, 1)
+            prof = float(height) * t
+        else:
+            prof = profile_height(kind, s, i["D"], height, angle, dome_by, taper_cap)
+        h = np.where(ins, base_height + prof, 0.0).reshape(len(ix), len(iy))
+        F[sl] = np.maximum(F[sl], h)
+        mask[sl] |= ins.reshape(len(ix), len(iy))
+    return xs, ys, F, mask, {"cell": cell, "shapes": len(infos),
+                             "D": max(i["D"] for i in infos)}
+
+
+def resample(xs_old, ys_old, Z_old, xs, ys):
+    """Bilinear resample of a grid onto new grid lines."""
+    tmp = np.empty((len(xs_old), len(ys)))
+    for i in range(len(xs_old)):
+        tmp[i] = np.interp(ys, ys_old, Z_old[i])
+    out = np.empty((len(xs), len(ys)))
+    for j in range(len(ys)):
+        out[:, j] = np.interp(xs, xs_old, tmp[:, j])
+    return out
+
+
+def combine_fields(E, F, mask, mode, bg):
+    """Absolute heights from an existing surface E (None = flat at bg), relief height F (>= 0) and
+    the base level bg the new shape stands on. Add: E + F. Subtract: E - F. Merge: max(E, bg + F)."""
+    if E is None:
+        E = np.full(F.shape, float(bg))
+    if mode == "subtract":
+        return np.where(mask, E - F, E)
+    if mode == "merge":
+        return np.where(mask, np.maximum(E, bg + F), E)
+    return np.where(mask, E + F, E)
+
+
+# ---------------------------------------------------------------------------------------
+# grid -> solid
+# ---------------------------------------------------------------------------------------
+
+def _strip(top, bot, flip):
+    """Triangles between a fine top chain (n, 3) and a coarse bottom chain (m, 3) over the same
+    x or y range (both ordered along the wall, bottom below top). `flip` reverses the winding."""
+    out = []
+    i = j = 0
+    ax = 0 if abs(top[-1, 0] - top[0, 0]) > 1e-12 else 1
+    while i < len(top) - 1 or j < len(bot) - 1:
+        nt = top[i + 1, ax] if i < len(top) - 1 else np.inf
+        nb = bot[j + 1, ax] if j < len(bot) - 1 else np.inf
+        if nt <= nb + 1e-12 and i < len(top) - 1:
+            out.append((top[i], top[i + 1], bot[j]))
+            i += 1
+        else:
+            out.append((top[i], bot[j + 1], bot[j]))
+            j += 1
+    t = np.array(out)
+    return t[:, ::-1] if flip else t
+
+
+def grid_to_solid(xs, ys, Z, zbottom):
+    """Closed Part solid from a height grid: fine top triangles, wall strips down to the four
+    bottom corners and a two-triangle bottom, as one watertight mesh sewn by FreeCAD.
+    Triangles are emitted cell by cell because OCC sewing is ~30x slower when neighbours are far
+    apart. (Tried and rejected: one B-spline top face -- cubic interpolation explodes on the
+    non-uniform grid, degree 1 makes Path's silhouette projection take 10+ minutes.)
+    The face count is large, so Surface/Waterline ops on a relief must use BoundBox "Stock"
+    (cam_ops.heavy_model does this), which skips Path's per-face envelope step."""
+    import Mesh
+    import Part
+    nx, ny = len(xs) - 1, len(ys) - 1
+    X, Y = np.meshgrid(xs, ys, indexing="ij")
+    V = np.stack([X, Y, Z], axis=-1)                     # (nx+1, ny+1, 3)
+    ii, jj = np.meshgrid(np.arange(nx), np.arange(ny), indexing="ij")
+    flip = ((ii + jj) % 2 == 0)[..., None, None]         # alternate the diagonal
+    a, b, c, d = V[:-1, :-1], V[1:, :-1], V[1:, 1:], V[:-1, 1:]
+    t1 = np.where(flip, np.stack([a, b, c], axis=2), np.stack([a, b, d], axis=2))
+    t2 = np.where(flip, np.stack([a, c, d], axis=2), np.stack([b, c, d], axis=2))
+    top = np.stack([t1.reshape(-1, 3, 3), t2.reshape(-1, 3, 3)], axis=1).reshape(-1, 3, 3)
+    x0, x1, y0, y1 = xs[0], xs[-1], ys[0], ys[-1]
+    zb = float(zbottom)
+    c00, c10 = np.array([x0, y0, zb]), np.array([x1, y0, zb])
+    c11, c01 = np.array([x1, y1, zb]), np.array([x0, y1, zb])
+    tris = [top,
+            _strip(V[:, 0], np.array([c00, c10]), False),          # y = min, normal -Y
+            _strip(V[:, -1], np.array([c01, c11]), True),          # y = max, normal +Y
+            _strip(V[0, :], np.array([c00, c01]), True),           # x = min, normal -X
+            _strip(V[-1, :], np.array([c10, c11]), False),         # x = max, normal +X
+            np.array([(c00, c01, c11), (c00, c11, c10)])]          # bottom, normal -Z
+    T = np.concatenate(tris, axis=0)
+    mesh = Mesh.Mesh([App.Vector(float(p[0]), float(p[1]), float(p[2])) for t in T for p in t])
+    shape = Part.Shape()
+    shape.makeShapeFromMesh(mesh.Topology, SEW_TOL)
+    shell = shape.Shells[0] if shape.Shells else Part.Shell(shape.Faces)
+    solid = Part.Solid(shell)
+    if solid.Volume < 0:
+        solid.reverse()
+    return solid
+
+
+# ---------------------------------------------------------------------------------------
+# document level
+# ---------------------------------------------------------------------------------------
+
+def encode_grid(xs, ys, Z):
+    buf = io.BytesIO()
+    np.savez(buf, xs=xs, ys=ys, Z=Z)
+    return base64.b64encode(zlib.compress(buf.getvalue(), 6)).decode("ascii")
+
+
+def decode_grid(text):
+    d = np.load(io.BytesIO(zlib.decompress(base64.b64decode(text.encode("ascii")))))
+    return d["xs"], d["ys"], d["Z"]
+
+
+def find_relief(job):
+    """The Part object of the job's relief model (carries ReliefGrid), or None."""
+    import cam_ops
+    for m in cam_ops.model_objects(job):
+        if GRID_PROP in getattr(m, "PropertiesList", []) and getattr(m, GRID_PROP):
+            return m
+    return None
+
+
+def stock_box(job):
+    return job.Stock.Shape.BoundBox
+
+
+def compute_relief(job, faces, kind="dome", height=5.0, angle=45.0, base_height=0.0, start=0.0,
+                   top_at_stock=True, combine="merge", limit_to_stock=True, dome_by="height",
+                   taper_cap=0.0, ramp_angle=0.0, cell=None, use_existing=True, cell_scale=1.0):
+    """Everything except touching the document. Returns (xs, ys, Z, info)."""
+    bb = stock_box(job)
+    T, B = bb.ZMax, bb.ZMin
+    if combine not in COMBINE:
+        raise ValueError("Unknown combine mode: %s" % combine)
+    existing = find_relief(job) if use_existing else None
+    ex = decode_grid(getattr(existing, GRID_PROP)) if existing is not None else None
+    if cell is None:
+        cell = auto_cell(faces, bb) * float(cell_scale)
+    xs, ys, F, mask, finfo = relief_field(
+        faces, bb, kind, height, angle, base_height, dome_by, taper_cap, ramp_angle, cell,
+        extra_x=ex[0] if ex else (), extra_y=ex[1] if ex else ())
+    E = resample(ex[0], ex[1], ex[2], xs, ys) if ex else None
+    peak = float(F.max()) if F.size else 0.0
+    if combine == "subtract":
+        start = 0.0
+    elif top_at_stock:
+        start = -peak
+    bg = T + start
+    Z = combine_fields(E, F, mask, combine, bg)
+    raw_top = float(Z.max())
+    clipped = False
+    if limit_to_stock and raw_top > T + 1e-9:
+        Z = np.minimum(Z, T)
+        clipped = True
+    Z = np.maximum(Z, B + MIN_THICKNESS)
+    info = dict(finfo, peak_height=peak, start=start, background_z=bg, top_z=float(Z.max()),
+                raw_top_z=raw_top, clipped=clipped, stock_top=T, stock_bottom=B, existing=existing,
+                combine=combine, kind=kind, nx=len(xs), ny=len(ys))
+    return xs, ys, Z, info
+
+
+def create_relief(job, objs, name="Relief", **kw):
+    """Build the relief solid for `objs` (closed sketches / wires / faces / text) in `job` and make
+    it the job's 3D model. Replaces the previous relief object when combining. Returns (obj, info)."""
+    import cam_ops
+    faces = cam_ops.faces_from_objects(objs)
+    if not faces:
+        raise ValueError("Select one or more closed shapes (sketch, wire, face or text)")
+    xs, ys, Z, info = compute_relief(job, faces, **kw)
+    bb = stock_box(job)
+    solid = grid_to_solid(xs, ys, Z, bb.ZMin)
+    doc = job.Document
+    obj = info["existing"]
+    if obj is None:
+        obj = doc.addObject("Part::Feature", name)
+        obj.addProperty("App::PropertyString", GRID_PROP, "Relief", "Height grid (internal)")
+        obj.setEditorMode(GRID_PROP, 2)
+        obj.Label = name
+    obj.Shape = solid
+    setattr(obj, GRID_PROP, encode_grid(xs, ys, Z))
+    doc.recompute()
+    cam_ops.prepare_3d_model(job, obj)
+    info["object"] = obj
+    return obj, info
+
+
+def wizard_kwargs(profile, height, angle, base_height, top_at_stock, start, combine, limit, ramp_dir,
+                  cell_scale=1.0):
+    """3D Relief wizard values -> compute_relief / create_relief keyword arguments."""
+    kind = {"dome_h": "dome", "dome_a": "dome"}.get(profile, profile)
+    return dict(kind=kind, dome_by="angle" if profile == "dome_a" else "height", height=height,
+                angle=angle, base_height=base_height, top_at_stock=top_at_stock, start=start,
+                combine=combine, limit_to_stock=limit, taper_cap=height if kind == "taper" else 0.0,
+                ramp_angle=ramp_dir, cell_scale=cell_scale)
+
+
+def preview_image(xs, ys, Z, size=220):
+    """uint8 (size, size) greyscale height map for the dialog preview (row 0 = max Y)."""
+    gx = np.linspace(xs[0], xs[-1], size)
+    gy = np.linspace(ys[0], ys[-1], size)
+    R = resample(xs, ys, Z, gx, gy)                      # (x, y)
+    lo, hi = float(Z.min()), float(Z.max())
+    scale = 255.0 / (hi - lo) if hi - lo > 1e-9 else 0.0
+    return np.ascontiguousarray(((R.T[::-1] - lo) * scale).clip(0, 255).astype(np.uint8))

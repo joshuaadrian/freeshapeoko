@@ -6,7 +6,7 @@ This document outlines the planned features and development phases for FreeShape
 
 Bring the streamlined, Pro-level workflow of Carbide Create Pro to FreeCAD users, while leveraging FreeCAD's powerful parametric modeling and advanced CAM capabilities. All without forking FreeCAD.
 
-## 🏁 Phase 1: Foundation (v0.1.0) ✅ CURRENT
+## 🏁 Phase 1: Foundation (v0.1.0) ✅
 
 **Status**: ✅ Complete
 
@@ -58,57 +58,54 @@ The first release establishes the core infrastructure:
 ### Planned Features
 
 #### Simplified Workflow Completion
-- [ ] **Complete task panel integration**
-  - Proper docking in FreeCAD UI
-  - Step highlighting and progress tracking
-  - Context-sensitive help
+- [x] **Complete task panel integration** ✅
+  - [x] Proper docking in FreeCAD UI ✅ (opt-in: FreeShapeoko ▸ Wizards in Tasks Panel docks the Contour, Pocket, Drilling, V-Carve, Adaptive, Text, Relief, 3D and Tiled Post wizards in the Tasks panel with FreeCAD's OK/Cancel; falls back to the dialog when another task is open)
+  - [x] Step highlighting and progress tracking ✅ (FreeShapeoko ▸ Workflow Guide: docked Carbide Create-style steps Job setup -> Design -> Toolpaths -> Simulate -> Save G-code -> Run, read live from the document; the current step is outlined, a progress bar counts finished steps, each step has one-click buttons for its tools)
+  - [x] Context-sensitive help ✅ (a "?" on each step shows plain-language help; the help box follows the current step until you pick one)
   
-- [ ] **Toolbar visibility control**
+- [x] **Toolbar visibility control** ✅
   - Hide/show non-Shapeoko toolbars in simplified mode
   - Quick toggle between simplified and expert modes
   - Remember mode preference per profile
   
-- [ ] **Import SVG/DXF wizard**
+- [x] **Import SVG/DXF wizard** ✅
   - Direct vector import with auto-setup
   - Preview and scaling
   - Convert to sketches or paths
   
-- [ ] **Stock size presets**
+- [x] **Stock size presets** ✅
   - Common material sizes (e.g., 12"×12"×0.75" plywood)
   - Quick stock setup from templates
-  - Material library integration
+  - Remember last used dimensions
 
 #### Post-Processor Enhancements
-- [ ] **Advanced Carbide Motion integration**
-  - BitSetter support (automatic tool length measurement)
-  - BitZero touch plate workflow integration
+- [x] **Advanced Carbide Motion integration** ✅
+  - BitSetter support (--bitsetter flag adds M0 for tool measurement)
+  - Option to omit M6 (--no-tool-change for single-tool jobs)
   - Better tool change pause handling
   
-- [ ] **G-code validation and simulation**
-  - Pre-flight checks before post-processing
+- [x] **G-code validation and simulation** ✅
+  - Pre-flight checks before post-processing (bounds, empty ops, missing tools)
   - Catch common errors (exceeding work envelope, invalid feeds)
-  - Preview estimated run time
+  - Post and save G-code command with validation
   
-- [ ] **Multiple sender support**
+- [x] **Multiple sender support** ✅ (Post Settings presets: Carbide Motion, gSender, UGS, CNCjs, generic GRBL; not yet machine-tested on each)
   - Tested profiles for gSender, CNCjs, bCNC
   - Sender-specific optimizations
   - Configuration templates
   
-- [ ] **Advanced formatting options**
-  - Conditional code blocks (e.g., only for certain tools)
-  - Custom header/footer templates
-  - Machine-specific initialization sequences
+- [x] **Advanced formatting options** ✅ (header note with placeholders, line numbers, comments on/off, decimals, return-home toggle; Post Settings ▸ Custom G-code: startup sequence + presets, footer + presets, per-tool blocks before/after each tool change matched by tool number or name; {job} {date} {time} {units} {safe_z} {tool_count} {tool} {tool_name} {tool_dia} {rpm} {feed} {plunge}; warnings for G91, G20/G21, M2/M30, spindle codes, offsets; conditional blocks: `#if` / `#elif` / `#else` / `#endif` lines in every block (like Carbide Create Pro's `if` in its JavaScript post) on first_tool, last_tool, tool_index, prev_tool, tool_changed, tool_type, tool_dia, rpm, metric, router, bitsetter, material ...; `post_template.py` evaluates them safely; a broken condition posts a comment instead of failing the job. Not verified against a real CC Pro post file)
 
 #### User Experience
-- [ ] **Post-processor configuration UI**
+- [x] **Post-processor configuration UI** ✅ (Post Settings dialog, saved in preferences, used by Post & Save)
   - GUI dialog for setting arguments (instead of text string)
   - Save/load preset configurations
   - Per-machine profiles
   
-- [ ] **G-code review panel**
+- [x] **G-code review panel** ✅
   - Preview G-code before saving
-  - Highlight potential issues
-  - Side-by-side with 3D preview
+  - Show line count, bounds, tools, and estimated time
+  - Warn if exceeds machine capacity
 
 ### Success Criteria
 - G-code tested on real Shapeoko machines with common operations
@@ -118,7 +115,7 @@ The first release establishes the core infrastructure:
 
 ---
 
-## 🎨 Phase 3: Pro-Style Operation Wizards (v0.3.0)
+## 🎨 Phase 3: Pro-Style Operation Wizards (v0.3.0) ✅ built (awaiting real-machine testing)
 
 **Target**: Q2 2027  
 **Focus**: Simplified operation creation inspired by Carbide Create Pro
@@ -131,43 +128,66 @@ The first release establishes the core infrastructure:
 ### Planned Features
 
 #### V-Carve Wizard
-- [ ] **Single-line V-carve**
+- [x] **Single-line V-carve** ✅
   - Select sketch or vector paths
-  - Auto-configure V-bit tool
-  - Calculate optimal depth
+  - Auto-configure V-bit tool from Carbide library
+  - Calculate optimal depth based on V-bit angle
   - Generate V-carve path operation
   
-- [ ] **Area V-carve**
-  - Select pocket or face
-  - Support for text V-carving
-  - Preview carving appearance
-  - Respect min/max depth constraints
+- [x] **Area V-carve** ✅
+  - Select closed sketch regions or faces
+  - Support for single-line and area V-carving
+  - V-bit angle-aware depth calculation
+  - Respect max depth constraints
+
+- [x] **Carbide Create Pro-style V-Carve wizard** ✅ (one dialog; `vcarve.py` + `commands/vcarve_wizard.py`)
+- [x] **Chamfer toolpath** ✅ (Carbide Create Pro's Chamfer: FreeShapeoko ▸ Chamfer... bevels the top edge of closed shapes with a V-bit or chamfer mill - width on the top surface, outside (part edge) or inside (hole / pocket edge), stepdown; the tip is set off the edge by its tip radius, depth = width / tan(half angle), widths the cone cannot reach are reduced with a warning; a Custom op, so Simulate / post / checks treat it like any toolpath)
+- [x] **Text on a path** ✅ (Carbide Create Pro's text on curve: FreeShapeoko ▸ Text on Path... places each letter along a selected line, arc, circle or sketch, turned to its direction; position 0-100 % with centred / start / end alignment, distance from the path, extra letter spacing, other side; closed curves run clockwise so text stands upright outside the top of a circle; letters that run off an open path are reported; the result is a shape of filled letters for the V-carve / pocket wizards)
+- [x] **Bitmap image trace** ✅ (Carbide Create Pro's Trace Image: FreeShapeoko ▸ Trace Image... reads PNG / JPG / BMP / GIF / TIFF (transparent = white, large images scaled to 1200 px), traces areas darker than a threshold (or the light ones with Invert) along pixel edges, drops specks, smooths with Douglas-Peucker (normal / fine / smooth) and scales to a width at an X/Y position; holes and islands nest; the dialog shows a live outline count and size. Limits: outlines follow the pixel grid, so low-resolution images give faceted curves; no colour separation or centre-line trace)
+- [x] **Texture toolpath** ✅ (Carbide Create Pro's Texture: FreeShapeoko ▸ Texture... covers the selected closed shapes with rows of short ball-nose scoops - each dips to its depth along a half-sine and returns to the surface - rows at a spacing and angle, alternating direction; scoop length, depth and row position vary with Randomness; a seed makes the pattern repeatable; the bit stays inside the outline (inset by its radius); a Custom op that simulates and posts like any toolpath. Limits: straight rows only (no wave / spiral styles))
+  - V-bit picker from the Carbide library with angle, tip and V reach; feeds prefilled from material + router with dial hint; inch/mm fields
+  - Closed shapes (sketches, text, SVG paths, faces; holes/islands across separate SVG paths) V-carved, open lines engraved
+  - Start depth, optional Max depth with "Clear flat areas" (end-mill floor + capped V-carve detail + smooth V-bit wall passes); Flat-bottom V-Carve opens this wizard preset
+  - Depth per pass, accuracy presets (FreeCAD Discretize / Colinear), optional finishing pass
+  - Live info line: widest feature, full V depth vs bit reach, flat areas, stock-thickness warning
+  - Remembers last settings; select a wizard-made op and run the wizard again to edit and rebuild it in place
 
 #### Pocket Wizard
-- [ ] **Intelligent pocket creation**
+- [x] **Intelligent pocket creation** ✅
   - Select face or sketch
   - Auto-detect inside vs. outside
   - Choose tool from library (or suggest best)
-  - Configure depth, stepdown, finish pass
+  - Configure depth, stepdown, stepover, finish pass
   
-- [ ] **Strategy templates**
-  - Clearing (zig-zag, offset, adaptive)
-  - Finishing (single pass, climb vs. conventional)
-  - Material-specific defaults
+- [x] **Strategy templates** ✅
+  - Clearing with stepover percentage
+  - Optional finish pass with offset
+  - Material-specific defaults from tool library
 
 #### Contour Wizard
-- [ ] **Profile cutting simplified**
+- [x] **Profile cutting simplified** ✅
   - Select edge or sketch
   - Inside/outside/on-line
-  - Lead-in/out handling
-  - Tab placement for cutouts
+  - Depth, stepdown, feeds from tool library
+  - Tab placement for cutouts (via Path dressup)
 
 #### Drilling Wizard
-- [ ] **Hole operations**
-  - Select holes from model
+- [x] **Hole operations** ✅
+  - Select holes from sketch circles
   - Peck drilling for deep holes
-  - Center drilling option
+  - Dwell option for chip clearing
   - Tool selection from library
+
+#### Added beyond the original plan ✅
+- [x] **Rough / Adaptive Clear wizard** (Adaptive clearing, stock to leave, optional rest pass)
+- [x] **Flat-bottom V-carve** (flat endmill floor + smooth V-bit contour wall passes)
+- [x] **Add Text** (ShapeString on the stock top for V-carve / pocket)
+- [x] **Contour Offset field** (Profile OffsetExtra, unit-aware)
+- [x] **Dressups (Tags, Dogbone ...) in jobs** ✅ (a dressup uses its base operation's tool controller, so it is no longer pruned; the wrapped base op is posted / simulated / checked once, via the dressup)
+- [x] **Simulate** (docked Carbide Create Pro-style Simulate panel: material-removal preview on a wood-coloured stock, per-toolpath show/hide + step highlighting, play / step / scrub, estimated run time per toolpath and in total; the FreeCAD CAM simulator is one button away). Verified headless and offscreen (Coin scene graph, controller, panel logic); real-window rendering, playback smoothness and estimate accuracy against a real run are not verified
+- [x] **Router dial hint** in every wizard and in posted G-code
+- [x] **Draw + Edit toolbars** (Carbide Create "Design" tab style: Rectangle with corner types and 9 anchors, Circle, Ellipse, Polygon, Star, Polyline, Arc as constrained Sketcher sketches at Z=0; side panel with exact unit-aware values, live 3D preview, click-drag / click-click placement in Top view; Sketch + Edit Shape; Move, Rotate, Mirror, Align, Offset, Array, Join, Boolean. Headless tests plus an offscreen GUI check incl. synthetic Coin mouse events; real-mouse use, navigation-style interaction and Group are not verified/done)
+- [x] **3D Relief wizard** (closed shapes → dome / taper / flat / ramp solid in the stock, Add / Subtract / Merge, preview, optional 3D Rough + Finish)
 
 ### Implementation Strategy
 - Wizards create standard FreeCAD Path operations under the hood
@@ -197,44 +217,44 @@ The first release establishes the core infrastructure:
 ### Planned Features
 
 #### 3D Rough Wizard
-- [ ] **Adaptive roughing**
+- [x] **Adaptive roughing** ✅ (3D Rough Wizard: model-aware Adaptive, stock to leave, deeper default stepdown)
   - Analyze 3D model geometry
   - Select roughing tool from library
   - Calculate optimal stepover/stepdown
   - Leave stock for finishing
   - Avoid air cutting
   
-- [ ] **Strategy selection**
+- [x] **Strategy selection** ✅ (3D Rough: Adaptive or Raster layers via OpenCamLib; 3D Finish: Surface raster or Waterline. OCL Waterline only traces one contour per layer, so it is offered for finishing, not roughing)
   - Adaptive (Shapeoko's strength)
   - Waterline (for certain geometries)
   - Raster (simple but effective)
   - Material-specific defaults
 
 #### 3D Finish Wizard
-- [ ] **High-quality finishing**
+- [x] **High-quality finishing** ✅ (3D Finish Wizard: Surface drop-cutter raster or Waterline via OpenCamLib; contour fallback without it)
   - Select ball end mill
   - Calculate stepover for desired surface quality
-  - Multi-axis strategies (3+2, full 3D)
+  - Multi-axis strategies (3+2, full 3D) — not planned yet (3-axis only)
   - Optimize for Shapeoko's rigidity
   
-- [ ] **Quality presets**
+- [x] **Quality presets** ✅ (3D Finish: Draft/Normal/Fine set stepover, sample interval and contour spacing; scallop height shown live. No Ultra or rendered finish preview yet)
   - Fast/Normal/Fine/Ultra (time vs. quality tradeoff)
   - Preview expected surface finish
   - Scallop height calculation
 
 #### Material Library Integration
-- [ ] **Material-specific parameters**
+- [x] **Material-specific parameters** ✅ (data/materials.json + data/routers.json: feeds, speeds and router dial per material/bit; chosen in New Project)
   - Wood species (hardwood, softwood, plywood, MDF)
   - Plastics (acrylic, HDPE, etc.)
   - Soft metals (aluminum, brass)
   - Recommended tools, feeds, speeds per material
 
 ### Advanced Features
-- [ ] **Rest machining**
+- [x] **Rest machining** ✅ (2D: Rough / Adaptive Clear rest pass cuts only what the roughing bit left)
   - Automatically avoid already-cleared areas
   - Multi-tool strategies (large roughing, small detail)
   
-- [ ] **Undercut detection**
+- [x] **Undercut detection** ✅ (downward-facing faces above the part's bottom are flagged in red in both 3D wizards; no automatic reorientation)
   - Warn about unreachable geometry
   - Suggest tool changes or reorientation
 
@@ -262,60 +282,71 @@ The first release establishes the core infrastructure:
 ### Planned Features
 
 #### Basic Machine Control
-- [ ] **Connection management**
-  - Serial/USB connection to GRBL controller
-  - Auto-detect Shapeoko
-  - Connection status and health monitoring
+Built: **Shapeoko Control** panel (toolbar/menu, and "Send to Machine" after Post & Save) on a
+GRBL 1.1 driver in `machine/` (pyserial). Tested against `tests/fake_grbl.py` only; not yet run on
+a real Shapeoko.
+
+- [x] **Connection management**
+  - Serial/USB connection to GRBL controller (115200, wake + soft-reset, banner check)
+  - Auto-detect Shapeoko (/dev/cu.usbmodem*, /dev/cu.usbserial* listed first)
+  - Connection status and health monitoring (5 Hz status, "no response" warning, state badge)
   
-- [ ] **Manual jogging**
-  - X, Y, Z axis controls
-  - Configurable jog distances
-  - Keyboard shortcuts
-  - Continuous vs. incremental jogging
+- [x] **Manual jogging**
+  - X, Y, Z axis controls ($J= jogging, disabled while a job runs)
+  - Configurable jog distances (0.1/1/10 mm or 0.01/0.1/0.5 in) and speeds
+  - Keyboard shortcuts (arrows, Page Up/Down)
+  - Continuous vs. incremental jogging (continuous needs homing; stops short of soft limits, jog cancel on release)
 
 #### Probing and Zeroing
-- [ ] **Touch probe workflows**
-  - BitZero integration (XYZ corner probe)
-  - Surface probing (Z-only)
-  - Edge finding
-  - Center finding (for round stock)
+- [x] **Touch probe workflows**
+  - BitZero integration (V2 XYZ corner probe via the bore)
+  - Surface probing (Z-only, BitZero V2 or custom touch plate)
+  - Edge finding (BitZero V2 X/Y only)
+  - Center finding (holes/bores; outside of round stock not yet)
   
-- [ ] **Work coordinate systems**
-  - Set G54-G59 offsets
-  - Save/load zero positions
-  - Preview work envelope relative to machine
+- [x] **Work coordinate systems**
+  - [x] Set G54-G59 (select active WCS, zero buttons use G10 L20 P0)
+  - [x] Save/load zero positions (named, per G54-G59, stored in machine coordinates; restore XY or XYZ with G10 L2; needs homing)
+  - [x] Preview work envelope relative to machine (3D view: machine travel box at the current zero, red when the loaded job's extents do not fit; job bounds also checked against the soft limits)
 
 #### Tool Management
-- [ ] **Tool change sequences**
-  - Safe retract and pause
-  - Tool length measurement (manual or BitSetter)
-  - Tool offset management
-  - Tool touch-off wizard
+- [x] **Tool change sequences**
+  - Safe retract and pause (M6 / tool-change M0 intercepted: spindle off, raise Z, prompt)
+  - Tool length measurement (BitSetter, Carbide-style: reference + difference applied to work Z)
+  - Tool offset management (per-session BitSetter reference)
+  - Tool touch-off wizard (re-zero Z with the probe during the tool-change pause)
+
+- [x] **Machine accessories (per machine profile; Post Settings, New Project, Manage Profiles, Shapeoko Control)**
+  - [x] BitSetter installed: post keeps M6 T# for the Carbide Motion / gSender BitSetter cycle; Shapeoko Control measures the first bit before the run, parks at the BitSetter (or front centre / in place) at each M6, re-measures and shifts work Z by the length difference
+  - [x] BitSetter location (confirmed by jogging, "Move near default" pre-positions front-right) and fast/slow probe feeds configurable
+  - [x] BitRunner installed: M3 S + spin-up dwell (G4 P, default 3 s) after each tool change, M5 before each change and at the end; panel shows router state, "Router off (M5)", M5 forced on stop/abort
+  - [x] No BitRunner: router-dial comment + M0 prompts to switch the router on/off by hand
+  - [ ] ⛔ Verified on a real BitSetter / BitRunner - **needs hardware**: development and tests use the fake GRBL controller only (never a real machine); everything above is tested against it. Owners should try the first runs with the spindle off and a hand on the stop
 
 #### Job Running
-- [ ] **G-code execution**
-  - Load job from FreeCAD Path
-  - Run/Pause/Stop controls
+- [x] **G-code execution**
+  - Load job from FreeCAD Path (last Post & Save file, or open any .nc/.gcode)
+  - Run/Pause/Stop controls (+ GRBL check-mode dry run)
   - Real-time position display
-  - Progress tracking
+  - Progress tracking (lines, elapsed, ETA)
   
-- [ ] **Safety features**
+- [x] **Safety features**
   - Feed rate override
-  - Spindle speed override
-  - Emergency stop
-  - Soft limit warnings
+  - Spindle speed override (and rapid override)
+  - Emergency stop (software stop: feed hold, reset, M5, raise Z; use the power switch for a real E-stop)
+  - Soft limit warnings (job extents vs. profile bed size and $130-$132 at the current zero)
 
 #### Monitoring
-- [ ] **Live job status**
-  - Current position (machine and work coordinates)
-  - Feed rate and spindle speed
-  - Estimated time remaining
-  - 3D toolpath preview with current position
+- [x] **Live job status**
+  - [x] Current position (machine and work coordinates)
+  - [x] Feed rate and spindle speed
+  - [x] Estimated time remaining
+  - [x] 3D toolpath preview with current position (bit cone at the live work position in the 3D view, over the job's own toolpaths)
   
-- [ ] **State display**
-  - GRBL state (Idle, Run, Hold, Alarm)
-  - Buffer fill
-  - Modal G-code state
+- [x] **State display**
+  - [x] GRBL state (Idle, Run, Hold, Alarm) with alarm/error text
+  - [x] Buffer fill (when $10 reports it)
+  - [x] Modal G-code state ($G shown in plain words under the DRO, refreshed after zeroing, WCS changes and jobs; warns about G20 / G91 / G93; WCS box follows the machine)
 
 ### Implementation Notes
 - **Licensing**: Will use MIT or BSD-licensed communication libraries
@@ -340,29 +371,42 @@ The first release establishes the core infrastructure:
 ### Ideas for Future Development
 
 #### Simulation and Verification
-- [ ] Material removal simulation
-- [ ] Collision detection
-- [ ] Real-time feed rate optimization
+- [x] Material removal simulation ✅ (`simulation.py`: numpy height-map stamped with flat / ball / V-bit profiles along every feed move, in run order; undercuts, tool deflection and machine acceleration are not modelled)
+- [x] Collision / gouge detection ✅ (`collisions.py`: rapids through uncut stock (error), sideways rapids lower than a safe clearance over uncut stock (warning), cuts deeper than the bit's flute length (warning), shank in stock above the flutes (error, e.g. #061 on a 1/8" shank), cuts below the stock bottom beyond a tolerance (error). Shown in the Simulate panel with red markers and click-to-jump, in the Post preflight, and in Send to Machine's job warnings (G-code checked with the job's bits by tool number). Collet / holder and the fixtures are not modelled; the tool-length limit is not checked)
+- [x] Feed rate optimization: **chipload check** (`feed_check.py`: each tool controller's feed / (rpm x flutes) against the feeds-and-speeds table for the job's material, router and bit - rubbing below 50%, heavy load above 160%, plunge above 160% - shown in Simulate's list and in Post preflight; advice only) and **adaptive corner feed** (`corner_feed.py`, Post Settings > Adaptive corner feed, off by default: the last / first N mm around corners sharper than an angle and arcs tighter than a radius run at a set % of the feed; lines are split, long arcs into a corner are left alone; the post, Simulate's run-time estimate and the chipload check - corner rubbing - all use it). Real-time (machine-side) optimisation not done
 
 #### Cloud and Collaboration
-- [ ] Share machine profiles and tool libraries
-- [ ] Cloud-based job management
-- [ ] Community tool library with verified feeds/speeds
+- [x] Share machine profiles and tool libraries ✅ (FreeShapeoko ▸ Tools & Sharing: a custom tool table - part number, name, type, diameter, flutes, flute length, shank, angle - that joins the Carbide 3D library in every wizard (yours win on the same part number); Export / Import writes or merges one .fsbundle file with machine profiles, custom tools and post settings; same-name profiles and tools are kept unless you tick replace)
+- [ ] ⛔ Cloud-based job management - **not planned**: needs a hosted server, accounts and storage outside an add-on; jobs are plain .FCStd + G-code files that already work with any sync folder (iCloud, Dropbox, Git), and Tools & Sharing bundles move settings between computers
+- [ ] ⛔ Community tool library with verified feeds/speeds - **not planned**: a shared, moderated library needs a server and someone to verify submissions on real machines. Instead: the Carbide 3D library ships with the add-on, your own bits live in Tools & Sharing and can be exported / imported as .fsbundle files to share
 
 #### Advanced CAM
-- [ ] 4th axis support (rotary)
-- [ ] Tiled machining (larger-than-bed projects)
-- [ ] Vectric V-carve import/compatibility
+- [x] 4th axis support (rotary) ✅ wrapped jobs like Carbide Create Pro / VCarve (FreeShapeoko ▸ Rotary Setup: stock diameter + length, rotation along X or Y, output as an A axis or as the wrapped axis' own letter for a rotary on the Y motor port, Z zero at the rotation centre or the stock top; the job's stock becomes the unrolled cylinder, toolpaths are made flat, the post turns the wrapped coordinate into degrees with arcs and drill cycles as short lines and feeds scaled to the surface speed; Safe Z and Return home follow; Simulate draws the stock, toolpaths, current move and bit wrapped round the cylinder - with a toggle back to the flat layout; collision checks of G-code with A words / the rotary header are skipped). Headless tests and an offscreen GUI check only: **not run on any rotary**; inch jobs post rotary files in mm (G21) so degrees and feeds are never unit-converted; A direction sign, steps-per-degree setup are not verified
+- [x] Tiled machining (larger-than-bed projects) ✅ (Tiled Post: splits posted G-code into Y bands, X bands or an X×Y grid with overlap, one file per tile, each headed with which axis to re-zero; registration pins not done)
+- [ ] ⛔ Vectric V-carve import/compatibility - **not feasible**: .crv / .crv3d are closed, undocumented binary formats. Workaround: export vectors from VCarve as DXF / SVG and use Import Artwork; the V-Carve wizards rebuild the toolpaths
 
 #### Integration
-- [ ] Carbide Create file import
-- [ ] DXF/SVG import with auto-setup
-- [ ] Integration with other FreeCAD workbenches
+- [x] Carbide Create file import ✅ (File ▸ Import Carbide Create (.c2d)... and File ▸ Open: `c2d.py` reads V6 JSON files - checked against real files - and V7 SQLite files - best-effort, not verified against a real V7 file; imports stock size, every vector as lines + cubic Béziers, and contour (inside/outside/on), pocket and V-carve toolpaths as operations with the file's bit (by Carbide 3D part number, nearest bit otherwise), depths, stepdown and feeds. Contour tabs come in as a Tag dressup (width and height from the file, each tab at its `tab_u` arc-length position on the shape - checked against a real file where 21 copies of an outline get tabs at the same relative spots - then moved onto the final-depth path; the wrapped op leaves the job's list; a tab that does not land is reported). Not imported: drilling/engraving toolpaths, text objects, G-code-only data; all listed in the import report)
+- [x] **Update from inside FreeCAD** ✅ (FreeShapeoko ▸ Check for Updates...: `updater.py` fetches origin/main only, shows branch / commit / commits on main not in HEAD / incoming subjects, stashes local changes on request, fast-forwards main, offers a restart; a development branch with unmerged commits is left alone (no badge, no downgrade) and a merged branch can switch to main and pull; zip of main + Addon Manager fallback for non-git installs, `pip install --user` only when requirements.txt changed; a quiet check on activation and every 4 hours puts a red dot + "Update available (N new)" on the toolbar button when main has safe updates, toggle in the menu. Tested against a temporary bare repo and offscreen; the real-window look of the dot, the restart relaunch and SSH access from the GUI app are not verified)
+- [x] DXF/SVG import with auto-setup ✅ (Import SVG/DXF wizard)
+- [ ] ⛔ Integration with other FreeCAD workbenches - **too vague to act on**: FreeShapeoko already works on any shape from Part, Sketcher, Draft (SVG/DXF) and PartDesign and creates standard CAM operations, so CAM-workbench tools (dressups, the CAM simulator) keep working. Concrete requests (a named workbench + what should happen) are welcome as issues
 
 #### Machine Optimization
-- [ ] Vibration analysis and feed optimization
-- [ ] Adaptive feed rates based on load
-- [ ] Tool wear tracking
+- [ ] ⛔ Vibration analysis and feed optimization - **needs sensors**: chatter / vibration needs an accelerometer or microphone on the machine; nothing on a stock Shapeoko reports it. Software-side feed optimisation is done: adaptive corner feed, adaptive feed by load, chipload check
+- [x] Adaptive feed rates based on load ✅ (Post Settings ▸ Adaptive feed by load: the job is replayed on Simulate's stock model and every ~2 mm of cut gets a feed from the bit's radial engagement - sqrt(nominal / engagement), clamped to slowest/fastest, 5 % steps - so full slots slow down and light finishing passes / air speed up; earlier operations' cuts are remembered; Simulate's run time uses the same feeds. Limits: radial engagement only (depth of cut is not part of the load), ~1 mm height-map resolution, off for rotary jobs)
+- [x] Tool wear tracking ✅ (FreeShapeoko ▸ Tool Wear: cutting time and distance per bit - only moves below the stock top, entry moves clipped - recorded automatically when a job finishes in Shapeoko Control or from a G-code file you ran in another sender; bits are matched by Carbide 3D part number or name from the post's TC comments; optional life in cutting minutes with warnings at 80% / 100% in the dialog, the Shapeoko Control log and Save G-code preflight; reset / forget per bit)
+
+---
+
+### Status summary (December 2026)
+
+Everything on this roadmap that can be built and tested without a real machine is done (✅ items above).
+The ⛔ items are left open on purpose, each with the reason: they need hardware (BitSetter / BitRunner,
+vibration sensors), a hosted service (cloud jobs, community library), a closed file format (Vectric .crv) or a
+concrete request (other workbenches). Carbide Create Pro parity extras added beyond the original list: Workflow
+Guide, Tools & Sharing, Tool Wear, adaptive feed by load, Chamfer, Text on Path, Trace Image and Texture.
+Real-machine verification is the main open item: all machine features are tested against the fake GRBL
+controller only.
 
 ---
 

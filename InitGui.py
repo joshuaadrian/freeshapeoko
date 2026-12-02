@@ -51,8 +51,13 @@ class FreeShapeokoWorkbench(Gui.Workbench):
             menu_commands = commands.get_menu_commands()
             
             # Set up UI
+            self.appendToolbar("FreeShapeoko Draw", commands.get_draw_commands())
+            self.appendToolbar("FreeShapeoko Edit", commands.get_edit_commands())
             self.appendToolbar("FreeShapeoko Tools", toolbar_commands)
             self.appendMenu("FreeShapeoko", menu_commands)
+            self.appendMenu(["FreeShapeoko", "Draw"], commands.get_draw_commands())
+            self.appendMenu(["FreeShapeoko", "Edit"], commands.get_edit_commands())
+            self._log_missing_commands(commands.get_draw_commands() + commands.get_edit_commands())
             
             App.Console.PrintLog("FreeShapeoko workbench initialized successfully\n")
             
@@ -75,6 +80,19 @@ class FreeShapeokoWorkbench(Gui.Workbench):
             # Re-raise to prevent partial initialization
             raise
     
+    def _log_missing_commands(self, names):
+        """Report commands listed on a toolbar or menu that never registered."""
+        try:
+            registered = set(Gui.listCommands())
+        except Exception:
+            return
+        missing = [n for n in names if n and n != "Separator" and n not in registered]
+        if missing:
+            App.Console.PrintError(
+                "FreeShapeoko: these commands were added to the toolbar but are not "
+                "registered, so the buttons will not appear: %s\n" % ", ".join(missing)
+            )
+
     def _install_post_processor(self):
         """
         Install the FreeShapeoko post-processor into FreeCAD's macro directory.
@@ -169,10 +187,31 @@ class FreeShapeokoWorkbench(Gui.Workbench):
             App.Console.PrintLog("".join(traceback.format_stack()))
             return
         
+        # FreeCAD's startup autoload does Activated -> Deactivated -> Activated within the same
+        # second on the same instance. Redo the state-restoring work, but only log once.
+        import time
+        now = time.monotonic()
+        bounce = (now - getattr(freeshapeoko_path, "_last_activated_at", -100.0)) < 3.0
+        freeshapeoko_path._last_activated_at = now
+        say = App.Console.PrintLog if bounce else App.Console.PrintMessage
         freeshapeoko_path.set_activation_state(True)
         self._is_activated = True
-        App.Console.PrintMessage("FreeShapeoko workbench activated\n")
+        say("FreeShapeoko workbench activated\n")
         
+        # Apply toolbar visibility settings
+        try:
+            from commands.toolbar_visibility import apply_toolbar_visibility_on_activation
+            apply_toolbar_visibility_on_activation()
+        except Exception as e:
+            App.Console.PrintLog(f"Could not apply toolbar visibility: {e}\n")
+        
+        # Quiet update check (badge on the Check for Updates button only; never a popup)
+        try:
+            from commands.update_command import start_background_checks
+            start_background_checks()
+        except Exception as e:
+            App.Console.PrintLog(f"Could not start the update check: {e}\n")
+
         # Set up workbench persistence if enabled
         try:
             from preferences_manager import get_preferences_manager
@@ -182,7 +221,7 @@ class FreeShapeokoWorkbench(Gui.Workbench):
             # Set up light theme if enabled
             theme_status = prefs.setup_light_theme()
             if "applied" in theme_status.lower():
-                App.Console.PrintMessage(f"FreeShapeoko: {theme_status}\n")
+                say(f"FreeShapeoko: {theme_status}\n")
         except Exception as e:
             App.Console.PrintLog(f"Could not set up autoload or theme: {e}\n")
         
@@ -192,12 +231,15 @@ class FreeShapeokoWorkbench(Gui.Workbench):
             if shapeoko_mode.is_simplified_mode():
                 # Note: In a full implementation, this would dock the panel
                 # For now, we just log that it would be shown
-                App.Console.PrintMessage("Simplified mode is enabled\n")
+                say("Simplified mode is enabled\n")
                 
                 # Show FreeShapeoko start page
                 try:
                     import start_page
-                    start_page.show_start_page()
+                    # Only show/raise the start page when no project is open,
+                    # so switching workbenches keeps the current project tab.
+                    if not App.listDocuments():
+                        start_page.show_start_page()
                     # Hide stock start page in simplified mode
                     start_page.hide_stock_start_page()
                 except Exception as e:
@@ -331,3 +373,12 @@ class FreeShapeokoWorkbench(Gui.Workbench):
 
 # Register the workbench
 Gui.addWorkbench(FreeShapeokoWorkbench())
+
+# Make toolpaths created by FreeShapeoko wizards visible in opened documents
+try:
+    from commands.op_view import install_observer, repair_document
+    install_observer()
+    for _d in App.listDocuments().values():
+        repair_document(_d)
+except Exception as _e:
+    App.Console.PrintLog(f"FreeShapeoko: toolpath display repair unavailable: {_e}\n")

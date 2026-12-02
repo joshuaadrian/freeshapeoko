@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>FreeShapeoko ImportArtwork</title>
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <polygon points="20,4 46,4 58,16 58,60 20,60" fill="#f1f3f5" stroke="#2b3642" stroke-width="4" />
+    <polyline points="46,4 46,16 58,16" fill="none" stroke="#2b3642" stroke-width="3" />
+    <path d="M28 46 C28 30 40 30 40 38 C40 44 34 44 38 50 C42 54 50 48 50 40" fill="none" stroke="#2f7fd0" stroke-width="4" />
+    <rect x="25.5" y="43.5" width="5" height="5" rx="0" fill="#ffffff" stroke="#2b3642" stroke-width="2.5" />
+    <rect x="47.5" y="37.5" width="5" height="5" rx="0" fill="#ffffff" stroke="#2b3642" stroke-width="2.5" />
+    <polyline points="3,20 16,20" fill="none" stroke="#2f7fd0" stroke-width="5" />
+    <polygon points="20,20 13,13 13,27" fill="#2f7fd0" stroke="#2f7fd0" stroke-width="3" />
+  </g>
+</svg>

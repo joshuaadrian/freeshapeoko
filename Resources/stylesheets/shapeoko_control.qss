@@ -1,0 +1,408 @@
+/* Shapeoko Control — panel-local QSS (light theme), from the FreeCad UX handoff.
+   Loaded by commands/machine_panel.py with MachinePanel.setStyleSheet() only (never app-wide).
+   No font families here: the DRO / console set the system fixed font in code.
+   Object names match spec.md. Dynamic properties need a polish() after change. */
+
+#MachinePanel {
+    background: #e8e8e8;
+    color: #222222;
+}
+
+#MachinePanel QLabel {
+    color: #222222;
+}
+
+/* ---- Buttons ---- */
+#MachinePanel QPushButton {
+    background: #ffffff;
+    color: #222222;
+    border: 1px solid #c6c6c6;
+    border-radius: 5px;
+    padding: 2px 10px;
+    min-width: 0;
+    min-height: 22px;
+}
+
+#MachinePanel QPushButton:hover {
+    background: #f4f4f4;
+    border-color: #b0b0b0;
+}
+
+#MachinePanel QPushButton:pressed {
+    background: #e8e8e8;
+}
+
+#MachinePanel QPushButton:disabled {
+    background: #f3f3f3;
+    color: #a3a3a3;
+    border-color: #d8d8d8;
+}
+
+#MachinePanel QPushButton#connectBtn[connected="false"] {
+    background: #007aff;
+    color: #ffffff;
+    border: 1px solid #006ee6;
+}
+#MachinePanel QPushButton#connectBtn[connected="false"]:hover {
+    background: #0066d6;
+}
+#MachinePanel QPushButton#connectBtn[connected="false"]:disabled {
+    background: #b0c4de;
+    color: #f4f7fb;
+    border-color: #a8b8cc;
+}
+
+#MachinePanel QPushButton#homeBtn[primary="true"] {
+    background: #007aff;
+    color: #ffffff;
+    border: 1px solid #006ee6;
+}
+
+#MachinePanel QPushButton#resetBtn {
+    background: transparent;
+    border: none;
+    color: #c62828;
+    padding: 2px 6px;
+    min-height: 20px;
+}
+#MachinePanel QPushButton#resetBtn:hover {
+    background: #fdecea;
+    border-radius: 4px;
+}
+#MachinePanel QPushButton#resetBtn:disabled {
+    background: transparent;
+    color: #c4c4c4;
+}
+
+/* Job Stop — keep this the only filled red button */
+#MachinePanel QPushButton#stopBtn {
+    background: #c62828;
+    color: #ffffff;
+    border: 1px solid #b71c1c;
+    font-weight: 600;
+}
+#MachinePanel QPushButton#stopBtn:hover { background: #b71c1c; }
+#MachinePanel QPushButton#stopBtn:disabled {
+    background: #f3f3f3;
+    color: #a3a3a3;
+    border-color: #d8d8d8;
+    font-weight: 500;
+}
+
+#MachinePanel QPushButton#zeroAxisBtn {
+    min-width: 28px;
+    max-width: 28px;
+    min-height: 22px;
+    padding: 0;
+}
+
+#MachinePanel QPushButton#jogBtn {
+    min-width: 64px;
+    min-height: 52px;
+    border-radius: 7px;
+    padding: 4px;
+}
+
+#MachinePanel QToolButton#refreshBtn {
+    background: #ffffff;
+    border: 1px solid #c6c6c6;
+    border-radius: 5px;
+    min-width: 24px;
+    min-height: 24px;
+    padding: 0;
+}
+#MachinePanel QToolButton#refreshBtn:hover {
+    background: #f4f4f4;
+}
+
+/* ---- Inputs ---- */
+#MachinePanel QComboBox,
+#MachinePanel QLineEdit,
+#MachinePanel QSpinBox,
+#MachinePanel QDoubleSpinBox {
+    background: #ffffff;
+    color: #222222;
+    border: 1px solid #c6c6c6;
+    border-radius: 5px;
+    padding: 2px 6px;
+    min-height: 22px;
+}
+#MachinePanel QComboBox:disabled,
+#MachinePanel QLineEdit:disabled,
+#MachinePanel QSpinBox:disabled,
+#MachinePanel QDoubleSpinBox:disabled {
+    background: #efefef;
+    color: #7a7a7a;
+    border-color: #d8d8d8;
+}
+#MachinePanel QComboBox:focus,
+#MachinePanel QLineEdit:focus,
+#MachinePanel QSpinBox:focus,
+#MachinePanel QDoubleSpinBox:focus {
+    border: 1px solid #007aff;
+}
+
+/* ---- Status pill and chips ---- */
+#MachinePanel QLabel#statusPill {
+    color: #5a5a5a;
+    background: #ececec;
+    border: 1px solid #d4d4d4;
+    border-radius: 11px;
+    padding: 2px 9px 2px 8px;
+    min-height: 20px;
+    font-weight: 600;
+    qproperty-alignment: AlignCenter;
+}
+#MachinePanel QLabel#statusPill[state="Idle"],
+#MachinePanel QLabel#statusPill[state="Run"],
+#MachinePanel QLabel#statusPill[state="Jog"],
+#MachinePanel QLabel#statusPill[state="Home"] {
+    color: #1f8a3c;
+    background: #e4f6e9;
+    border-color: #c3e6cc;
+}
+#MachinePanel QLabel#statusPill[state="Alarm"],
+#MachinePanel QLabel#statusPill[state="Hold"] {
+    color: #b36b00;
+    background: #fff3d1;
+    border-color: #e8c56b;
+}
+#MachinePanel QLabel#statusPill[state="Disconnected"],
+#MachinePanel QLabel#statusPill[state="Connecting"],
+#MachinePanel QLabel#statusPill[state="Sleep"],
+#MachinePanel QLabel#statusPill[state="Unknown"] {
+    color: #5a5a5a;
+    background: #ececec;
+    border-color: #d4d4d4;
+}
+
+#MachinePanel QLabel#homedChip {
+    color: #1f8a3c;
+    background: #eef7f0;
+    border: 1px solid #d4ead9;
+    border-radius: 4px;
+    padding: 1px 6px;
+}
+#MachinePanel QLabel#homedChip[homed="false"] {
+    color: #b36b00;
+    background: #fff6df;
+    border-color: #f0dca8;
+}
+
+/* ---- Alarm banner ---- */
+#MachinePanel QFrame#alarmBanner {
+    background: #fff3d1;
+    border: 1px solid #e8c56b;
+    border-radius: 6px;
+    padding: 7px 10px;
+}
+#MachinePanel QFrame#alarmBanner QLabel {
+    color: #6b4500;
+}
+
+/* ---- DRO ---- */
+#MachinePanel QFrame#droCard {
+    background: #ffffff;
+    border: 1px solid #d4d4d4;
+    border-radius: 6px;
+}
+
+#MachinePanel QLabel#droWork {
+    color: #141414;
+    min-height: 28px;
+}
+#MachinePanel QLabel#droWork[empty="true"] {
+    color: #b0b0b0;
+}
+#MachinePanel QLabel#droMachine {
+    color: #8a8a8a;
+}
+#MachinePanel QLabel#axisX { color: #b42318; font-weight: 600; }
+#MachinePanel QLabel#axisY { color: #1b7a3d; font-weight: 600; }
+#MachinePanel QLabel#axisZ { color: #185fa5; font-weight: 600; }
+
+#MachinePanel QLabel#statusLine {
+    color: #6a6a6a;
+    font-size: 11px;
+}
+
+/* ---- Override strip ---- */
+#MachinePanel QFrame#overrideBar {
+    background: #f3f3f3;
+    border: 1px solid #d4d4d4;
+    border-radius: 6px;
+    padding: 1px 2px;
+}
+
+/* ---- Tabs ---- */
+#MachinePanel QTabWidget::pane {
+    background: #ffffff;
+    border: 1px solid #d4d4d4;
+    border-radius: 0 0 6px 6px;
+    top: -1px;
+}
+#MachinePanel QTabWidget::tab-bar { alignment: left; }
+#MachinePanel QTabBar::tab {
+    background: #e8e8e8;
+    color: #555555;
+    padding: 6px 14px 5px;
+    border: 1px solid #d4d4d4;
+    border-bottom: none;
+    min-width: 64px;
+}
+#MachinePanel QTabBar::tab:selected {
+    background: #ffffff;
+    color: #1a1a1a;
+    font-weight: 600;
+    border-top: 2px solid #007aff;
+    padding-top: 5px;
+}
+#MachinePanel QTabBar::tab:hover:!selected {
+    background: #f0f0f0;
+}
+
+/* ---- Segmented step control ---- */
+#MachinePanel QFrame#stepSeg {
+    background: #e6e6e6;
+    border: 1px solid #d0d0d0;
+    border-radius: 6px;
+    padding: 1px;
+}
+#MachinePanel QFrame#stepSeg QToolButton {
+    background: transparent;
+    border: none;
+    border-radius: 5px;
+    padding: 3px 10px;
+    color: #444444;
+}
+#MachinePanel QFrame#stepSeg QToolButton:checked {
+    background: #ffffff;
+    color: #111111;
+    font-weight: 600;
+}
+
+/* ---- Keyboard hint ---- */
+#MachinePanel QLabel#keysHint {
+    color: #6a6a6a;
+    background: #f4f4f4;
+    border-radius: 5px;
+    padding: 5px 8px;
+    qproperty-alignment: AlignCenter;
+}
+#MachinePanel QLabel#keysHint[active="true"] {
+    color: #1657a8;
+    background: #e8f1ff;
+}
+
+/* ---- Jog origin (non-interactive) ---- */
+#MachinePanel QFrame#jogOrigin {
+    background: #f6f6f6;
+    border: 1px dashed #d0d0d0;
+    border-radius: 7px;
+}
+
+/* ---- Misc ---- */
+#MachinePanel QGroupBox {
+    background: #ffffff;
+    border: 1px solid #d4d4d4;
+    border-radius: 6px;
+    margin-top: 12px;
+    padding-top: 10px;
+}
+#MachinePanel QGroupBox::title {
+    subcontrol-origin: margin;
+    subcontrol-position: top left;
+    left: 10px;
+    padding: 0 4px;
+    color: #444444;
+}
+#MachinePanel QCheckBox:disabled { color: #a3a3a3; }
+#MachinePanel QProgressBar {
+    background: #e8e8e8;
+    border: 1px solid #c6c6c6;
+    border-radius: 3px;
+    text-align: center;
+}
+#MachinePanel QProgressBar::chunk { background: #007aff; }
+#MachinePanel QPlainTextEdit {
+    background: #ffffff;
+    border: 1px solid #c6c6c6;
+    border-radius: 5px;
+}
+
+/* ================= additions made while implementing ================= */
+#MachinePanel QPushButton[primary="true"] {
+    background: #007aff;
+    color: #ffffff;
+    border: 1px solid #006ee6;
+    font-weight: 600;
+}
+#MachinePanel QPushButton[primary="true"]:hover { background: #0066d6; }
+#MachinePanel QPushButton[primary="true"]:disabled {
+    background: #f3f3f3;
+    color: #a3a3a3;
+    border-color: #d8d8d8;
+    font-weight: 500;
+}
+#MachinePanel QPushButton#unlockBtn { min-width: 0; }
+#MachinePanel QFrame#stripSep { background: #d0d0d0; border: none; }
+#MachinePanel QFrame#droDivider { background: #e4e4e4; border: none; }
+
+#MachinePanel QLabel#statusPill[state="Check"] {
+    color: #6a1b9a; background: #f3e5f5; border-color: #d9b8e3;
+}
+#MachinePanel QLabel#statusPill[state="Door"] {
+    color: #b36b00; background: #fff3d1; border-color: #e8c56b;
+}
+#MachinePanel QLabel#alarmTitle { color: #6b4500; font-weight: 600; }
+#MachinePanel QFrame#alarmBanner { padding: 0; }
+
+#MachinePanel QLabel#droHdr {
+    color: #6a6a6a;
+    font-size: 10px;
+    font-weight: 600;
+}
+#MachinePanel QLabel#unitsChip {
+    color: #555555;
+    background: #ececec;
+    border: 1px solid #d4d4d4;
+    border-radius: 3px;
+    padding: 0 5px;
+    font-size: 10px;
+}
+#MachinePanel QLabel#fieldLabel { color: #6a6a6a; }
+#MachinePanel QLabel#note { color: #6a6a6a; }
+#MachinePanel QLabel#modalWarn { color: #b36b00; font-size: 11px; }
+#MachinePanel QLabel#jogOriginMark { color: #c4c4c4; }
+#MachinePanel QComboBox#wcsCombo { min-width: 44px; padding: 1px 4px; }
+
+/* joined Save / Restore / Delete group */
+#MachinePanel QPushButton[seg] { padding: 2px 5px; }
+#MachinePanel QPushButton[seg="first"] { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+#MachinePanel QPushButton[seg="mid"] { border-radius: 0; }
+#MachinePanel QPushButton[seg="last"] { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+
+/* jog buttons: axis colours, only while enabled */
+#MachinePanel QPushButton#jogBtn[axis="X"]:enabled { color: #b42318; }
+#MachinePanel QPushButton#jogBtn[axis="Y"]:enabled { color: #1b7a3d; }
+#MachinePanel QPushButton#jogBtn[axis="Z"]:enabled { color: #185fa5; }
+
+/* override strip */
+#MachinePanel QPushButton#ovStep {
+    min-width: 20px; max-width: 20px; min-height: 18px; padding: 0;
+}
+#MachinePanel QPushButton#ovPct {
+    background: transparent; border: none; min-width: 36px; padding: 0 1px; min-height: 18px;
+    font-weight: 600;
+}
+#MachinePanel QPushButton#ovPct:hover { background: #e4e4e4; border-radius: 4px; }
+#MachinePanel QPushButton#ovPct:disabled { background: transparent; color: #a3a3a3; border: none; }
+#MachinePanel QFrame#overrideBar:disabled { background: #f7f7f7; }
+
+/* Job tab pause banner (tool change / job held) */
+#MachinePanel QFrame#jobBanner {
+    background: #fff3d1;
+    border: 1px solid #e8c56b;
+    border-radius: 6px;
+}
+#MachinePanel QFrame#jobBanner QLabel { color: #6b4500; border: none; background: transparent; }

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>FreeShapeoko Rotary Setup</title>
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12,18 L12,46 A7,14 0 0 0 12,18 Z" fill="#cdd4db" stroke="#2b3642" stroke-width="3.5" />
+    <path d="M12,18 L44,18 L44,46 L12,46" fill="#dde2e7" stroke="#2b3642" stroke-width="3.5" />
+    <ellipse cx="44" cy="32" rx="7" ry="14" fill="#f8f9fa" stroke="#2b3642" stroke-width="3.5" />
+    <path d="M22,26 L36,26" fill="none" stroke="#2a9a57" stroke-width="4.5" />
+    <path d="M22,38 L36,38" fill="none" stroke="#2a9a57" stroke-width="4.5" />
+    <path d="M50,8 A14,14 0 0 1 58,20" fill="none" stroke="#2a9a57" stroke-width="4" />
+    <polygon points="60,12 59,24 51,17" fill="#2a9a57" stroke="#2a9a57" stroke-width="2" />
+  </g>
+</svg>

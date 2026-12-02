@@ -14,3 +14,9 @@ __url__ = "https://github.com/joshuaadrian/freeshapeoko"
 import FreeCAD as App
 
 App.Console.PrintLog("Loading FreeShapeoko workbench...\n")
+
+# Carbide Create projects open from File > Open / Import
+try:
+    App.addImportType("Carbide Create project (*.c2d)", "c2d_import")
+except Exception as e:  # pragma: no cover
+    App.Console.PrintLog("FreeShapeoko: could not register .c2d import: {}\n".format(e))

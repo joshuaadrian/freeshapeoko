@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>FreeShapeoko PostSettings</title>
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <polygon points="6,4 30,4 42,16 42,56 6,56" fill="#f1f3f5" stroke="#2b3642" stroke-width="4" />
+    <polyline points="30,4 30,16 42,16" fill="none" stroke="#2b3642" stroke-width="3" />
+    <polyline points="13,22 24,22" fill="none" stroke="#2a9a57" stroke-width="3.5" />
+    <polyline points="13,31 35,31" fill="none" stroke="#2b3642" stroke-width="3.5" />
+    <polyline points="13,40 30,40" fill="none" stroke="#2b3642" stroke-width="3.5" />
+    <polyline points="13,49 24,49" fill="none" stroke="#2b3642" stroke-width="3.5" />
+    <circle cx="46" cy="46" r="13" fill="#2a9a57" stroke="#ffffff" stroke-width="3" />
+    <polygon points="52.4672,43.8987 54.866,44.4526 54.866,47.5474 52.4672,48.1013 52.0588,49.0871 53.3633,51.175 51.175,53.3633 49.0871,52.0588 48.1013,52.4672 47.5474,54.866 44.4526,54.866 43.8987,52.4672 42.9129,52.0588 40.825,53.3633 38.6367,51.175 39.9412,49.0871 39.5328,48.1013 37.134,47.5474 37.134,44.4526 39.5328,43.8987 39.9412,42.9129 38.6367,40.825 40.825,38.6367 42.9129,39.9412 43.8987,39.5328 44.4526,37.134 47.5474,37.134 48.1013,39.5328 49.0871,39.9412 51.175,38.6367 53.3633,40.825 52.0588,42.9129" fill="#ffffff" stroke="none" stroke-width="0" />
+    <circle cx="46" cy="46" r="3" fill="#2a9a57" stroke="none" stroke-width="0" />
+  </g>
+</svg>

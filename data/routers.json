@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "default_router": "carbide_compact_router",
+  "dial_match_tolerance": 0.05,
+  "routers": [
+    {
+      "id": "carbide_compact_router",
+      "name": "Carbide Compact Router (65mm)",
+      "rpm_min": 11000, "rpm_max": 31000, "power_w": null,
+      "gcode_speed_control": false,
+      "dials": {"1": 11000, "2": 13500, "3": 18250, "4": 24500, "5": 29250, "6": 31000},
+      "notes": "Also covers the ER-11 Compact Router (identical). Spec page says 12k-30k; dial table 11k-31k.",
+      "source_urls": ["https://shop.carbide3d.com/products/carbide-compact-router", "https://shop.carbide3d.com/products/er11-compact-router"]
+    },
+    {
+      "id": "vfd_65mm",
+      "name": "65mm VFD Spindle (1.2kW, G-code speed control)",
+      "rpm_min": 8000, "rpm_max": 24000, "power_w": 1200,
+      "gcode_speed_control": true, "dials": null,
+      "notes": "Speed is set by the S word in G-code. 8-24k RPM +/-5%.",
+      "source_urls": ["https://shop.carbide3d.com/products/vfd-spindle-kit", "https://carbide3d.com/hub/docs/65mm-vfd-spindle/"]
+    },
+    {
+      "id": "vfd_80mm",
+      "name": "80mm VFD Spindle (2.2kW, 220V, G-code speed control)",
+      "rpm_min": 8000, "rpm_max": 24000, "power_w": 2200,
+      "gcode_speed_control": true, "dials": null,
+      "notes": "Shapeoko 5 Pro / 5.1 Pro only. Speed is set by the S word in G-code.",
+      "source_urls": ["https://shop.carbide3d.com/products/vfd-spindle-80mm"]
+    },
+    {
+      "id": "dewalt_dwp611",
+      "name": "DeWalt DWP611 (dial 1-6)",
+      "rpm_min": 16500, "rpm_max": 27000, "power_w": null,
+      "gcode_speed_control": false,
+      "dials": {"1": 16500, "2": 18000, "3": 19800, "4": 21500, "5": 24200, "6": 27000},
+      "notes": "Carbide no longer sells it. Dial RPMs from the Carbide S3 feeds & speeds sheet.",
+      "source_urls": ["https://docs.google.com/spreadsheets/d/1W9qJwvAab4wG3X_33UDxojnT4U-X_ajUnJlPFmh2LtM"]
+    },
+    {
+      "id": "makita_rt0701",
+      "name": "Makita RT0701C (dial 1-6)",
+      "rpm_min": 10000, "rpm_max": 30000, "power_w": null,
+      "gcode_speed_control": false,
+      "dials": {"1": 10000, "2": 12000, "3": 17000, "4": 22000, "5": 27000, "6": 30000},
+      "notes": "Carbide no longer sells it. Dial RPMs per Carbide forum thread 8148.",
+      "source_urls": ["https://community.carbide3d.com/t/add-speeds-for-makita-0701-to-speed-chart/8148"]
+    }
+  ]
+}

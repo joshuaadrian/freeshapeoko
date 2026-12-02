@@ -1,27 +1,18 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg width="64" height="64" version="1.1" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
-  <defs>
-    <linearGradient id="grad-settings" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" style="stop-color:#6c757d;stop-opacity:1" />
-      <stop offset="100%" style="stop-color:#5a6268;stop-opacity:1" />
-    </linearGradient>
-  </defs>
-  
-  <!-- Background circle -->
-  <circle cx="32" cy="32" r="30" fill="url(#grad-settings)" stroke="#3d4349" stroke-width="2"/>
-  
-  <!-- Gear/settings icon -->
-  <g transform="translate(32, 32)" fill="#ffffff" opacity="0.9" stroke="#3d4349" stroke-width="1.5">
-    <!-- Gear teeth -->
-    <path d="M 0,-14 L 3,-16 L 3,-12 L 6,-12 L 8,-10 L 10,-10 L 12,-8 L 12,-6 L 16,-3 L 16,3 L 12,6 L 12,8 L 10,10 L 8,10 L 6,12 L 3,12 L 3,16 L 0,14 L -3,16 L -3,12 L -6,12 L -8,10 L -10,10 L -12,8 L -12,6 L -16,3 L -16,-3 L -12,-6 L -12,-8 L -10,-10 L -8,-10 L -6,-12 L -3,-12 L -3,-16 Z"/>
-    <!-- Center hole -->
-    <circle cx="0" cy="0" r="6" fill="#6c757d" stroke="#3d4349" stroke-width="1"/>
-  </g>
-  
-  <!-- Machine outline indicator -->
-  <g stroke="#ffffff" stroke-width="1.5" fill="none" opacity="0.5">
-    <rect x="20" y="48" width="24" height="6" rx="1"/>
-    <line x1="26" y1="48" x2="26" y2="45"/>
-    <line x1="38" y1="48" x2="38" y2="45"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>FreeShapeoko ManageProfiles</title>
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <rect x="6" y="8" width="44" height="14" rx="3" fill="#d2f0de" stroke="#2b3642" stroke-width="4" />
+    <rect x="6" y="26" width="44" height="14" rx="3" fill="#f1f3f5" stroke="#2b3642" stroke-width="4" />
+    <rect x="6" y="44" width="44" height="14" rx="3" fill="#f1f3f5" stroke="#2b3642" stroke-width="4" />
+    <circle cx="15" cy="15" r="2.5" fill="#2a9a57" stroke="none" stroke-width="0" />
+    <circle cx="15" cy="33" r="2.5" fill="#2b3642" stroke="none" stroke-width="0" />
+    <circle cx="15" cy="51" r="2.5" fill="#2b3642" stroke="none" stroke-width="0" />
+    <polyline points="23,15 40,15" fill="none" stroke="#2a9a57" stroke-width="3" />
+    <polyline points="23,33 40,33" fill="none" stroke="#2b3642" stroke-width="3" />
+    <polyline points="23,51 40,51" fill="none" stroke="#2b3642" stroke-width="3" />
+    <circle cx="48" cy="44" r="13" fill="#2a9a57" stroke="#ffffff" stroke-width="3" />
+    <polygon points="54.4672,41.8987 56.866,42.4526 56.866,45.5474 54.4672,46.1013 54.0588,47.0871 55.3633,49.175 53.175,51.3633 51.0871,50.0588 50.1013,50.4672 49.5474,52.866 46.4526,52.866 45.8987,50.4672 44.9129,50.0588 42.825,51.3633 40.6367,49.175 41.9412,47.0871 41.5328,46.1013 39.134,45.5474 39.134,42.4526 41.5328,41.8987 41.9412,40.9129 40.6367,38.825 42.825,36.6367 44.9129,37.9412 45.8987,37.5328 46.4526,35.134 49.5474,35.134 50.1013,37.5328 51.0871,37.9412 53.175,36.6367 55.3633,38.825 54.0588,40.9129" fill="#ffffff" stroke="none" stroke-width="0" />
+    <circle cx="48" cy="44" r="3" fill="#2a9a57" stroke="none" stroke-width="0" />
   </g>
 </svg>

@@ -24,6 +24,16 @@ FreeShapeoko extends FreeCAD's powerful CAM capabilities with Shapeoko-specific 
 #### ✅ FreeCAD Workbench
 - Fully compatible with FreeCAD Addon Manager
 - Dedicated toolbar and menu
+- Wizards can open as pop-up dialogs (default) or docked in FreeCAD's Tasks panel (FreeShapeoko ▸ Wizards in Tasks Panel)
+- Import Carbide Create projects (.c2d): stock, vectors and contour / pocket / V-carve toolpaths, with contour tabs as a Tag dressup (FreeShapeoko ▸ Import Carbide Create, or File ▸ Open)
+- **Workflow Guide** (first toolbar button): a docked step list like Carbide Create's Design / Toolpaths flow - Job setup, Design, Toolpaths, Simulate, Save G-code, Run on the machine - that ticks steps off from what is in the document, outlines the next one, shows progress, has buttons for each step's tools and a "?" with help for each step
+- **Adaptive feed by load** (Post Settings): feeds follow how much of the bit is in material - slower in full slots, faster in light passes and air - using Simulate's stock model; Simulate's run time uses the same feeds
+- **Tool Wear** (menu): cutting time and distance per bit, added when a job finishes in Shapeoko Control (or record a G-code file you ran elsewhere); set a life per bit to get warnings in Save G-code, reset after a bit change
+- **Tools & Sharing** (menu): add your own bits (they appear next to the Carbide 3D library in every wizard) and export / import machine profiles, custom tools and post settings as one `.fsbundle` file to move them to another computer or share them
+- **Rotary setup** (toolbar / menu, Carbide Create Pro / VCarve style wrapped jobs): enter the round stock's diameter and length, which axis the rotary lies along, whether the angle goes out as an A axis (grblHAL, gSender rotary mode, 4-axis GRBL) or on the Y / X letter (rotary on a Shapeoko's Y motor port) and where Z zero is (rotation centre recommended). The stock becomes the unrolled cylinder; design and cut as usual, and Post wraps the Y (or X) moves into degrees (rotary files are always written in mm / G21, even for inch jobs, so the angle and feed are never unit-converted). Simulate shows the cut wrapped round the cylinder (tick off "Wrapped" for the flat layout). Not tested on a real rotary - check the direction, degrees-per-unit setting and Z zero with an air cut first
+- **Adaptive corner feed** (Post Settings, off by default, like Carbide Create Pro): slows the feed to a set % for a set distance before and after corners sharper than an angle, and around arcs tighter than a radius. The posted file, Simulate's run time and the chipload check (warns if corners would rub) follow it
+- Post Settings has a Custom G-code section: startup sequence, footer and per-tool blocks (before / after each tool change) with {job}, {date}, {tool}, {rpm}... placeholders and safety warnings. Blocks can be conditional: lines `#if first_tool`, `#elif tool_type == "vbit"`, `#else`, `#endif` (in the tool table separate lines with `|`) choose what is posted, using tool_index / first_tool / last_tool / prev_tool / tool_type / tool_dia / rpm / metric / bitsetter / material and `contains()` / `lower()`
+- Tiled Post splits a too-big job into tiles along Y, along X or as an X×Y grid, one G-code file per tile
 - Clean integration with existing Path workbench
 
 #### ✅ GRBL Post-Processor
@@ -116,15 +126,23 @@ All tools include complete geometry, ball radius for 3D operations, and FreeCAD 
 - **New Shapeoko Project**: Create a new project with common starting points (2D carving, 3D carving, V-carve)
 - **New Shapeoko Job**: Creates a Path Job with machine profile and post-processor configured
 - **Manage Machine Profiles**: Create and edit machine configurations
-- **Future wizards** (stubbed): V-carve, Pocket, 3D Rough/Finish, Machine Control
+- **V-Carve...**: Carbide Create Pro-style V-carving of text, sketches and SVG artwork. Pick a V-bit, optionally set a start depth and a max depth (flat areas cleared with an end mill), see the estimated depth and warnings before you click OK. To change a V-carve later, select one of its operations and run V-Carve... again.
+- **Flat-bottom V-Carve...**: the V-Carve wizard with Max depth and flat-area clearing already on
+- **Chamfer...**: bevel the top edge of closed shapes (part edge or hole edge) with a V-bit or chamfer mill - set the bevel width, the depth is worked out from the bit angle
+- **Texture...**: decorative hand-tooled texture - rows of short ball-nose scoops across a shape (depth, row spacing and angle, scoop length, randomness, repeatable seed)
+- **Text on Path...**: select a line, arc, circle or sketch and place text along it (each letter follows the curve); carve or pocket the letters with the usual wizards
+- **Trace Image...**: turn a PNG / JPG / BMP logo into closed outline shapes (threshold, invert, despeckle, smoothing, width and position) for the pocket / V-carve / contour wizards
+- **Draw toolbar** (Carbide Create "Create Vectors" style): **Rectangle** (square, round, chamfer or cove corners; position by any of 9 anchor points), **Circle**, **Ellipse**, **Polygon**, **Star**, **Polyline** (open or closed), **Arc**, **Add Text**, plus **Sketch** (new XY sketch on the stock top, opened in Sketcher) and **Edit Shape**. Each tool opens a side panel with exact, unit-aware values and a live preview in the 3D view; switch the view to Top and click-drag (or click twice) on the stock to place it, then fine-tune the numbers and press Create. Shapes are constrained Sketcher sketches at Z = 0, left selected so the next wizard (V-Carve, Pocket, Contour, 3D Relief) picks them up; double-click one to edit its dimensions.
+  - Polyline: click each point, double-click or Enter finishes, click the first point to close, Backspace removes the last point. Arc: click start, end, then a point on the arc. Esc cancels the current gesture, then closes the panel.
+- **Edit toolbar**: **Move**, **Rotate**, **Mirror** (adds a mirrored copy), **Align** (to each other or the stock), **Offset** (inside or outside, round or sharp corners; stays linked to its source), **Array** (grid), **Join** (close small gaps and chain lines into paths) and **Boolean** (union, subtract, intersect closed shapes).
+- **Simulate** (Carbide Create Pro's Simulate view): opens a docked panel and cuts a wood-coloured stock (colour and grain follow the job's material) in the 3D view as the toolpaths play. Tick or untick each toolpath to show or hide it (the picture and the time follow), click one to jump to where it starts, and the toolpath being cut is highlighted along with the current move and the bit. Play / pause, step one move back or forward, previous / next toolpath, a scrub bar and 1x-1000x speed. The list shows an **estimated run time per toolpath** and the **total** (cut moves at their feed rates, rapids at a configurable speed, dwells, plus an allowance for each bit change and spin-up). Flat, ball and V-bits are modelled as a height-map (no undercuts); acceleration is not, so real runs take longer. **Collision and gouge checks** run with the simulation and list each problem (click to jump to it; red dots mark it in the 3D view): rapids through uncut stock or skimming too low over it, cuts deeper than the bit's flutes, the shank in material, cuts below the stock bottom. The same checks warn when you Post and when a G-code file is loaded in Shapeoko Control (bits and stock come from the job when the cuts fit inside it). Safe clearance and bottom tolerance are settable; a **chipload check** also lists tool controllers whose feed (or plunge) is far from the feeds-and-speeds table for the job's material, router and bit (also a Post warning); the collet / holder is not modelled. **FreeCAD simulator...** in the panel still opens FreeCAD's own, G-code-exact CAM simulator.
+- **Check for Updates** (last button on the FreeShapeoko toolbar, also in the FreeShapeoko menu): updates the add-on from inside FreeCAD, always from `main`. The dialog shows the version (e.g. `0.1.0 (main @ abc1234)`), the branch and commit you're on, how many commits on main you're behind and the incoming commit subjects. **Update Now** fast-forwards `main` (`git merge --ff-only`) and offers **Restart FreeCAD Now**. Local changes? You're warned and can stash them first (restore with `git stash pop`). If you're on another branch that is already included in main, the dialog offers to switch to main and pull; if that branch still has unmerged work, it leaves the files alone and says updates resume once the work is merged into main. FreeShapeoko also checks quietly when the workbench opens and every 4 hours: when new commits exist on main and this copy can take them, the button's icon gets a **red dot** and reads "Update available (N new)" - no popups. Turn that off with FreeShapeoko ▸ **Check for Updates Automatically**. New packages are installed with `pip install --user` only if `requirements.txt` changed. For a zip / Addon Manager copy without git, the dialog can download the GitHub zip of main (current files are backed up to `FreeShapeoko-backups` in FreeCAD's user folder first) or open the Addon Manager. Requires `git` and GitHub access from this computer (e.g. your SSH key); FreeShapeoko ▸ About FreeShapeoko... shows the version and branch.
 
 ### Coming Soon
 
-See [ROADMAP.md](ROADMAP.md) for planned features including:
-- Pro-style operation wizards
-- Advanced V-carving workflows
-- Direct machine control (jogging, probing, tool changes)
-- And more...
+The roadmap items that can be built without a real machine are done; see [ROADMAP.md](ROADMAP.md) for the
+status summary and the items left open on purpose (hardware verification, hosted services, closed formats).
+Next: testing on real Shapeoko machines and fixing what that turns up.
 
 ## 📦 Installation
 
@@ -313,7 +331,11 @@ FreeShapeoko/
 ├── commands/                   # Workbench commands
 │   ├── __init__.py
 │   ├── new_shapeoko_job.py     # New Job command
+│   ├── simulate_panel.py       # Simulate panel + 3D overlay
+│   ├── update_command.py       # Check for Updates button, dialog, badge, background check
 │   └── stub_commands.py        # Future feature stubs
+├── simulation.py               # Material-removal simulation, run-time estimate, wood shading
+├── updater.py                  # update logic (git fetch / ff-only / zip fallback), version string
 ├── post/                       # Post-processors
 │   └── freeshapeoko_grbl_post.py
 ├── Resources/

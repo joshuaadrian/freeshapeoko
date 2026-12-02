@@ -162,6 +162,5 @@ class MachineControlCommand(StubCommand):
 # Register all stub commands
 Gui.addCommand("FreeShapeoko_VCarveWizard", VCarveWizardCommand())
 Gui.addCommand("FreeShapeoko_PocketWizard", PocketWizardCommand())
-Gui.addCommand("FreeShapeoko_3DRoughWizard", ThreeDRoughWizardCommand())
-Gui.addCommand("FreeShapeoko_3DFinishWizard", ThreeDFinishWizardCommand())
-Gui.addCommand("FreeShapeoko_MachineControl", MachineControlCommand())
+# 3D Rough/Finish are implemented in commands/advanced_wizards.py
+# Machine Control is implemented in commands/machine_panel.py

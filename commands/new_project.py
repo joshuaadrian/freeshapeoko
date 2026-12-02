@@ -23,6 +23,7 @@ sys.path.insert(0, freeshapeoko_path.mod_path())
 
 from machine_profiles import get_profile_manager
 from units_manager import get_units_manager
+import feeds_speeds
 
 
 class NewProjectCommand:
@@ -50,13 +51,14 @@ class NewProjectCommand:
             project_type = dialog.get_project_type()
             stock_dims = dialog.get_stock_dimensions()
             if project_type and stock_dims:
-                self.create_project(project_type, stock_dims)
+                material_id, router_id = dialog.get_material_router()
+                self.create_project(project_type, stock_dims, material_id, router_id)
 
     def IsActive(self):
         """Return True if the command should be active."""
         return True  # Always active, creates new document if needed
 
-    def create_project(self, project_type, stock_dims):
+    def create_project(self, project_type, stock_dims, material_id=None, router_id=None):
         """
         Create a new project with the specified type and stock dimensions.
         
@@ -70,7 +72,7 @@ class NewProjectCommand:
             doc = App.newDocument(doc_name)
             
             # Create the job with stock
-            job = self._create_job_with_stock(doc, stock_dims)
+            job = self._create_job_with_stock(doc, stock_dims, material_id, router_id)
             
             # Open the appropriate next step based on project type
             if project_type == "2d_carving":
@@ -103,8 +105,10 @@ class NewProjectCommand:
         }
         return names.get(project_type, "Shapeoko_Project")
 
-    def _create_job_with_stock(self, doc, stock_dims):
+    def _create_job_with_stock(self, doc, stock_dims, material_id=None, router_id=None):
         """Create a Path Job with the specified stock dimensions."""
+        material_id = material_id or feeds_speeds.default_material()
+        router_id = router_id or feeds_speeds.default_router()
         try:
             import Part
             import Path
@@ -123,11 +127,14 @@ class NewProjectCommand:
             
             # Create a placeholder box as the base model (required for FreeCAD 1.1 job creation)
             # FreeCAD 1.1 Path Job requires at least one model in the base list
+            # Z ZERO CONVENTION: Stock top at Z=0 (like Carbide Create/Motion)
+            # Stock spans from -thickness to 0, lower-left corner at (0, 0, -thickness)
             placeholder = doc.addObject("Part::Box", "StockPlaceholder")
             placeholder.Length = stock_dims["length"]
             placeholder.Width = stock_dims["width"]
             placeholder.Height = stock_dims["height"]
-            placeholder.Placement.Base = App.Vector(0, 0, 0)
+            # Place model so its top is at Z=0
+            placeholder.Placement.Base = App.Vector(0, 0, -stock_dims["height"])
             
             # Hide the placeholder (user will create their own design)
             if hasattr(placeholder, "ViewObject") and placeholder.ViewObject:
@@ -141,6 +148,12 @@ class NewProjectCommand:
             # FreeCAD 0.21: PathJob.Create(name, objects_list)
             # Job.Create automatically creates a default stock with 1mm extents
             job = PathJob.Create("Job", [placeholder])
+            # Non-GUI Create leaves the Job without its CAM view provider: editing any op then fails
+            try:
+                from commands.op_view import attach_job_view_provider
+                attach_job_view_provider(job)
+            except Exception as e:
+                App.Console.PrintLog(f"Could not attach job view provider: {e}\n")
             
             # Remove the default stock and create explicit stock with correct dimensions
             # Stock dimensions are already in mm (internal FreeCAD units)
@@ -154,8 +167,9 @@ class NewProjectCommand:
                 
                 # Create new box stock with exact dimensions
                 # CreateBox takes extent vector (length, width, height) and placement
+                # Z ZERO CONVENTION: Stock top at Z=0, lower-left at (0, 0, -thickness)
                 extent = App.Vector(stock_dims["length"], stock_dims["width"], stock_dims["height"])
-                placement = App.Placement(App.Vector(0, 0, 0), App.Rotation())
+                placement = App.Placement(App.Vector(0, 0, -stock_dims["height"]), App.Rotation())
                 job.Stock = PathStock.CreateBox(job, extent, placement)
                 
             except (ImportError, AttributeError):
@@ -167,6 +181,53 @@ class NewProjectCommand:
                 job.Stock.Length = stock_dims["length"]
                 job.Stock.Width = stock_dims["width"]
                 job.Stock.Height = stock_dims["height"]
+            
+            # Remove default 5mm Endmill TC and create a 1/4" (6.35mm) TC
+            # Job.Create adds a default TC, but with 2+ TCs headless op creation crashes
+            # due to PathUtils.findToolController bug in FreeCAD 1.1.3 and 1.1.4
+            try:
+                from Path.Tool import Controller as PathToolController
+                
+                # Remove all default TCs
+                for tc in list(job.Tools.Group):
+                    job.Tools.Group = [t for t in job.Tools.Group if t != tc]
+                    doc.removeObject(tc.Name)
+                
+                # Create a single default TC with sensible values and proper tool diameter
+                # Use 1/4" (6.35mm) endmill - most common starter bit
+                # FreeCAD 1.1 creates a default 5mm tool, we need to set diameter properly
+                default_tc = PathToolController.Create(
+                    name="TC: 1/4\" Endmill",
+                    tool=None,
+                    toolNumber=1
+                )
+                # Defaults for the 1/4" #201 from the chosen material + router
+                rec = feeds_speeds.recommend(material_id, router_id, "201")
+                default_tc.SpindleSpeed = rec["rpm"]
+                default_tc.HorizFeed = rec["feed_mm_min"]
+                default_tc.VertFeed = rec["plunge_mm_min"]
+                
+                # Set tool diameter properly - critical for path compensation
+                if hasattr(default_tc, "Tool") and default_tc.Tool:
+                    # Set diameter on the ToolBit
+                    if hasattr(default_tc.Tool, "Diameter"):
+                        default_tc.Tool.Diameter = 6.35  # 1/4" = 6.35mm
+                    # Also try setting on Shape parameter if it exists
+                    if hasattr(default_tc.Tool, "ShapeName") and default_tc.Tool.ShapeName:
+                        try:
+                            # Set parameters dict if available
+                            if hasattr(default_tc.Tool, "Parameter"):
+                                params = default_tc.Tool.Parameter
+                                if hasattr(params, "__setitem__"):
+                                    params["Diameter"] = 6.35
+                        except:
+                            pass
+                
+                job.Tools.Group = [default_tc]
+                App.Console.PrintLog(f"Created default tool controller: {default_tc.Label}\n")
+                
+            except Exception as e:
+                App.Console.PrintWarning(f"Could not create default tool controller: {e}\n")
             
             # Configure the FreeShapeoko post-processor
             # Check if post-processor is available in FreeCAD's enumeration
@@ -221,6 +282,13 @@ class NewProjectCommand:
                 os.path.expanduser("~"), f"{doc.Name}.nc"
             )
             
+            # Remember material + router on the job so wizards can read them
+            try:
+                feeds_speeds.set_job_choice(job, material_id, router_id)
+                feeds_speeds.apply_stock_color(job, material_id)
+            except Exception as e:
+                App.Console.PrintWarning(f"Could not store material/router on job: {e}\n")
+
             return job
             
         except Exception as e:
@@ -244,7 +312,7 @@ class NewProjectCommand:
             if clicked == sketch_btn:
                 Gui.runCommand("Sketcher_NewSketch")
             elif clicked == import_btn:
-                Gui.runCommand("Std_Import")
+                Gui.runCommand("FreeShapeoko_ImportArtwork")
         except Exception:
             App.Console.PrintMessage("Create a sketch or import artwork to begin your 2D design\n")
 
@@ -366,13 +434,73 @@ class NewProjectDialog(QtGui.QDialog):
         units_layout.addStretch()
         layout.addLayout(units_layout)
 
+        # Material and router/spindle: drive default feeds and speeds in the wizards
+        mr_group = QtGui.QGroupBox("Material and Router")
+        mr_layout = QtGui.QFormLayout()
+        last_material, last_router = feeds_speeds.get_last_choice()
+
+        self.material_combo = QtGui.QComboBox()
+        for mid, mname in feeds_speeds.list_materials():
+            self.material_combo.addItem(mname, mid)
+        idx = self.material_combo.findData(last_material)
+        self.material_combo.setCurrentIndex(idx if idx >= 0 else 0)
+        mr_layout.addRow("Material:", self.material_combo)
+
+        self.router_combo = QtGui.QComboBox()
+        for rid, rname in feeds_speeds.list_routers():
+            self.router_combo.addItem(rname, rid)
+        idx = self.router_combo.findData(last_router)
+        self.router_combo.setCurrentIndex(idx if idx >= 0 else 0)
+        self.router_combo.currentIndexChanged.connect(self.on_router_changed)
+        mr_layout.addRow("Router / spindle:", self.router_combo)
+
+        self.router_info = QtGui.QLabel()
+        self.router_info.setWordWrap(True)
+        self.router_info.setStyleSheet("QLabel { color: #666; font-size: 10px; }")
+        mr_layout.addRow(self.router_info)
+        mr_group.setLayout(mr_layout)
+        layout.addWidget(mr_group)
+        self.on_router_changed(0)
+
         # Stock configuration
         stock_group = QtGui.QGroupBox("Stock Dimensions")
-        stock_layout = QtGui.QFormLayout()
+        stock_layout = QtGui.QVBoxLayout()
 
+        # Stock presets
+        preset_layout = QtGui.QHBoxLayout()
+        preset_label = QtGui.QLabel("Preset:")
+        preset_layout.addWidget(preset_label)
+        
+        self.preset_combo = QtGui.QComboBox()
+        self.preset_combo.addItem("Custom", None)
+        self.preset_combo.addItem("12\" × 12\" × 3/4\" Plywood", (304.8, 304.8, 19.05))
+        self.preset_combo.addItem("12\" × 12\" × 1/2\" Plywood", (304.8, 304.8, 12.7))
+        self.preset_combo.addItem("24\" × 24\" × 3/4\" Plywood", (609.6, 609.6, 19.05))
+        self.preset_combo.addItem("12\" × 8\" × 3/4\" Board", (304.8, 203.2, 19.05))
+        self.preset_combo.addItem("12\" × 12\" × 3/4\" MDF", (304.8, 304.8, 19.05))
+        self.preset_combo.addItem("12\" × 12\" × 1/2\" MDF", (304.8, 304.8, 12.7))
+        self.preset_combo.addItem("24\" × 48\" × 3/4\" Sheet", (609.6, 1219.2, 19.05))
+        self.preset_combo.addItem("24\" × 48\" × 1/2\" Sheet", (609.6, 1219.2, 12.7))
+        self.preset_combo.addItem("6\" × 48\" × 3/4\" Board", (152.4, 1219.2, 19.05))
+        self.preset_combo.addItem("Last Used", "last_used")
+        self.preset_combo.currentIndexChanged.connect(self.on_preset_changed)
+        preset_layout.addWidget(self.preset_combo, 1)
+        stock_layout.addLayout(preset_layout)
+
+        # Dimension inputs
+        dims_layout = QtGui.QFormLayout()
+        
         # Get default dimensions in mm (internal)
         profile = self.profile_manager.get_active_profile()
-        defaults_mm = self.units_manager.get_default_stock_dimensions(profile)
+        
+        # Try to load last used dimensions
+        last_used = self.profile_manager.get_last_stock_dimensions()
+        if last_used:
+            defaults_mm = last_used
+            # Select "Last Used" preset
+            self.preset_combo.setCurrentIndex(self.preset_combo.findData("last_used"))
+        else:
+            defaults_mm = self.units_manager.get_default_stock_dimensions(profile)
         
         # Convert to display units
         default_length = self.units_manager.mm_to_display(defaults_mm["length"])
@@ -387,21 +515,26 @@ class NewProjectDialog(QtGui.QDialog):
         self.length_spin.setValue(default_length)
         self.length_spin.setSuffix(unit_suffix)
         self.length_spin.setDecimals(decimals)
-        stock_layout.addRow("Length (X):", self.length_spin)
+        self.length_spin.valueChanged.connect(self.on_dimension_changed)
+        dims_layout.addRow("Length (X):", self.length_spin)
 
         self.width_spin = QtGui.QDoubleSpinBox()
         self.width_spin.setRange(0.001, 10000.0)
         self.width_spin.setValue(default_width)
         self.width_spin.setSuffix(unit_suffix)
         self.width_spin.setDecimals(decimals)
-        stock_layout.addRow("Width (Y):", self.width_spin)
+        self.width_spin.valueChanged.connect(self.on_dimension_changed)
+        dims_layout.addRow("Width (Y):", self.width_spin)
 
         self.height_spin = QtGui.QDoubleSpinBox()
         self.height_spin.setRange(0.001, 1000.0)
         self.height_spin.setValue(default_thickness)
         self.height_spin.setSuffix(unit_suffix)
         self.height_spin.setDecimals(decimals)
-        stock_layout.addRow("Thickness (Z):", self.height_spin)
+        self.height_spin.valueChanged.connect(self.on_dimension_changed)
+        dims_layout.addRow("Thickness (Z):", self.height_spin)
+
+        stock_layout.addLayout(dims_layout)
 
         stock_group.setLayout(stock_layout)
         layout.addWidget(stock_group)
@@ -415,6 +548,20 @@ class NewProjectDialog(QtGui.QDialog):
             machine_info.setWordWrap(True)
             machine_info.setStyleSheet("QLabel { color: #666; font-size: 10px; }")
             layout.addWidget(machine_info)
+            import accessories
+            acc = accessories.load()
+            acc_row = QtGui.QHBoxLayout()
+            self.bitsetter_check = QtGui.QCheckBox("BitSetter installed")
+            self.bitsetter_check.setChecked(acc["bitsetter"])
+            self.bitsetter_check.setToolTip("Tool changes measure each bit on the BitSetter (M6 T#)")
+            self.bitrunner_check = QtGui.QCheckBox("BitRunner installed")
+            self.bitrunner_check.setChecked(acc["bitrunner"])
+            self.bitrunner_check.setToolTip("Router switched on/off by M3/M5; otherwise the G-code "
+                                            "pauses to ask you")
+            acc_row.addWidget(self.bitsetter_check)
+            acc_row.addWidget(self.bitrunner_check)
+            acc_row.addStretch(1)
+            layout.addLayout(acc_row)
 
         # Buttons
         button_box = QtGui.QDialogButtonBox(
@@ -425,7 +572,48 @@ class NewProjectDialog(QtGui.QDialog):
         layout.addWidget(button_box)
 
         self.setLayout(layout)
-        self.resize(500, 520)
+        self.resize(500, 640)
+
+    def on_preset_changed(self, index):
+        """Handle stock preset selection."""
+        if self._updating_units:
+            return
+        # setup_ui selects a preset before the size fields exist; they are
+        # initialised from the same values right after, so skip until then.
+        if not hasattr(self, "height_spin"):
+            return
+        
+        preset_data = self.preset_combo.itemData(index)
+        
+        if preset_data == "last_used":
+            # Load last used dimensions
+            last_used = self.profile_manager.get_last_stock_dimensions()
+            if last_used:
+                self._updating_units = True
+                try:
+                    self.length_spin.setValue(self.units_manager.mm_to_display(last_used["length"]))
+                    self.width_spin.setValue(self.units_manager.mm_to_display(last_used["width"]))
+                    self.height_spin.setValue(self.units_manager.mm_to_display(last_used["height"]))
+                finally:
+                    self._updating_units = False
+        elif preset_data is not None:
+            # Apply preset dimensions (already in mm)
+            length_mm, width_mm, height_mm = preset_data
+            self._updating_units = True
+            try:
+                self.length_spin.setValue(self.units_manager.mm_to_display(length_mm))
+                self.width_spin.setValue(self.units_manager.mm_to_display(width_mm))
+                self.height_spin.setValue(self.units_manager.mm_to_display(height_mm))
+            finally:
+                self._updating_units = False
+
+    def on_dimension_changed(self):
+        """Handle manual dimension change - switch to Custom preset."""
+        if not self._updating_units:
+            # User manually changed dimensions, switch to Custom
+            self.preset_combo.blockSignals(True)
+            self.preset_combo.setCurrentIndex(0)  # Custom
+            self.preset_combo.blockSignals(False)
 
     def on_units_changed(self, checked):
         """Handle units toggle - convert existing values."""
@@ -474,6 +662,24 @@ class NewProjectDialog(QtGui.QDialog):
         finally:
             self._updating_units = False
 
+    def on_router_changed(self, index):
+        """Show the dial table / speed control note for the chosen router."""
+        router = feeds_speeds.get_router(self.router_combo.currentData())
+        dials = router.get("dials")
+        if dials:
+            table = ", ".join("{}={:,}".format(k, v) for k, v in dials.items())
+            text = "Manual speed dial (RPM): " + table
+        else:
+            text = "Spindle speed is set by G-code ({:,}-{:,} RPM).".format(router["rpm_min"], router["rpm_max"])
+        self.router_info.setText(text)
+
+    def get_material_router(self):
+        """Return (material_id, router_id) and remember them as last used."""
+        material_id = self.material_combo.currentData()
+        router_id = self.router_combo.currentData()
+        feeds_speeds.save_last_choice(material_id, router_id)
+        return material_id, router_id
+
     def get_project_type(self):
         """Return the selected project type."""
         if self.radio_2d.isChecked():
@@ -486,11 +692,19 @@ class NewProjectDialog(QtGui.QDialog):
 
     def get_stock_dimensions(self):
         """Return the stock dimensions as a dict in mm (internal units)."""
-        return {
+        dims = {
             "length": self.units_manager.display_to_mm(self.length_spin.value()),
             "width": self.units_manager.display_to_mm(self.width_spin.value()),
             "height": self.units_manager.display_to_mm(self.height_spin.value()),
         }
+        
+        # Save as last used
+        self.profile_manager.save_last_stock_dimensions(dims)
+        if hasattr(self, "bitsetter_check"):
+            import accessories
+            accessories.save(self.bitsetter_check.isChecked(), self.bitrunner_check.isChecked())
+        
+        return dims
 
 
 # Register the command

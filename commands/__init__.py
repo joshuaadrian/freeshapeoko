@@ -9,14 +9,68 @@ This module provides all the commands available in the FreeShapeoko workbench.
 # Import all command modules to register them with FreeCAD
 # These imports must succeed for the workbench to function
 try:
+    import commands.task_dock
     import commands.new_project
     import commands.new_shapeoko_job
     import commands.stub_commands
+    import commands.machine_panel
     import commands.machine_settings
+    import commands.import_artwork
+    import commands.c2d_command
+    import commands.contour_wizard
+    import commands.pocket_wizard
+    import commands.drilling_wizard
+    import commands.vcarve_wizard
+    import commands.advanced_wizards
+    import commands.relief_wizard
+    import commands.draw_tools
+    import commands.post_settings_dialog
+    import commands.tiled_post
+    import commands.post_gcode
+    import commands.simulate
+    import commands.rotary_setup
+    import commands.workflow_panel
+    import commands.share_settings
+    import commands.tool_wear_dialog
+    import commands.toolbar_visibility
+    import commands.update_command
 except Exception as e:
     import FreeCAD as App
     App.Console.PrintError(f"Failed to import FreeShapeoko commands: {e}\n")
     raise
+
+
+def get_draw_commands():
+    """Draw toolbar / submenu (Carbide Create 'Create Vectors' tools)."""
+    return [
+        "FreeShapeoko_DrawRect",
+        "FreeShapeoko_DrawCircle",
+        "FreeShapeoko_DrawEllipse",
+        "FreeShapeoko_DrawPolygon",
+        "FreeShapeoko_DrawStar",
+        "FreeShapeoko_DrawPolyline",
+        "FreeShapeoko_DrawArc",
+        "FreeShapeoko_AddText",
+        "FreeShapeoko_TextOnPath",
+        "Separator",
+        "FreeShapeoko_DrawSketch",
+        "FreeShapeoko_EditShape",
+    ]
+
+
+def get_edit_commands():
+    """Edit toolbar / submenu (Carbide Create 'Edit / Transform' tools)."""
+    return [
+        "FreeShapeoko_Move",
+        "FreeShapeoko_Rotate",
+        "FreeShapeoko_Mirror",
+        "FreeShapeoko_Align",
+        "FreeShapeoko_Offset",
+        "FreeShapeoko_Array",
+        "Separator",
+        "FreeShapeoko_Join",
+        "FreeShapeoko_Boolean",
+    ]
 
 
 def get_toolbar_commands():
@@ -24,15 +78,36 @@ def get_toolbar_commands():
     Return list of command names for the toolbar.
     """
     return [
+        "FreeShapeoko_Workflow",
         "FreeShapeoko_NewProject",
         "FreeShapeoko_NewJob",
         "Separator",
+        "FreeShapeoko_ImportArtwork",
+        "FreeShapeoko_ImportC2D",
+        "FreeShapeoko_TraceImage",
+        "FreeShapeoko_Contour",
+        "FreeShapeoko_Pocket",
+        "FreeShapeoko_Adaptive",
+        "FreeShapeoko_Drilling",
         "FreeShapeoko_VCarveWizard",
-        "FreeShapeoko_PocketWizard",
+        "FreeShapeoko_FlatVCarve",
+        "FreeShapeoko_Chamfer",
+        "FreeShapeoko_Texture",
+        "FreeShapeoko_AddText",
+        "FreeShapeoko_TextOnPath",
+        "Separator",
+        "FreeShapeoko_Relief",
         "FreeShapeoko_3DRoughWizard",
         "FreeShapeoko_3DFinishWizard",
         "Separator",
+        "FreeShapeoko_RotarySetup",
+        "FreeShapeoko_Simulate",
+        "FreeShapeoko_PostGcode",
+        "FreeShapeoko_PostSettings",
+        "Separator",
         "FreeShapeoko_MachineControl",
+        "Separator",
+        "FreeShapeoko_CheckUpdates",
     ]
 
 
@@ -41,14 +116,43 @@ def get_menu_commands():
     Return list of command names for the menu.
     """
     return [
+        "FreeShapeoko_Workflow",
         "FreeShapeoko_NewProject",
         "FreeShapeoko_NewJob",
         "FreeShapeoko_ManageProfiles",
+        "FreeShapeoko_ShareSettings",
+        "FreeShapeoko_ToolWear",
         "Separator",
-        ["V-Carve Wizard (Coming Soon)", "FreeShapeoko_VCarveWizard"],
-        ["Pocket Wizard (Coming Soon)", "FreeShapeoko_PocketWizard"],
-        ["3D Rough Wizard (Coming Soon)", "FreeShapeoko_3DRoughWizard"],
-        ["3D Finish Wizard (Coming Soon)", "FreeShapeoko_3DFinishWizard"],
+        "FreeShapeoko_ImportArtwork",
+        "FreeShapeoko_ImportC2D",
+        "FreeShapeoko_TraceImage",
+        "FreeShapeoko_Contour",
+        "FreeShapeoko_Pocket",
+        "FreeShapeoko_Adaptive",
+        "FreeShapeoko_Drilling",
+        "FreeShapeoko_VCarveWizard",
+        "FreeShapeoko_FlatVCarve",
+        "FreeShapeoko_Chamfer",
+        "FreeShapeoko_Texture",
+        "FreeShapeoko_AddText",
+        "FreeShapeoko_TextOnPath",
         "Separator",
-        ["Machine Control (Coming Soon)", "FreeShapeoko_MachineControl"],
+        "FreeShapeoko_Relief",
+        "FreeShapeoko_3DRoughWizard",
+        "FreeShapeoko_3DFinishWizard",
+        "Separator",
+        "FreeShapeoko_RotarySetup",
+        "FreeShapeoko_Simulate",
+        "FreeShapeoko_PostGcode",
+        "FreeShapeoko_PostSettings",
+        "FreeShapeoko_TiledPost",
+        "Separator",
+        "FreeShapeoko_ToggleToolbars",
+        "FreeShapeoko_WizardsInTaskPanel",
+        "Separator",
+        "FreeShapeoko_MachineControl",
+        "Separator",
+        "FreeShapeoko_CheckUpdates",
+        "FreeShapeoko_AutoCheckUpdates",
+        "FreeShapeoko_About",
     ]

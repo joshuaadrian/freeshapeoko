@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>FreeShapeoko Align</title>
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <polyline points="10,8 10,56" fill="none" stroke="#4a5cc8" stroke-width="5" />
+    <rect x="14" y="10" width="40" height="12" rx="2" fill="#dde2f8" stroke="#2b3642" stroke-width="4" />
+    <rect x="14" y="26" width="28" height="12" rx="2" fill="#dde2f8" stroke="#2b3642" stroke-width="4" />
+    <rect x="14" y="42" width="46" height="12" rx="2" fill="#dde2f8" stroke="#2b3642" stroke-width="4" />
+  </g>
+</svg>

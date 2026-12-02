@@ -25,6 +25,7 @@ class PreferencesManager:
             "use_light_theme": True,  # Default: light theme on
             "previous_stylesheet": None,  # Store previous StyleSheet value
             "previous_theme_colors": None,  # Store previous 3D view colors
+            "simplified_toolbars": True,  # Default: show only FreeShapeoko toolbars
         }
         self._loaded = False
         self._previous_palette = None  # Store previous QPalette for restoration
@@ -395,6 +396,47 @@ class PreferencesManager:
                 App.Console.PrintLog(f"FreeShapeoko: Could not restore AutoloadModule: {e}\n")
             except:
                 pass
+    
+    def get_last_material(self):
+        """Last material chosen in the New Project dialog (id)."""
+        self.load()
+        return self._preferences.get("last_material") or "softwood"
+
+    def set_last_material(self, material_id):
+        self.load()
+        self._preferences["last_material"] = material_id
+        self.save()
+
+    def get_last_router(self):
+        """Last router/spindle chosen in the New Project dialog (id)."""
+        self.load()
+        return self._preferences.get("last_router") or "carbide_compact_router"
+
+    def set_last_router(self, router_id):
+        self.load()
+        self._preferences["last_router"] = router_id
+        self.save()
+
+    def get_last_font_file(self):
+        """Last font file chosen in the Add Text wizard."""
+        self.load()
+        return self._preferences.get("last_font_file") or ""
+
+    def set_last_font_file(self, path):
+        self.load()
+        self._preferences["last_font_file"] = path or ""
+        self.save()
+
+    def get_simplified_toolbars(self):
+        """Check if simplified toolbar mode is enabled."""
+        self.load()
+        return self._preferences.get("simplified_toolbars", True)
+    
+    def set_simplified_toolbars(self, enabled):
+        """Enable or disable simplified toolbar mode."""
+        self.load()
+        self._preferences["simplified_toolbars"] = enabled
+        self.save()
 
 
 # Global instance

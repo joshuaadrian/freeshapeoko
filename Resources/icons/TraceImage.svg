@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>FreeShapeoko Trace Image</title>
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <rect x="4" y="8" width="38" height="34" rx="3" fill="#f8f9fa" stroke="#2b3642" stroke-width="3" />
+    <path d="M8,38 L18,24 L26,32 L31,26 L38,38 Z" fill="#5b6672" stroke="none" />
+    <circle cx="32" cy="17" r="4" fill="#5b6672" />
+    <path d="M24,58 L34,44 L42,52 L47,46 L58,58 Z" fill="none" stroke="#2a9a57" stroke-width="3.5" />
+    <path d="M40,34 L52,40" fill="none" stroke="#2b3642" stroke-width="2.5" stroke-dasharray="3 3" />
+  </g>
+</svg>

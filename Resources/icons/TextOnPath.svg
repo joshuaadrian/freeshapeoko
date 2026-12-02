@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>FreeShapeoko Text on Path</title>
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <path d="M6,54 C14,22 50,22 58,54" fill="none" stroke="#2a9a57" stroke-width="3.5" stroke-dasharray="5 4" />
+    <path d="M8,40 L13,24 L18,38 M10,34 L16,32" fill="none" stroke="#2b3642" stroke-width="3.5" transform="rotate(-28 13 32)" />
+    <path d="M26,24 L26,10 L32,10 C37,10 37,17 32,17 L26,17 M32,17 C38,17 38,24 32,24 Z" fill="none" stroke="#2b3642" stroke-width="3.5" />
+    <path d="M52,22 C48,18 42,20 42,26 C42,32 48,34 52,30" fill="none" stroke="#2b3642" stroke-width="3.5" transform="rotate(28 47 26)" />
+  </g>
+</svg>

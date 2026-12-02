@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>FreeShapeoko DrawSketch</title>
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <rect x="6" y="6" width="42" height="42" rx="3" fill="#d2eef1" stroke="#2b3642" stroke-width="4" />
+    <polyline points="16,6 16,48" fill="none" stroke="#1498a6" stroke-width="2" opacity="0.45"/>
+    <polyline points="26,6 26,48" fill="none" stroke="#1498a6" stroke-width="2" opacity="0.45"/>
+    <polyline points="36,6 36,48" fill="none" stroke="#1498a6" stroke-width="2" opacity="0.45"/>
+    <polyline points="6,16 48,16" fill="none" stroke="#1498a6" stroke-width="2" opacity="0.45"/>
+    <polyline points="6,26 48,26" fill="none" stroke="#1498a6" stroke-width="2" opacity="0.45"/>
+    <polyline points="6,36 48,36" fill="none" stroke="#1498a6" stroke-width="2" opacity="0.45"/>
+    <g transform="translate(50 54) rotate(215)"><path d="M0 0 L4.4 9.2 L-4.4 9.2 Z" fill="#1498a6" stroke="#2b3642" stroke-width="3" />
+    <rect x="-4.4" y="9.2" width="8.8" height="18" rx="1.2" fill="#f1f3f5" stroke="#2b3642" stroke-width="3" />
+    <rect x="-4.4" y="19.1" width="8.8" height="3.2" rx="0" fill="#1498a6" stroke="none" stroke-width="0" />
+    <rect x="-4.4" y="27.2" width="8.8" height="6.8" rx="1.6" fill="#e8a0a8" stroke="#2b3642" stroke-width="3" />
+    </g>
+  </g>
+</svg>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>FreeShapeoko DrawRect</title>
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <polygon points="12,16 52,16 52,48 12,48" fill="#d2eef1" stroke="#2b3642" stroke-width="4" />
+    <circle cx="12" cy="16" r="3.6" fill="#ffffff" stroke="#2b3642" stroke-width="3" />
+    <circle cx="52" cy="16" r="3.6" fill="#ffffff" stroke="#2b3642" stroke-width="3" />
+    <circle cx="52" cy="48" r="3.6" fill="#ffffff" stroke="#2b3642" stroke-width="3" />
+    <circle cx="12" cy="48" r="3.6" fill="#ffffff" stroke="#2b3642" stroke-width="3" />
+  </g>
+</svg>
