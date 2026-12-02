@@ -1,8 +1,9 @@
-"""Tiled machining: split posted G-code into bands along Y for parts longer than the bed.
+"""Tiled machining: split posted G-code into tiles for parts bigger than the bed.
 
-Each tile keeps only the cutting that falls inside its Y band (with optional overlap), shifted so
-the band starts at Y=0. Between tiles you slide the board toward the back by the tile pitch and
-re-zero Y on the same edge, then run the next file. Pure Python, no FreeCAD needed.
+Tiles are bands along Y (long parts), bands along X (wide parts), or a grid of both. Each tile
+keeps only the cutting that falls inside its rectangle (with optional overlap), shifted so the
+tile starts at X0 / Y0. Between tiles you slide the board by the pitch and re-zero the tiled
+axis (or axes) on the same edge, then run the next file. Pure Python, no FreeCAD needed.
 
 Supports absolute (G90) XY-plane G-code from the FreeShapeoko GRBL post: G0/G1/G2/G3 with I/J
 centre offsets. Arcs are cut into short lines so they can be clipped at band edges. Moves that
@@ -28,6 +29,17 @@ def plan_tiles(length_y, tile_len, overlap=0.0):
     pitch = tile_len - overlap
     n = int(math.ceil((length_y - tile_len) / pitch - 1e-9)) + 1
     return [(i * pitch, i * pitch + tile_len) for i in range(n)]
+
+
+def plan_grid(length_x, length_y, tile_x=None, tile_y=None, overlap=0.0, axis="Y"):
+    """Tiles as [((x0, x1) or None, (y0, y1) or None)]; None = that axis is not split.
+    axis: 'Y' (bands along Y), 'X' (bands along X) or 'XY' (grid, row by row from the front-left)."""
+    axis = (axis or "Y").upper()
+    if axis not in ("X", "Y", "XY"):
+        raise ValueError("Tile axis must be X, Y or XY")
+    xs = plan_tiles(length_x, tile_x, overlap) if "X" in axis else [None]
+    ys = plan_tiles(length_y, tile_y, overlap) if "Y" in axis else [None]
+    return [(xb, yb) for yb in ys for xb in xs]
 
 
 def _split_comment(line):
@@ -70,17 +82,19 @@ def _arc_points(p, q, i, j, cw, seg):
     return pts
 
 
-def _clip(p, q, y0, y1, eps=1e-9):
-    """Part of segment p->q with y0 <= y <= y1, as (a, b) or None."""
-    dy = q[1] - p[1]
+def _clip(p, q, y0, y1, eps=1e-9, x0=None, x1=None):
+    """Part of segment p->q inside y0 <= y <= y1 (and x0 <= x <= x1 when given), as (a, b) or None."""
     t0, t1 = 0.0, 1.0
-    if abs(dy) < eps:
-        if p[1] < y0 - eps or p[1] > y1 + eps:
-            return None
-    else:
-        ta, tb = (y0 - p[1]) / dy, (y1 - p[1]) / dy
-        lo, hi = min(ta, tb), max(ta, tb)
-        t0, t1 = max(t0, lo), min(t1, hi)
+    for k, lo, hi in ((1, y0, y1), (0, x0, x1)):
+        if lo is None:
+            continue
+        d = q[k] - p[k]
+        if abs(d) < eps:
+            if p[k] < lo - eps or p[k] > hi + eps:
+                return None
+            continue
+        ta, tb = (lo - p[k]) / d, (hi - p[k]) / d
+        t0, t1 = max(t0, min(ta, tb)), min(t1, max(ta, tb))
         if t0 > t1 + eps:
             return None
     lerp = lambda t: tuple(p[k] + (q[k] - p[k]) * t for k in range(3))
@@ -88,8 +102,14 @@ def _clip(p, q, y0, y1, eps=1e-9):
 
 
 def split_gcode(gcode, bands, y_origin=0.0, overlap_note="", seg_mm=ARC_SEG_MM):
-    """Return one G-code string per band. Band and y_origin values are in the file's units
+    """Return one G-code string per Y band. Band and y_origin values are in the file's units
     (G20 inch / G21 mm); y_origin is the Y of the band origin (usually the stock's front edge)."""
+    return split_gcode_tiles(gcode, [(None, b) for b in bands], (0.0, y_origin), overlap_note, seg_mm)
+
+
+def split_gcode_tiles(gcode, tiles, origin=(0.0, 0.0), overlap_note="", seg_mm=ARC_SEG_MM):
+    """One G-code string per tile ((x0, x1) or None, (y0, y1) or None) from plan_grid().
+    origin: (x, y) of the part's front-left corner in the file's units."""
     lines = gcode.splitlines()
     inch = any(re.match(r"^\s*(N\d+\s+)?G20\b", l) for l in lines)
     seg = seg_mm / 25.4 if inch else seg_mm
@@ -100,8 +120,14 @@ def split_gcode(gcode, bands, y_origin=0.0, overlap_note="", seg_mm=ARC_SEG_MM):
     approach = 0.04 if inch else 1.0      # rapid down to this far above the stock top (Z0)
     fmt = lambda v: ("%." + str(dec) + "f") % (0.0 if abs(v) < 0.5 * 10 ** -dec else v)
     outs = []
-    for n, (b0, b1) in enumerate(bands):
-        y0, y1 = b0 + y_origin, b1 + y_origin
+    big = 1e12
+    xs_all = sorted({t[0] for t in tiles if t[0] is not None})
+    ys_all = sorted({t[1] for t in tiles if t[1] is not None})
+    for n, (xb, yb) in enumerate(tiles):
+        y0, y1 = (yb[0] + origin[1], yb[1] + origin[1]) if yb is not None else (-big, big)
+        cx0, cx1 = (xb[0] + origin[0], xb[1] + origin[0]) if xb is not None else (None, None)
+        sx = cx0 if xb is not None else 0.0     # shift so the tile starts at X0 / Y0
+        sy = y0 if yb is not None else 0.0
         out = []
         pos = [None, None, None]      # logical (original) position
         emitted = None                # position the machine is really at (original coords)
@@ -112,9 +138,9 @@ def split_gcode(gcode, bands, y_origin=0.0, overlap_note="", seg_mm=ARC_SEG_MM):
             nonlocal emitted, emitted_feed
             words = [g]
             if emitted is None or abs(pt[0] - emitted[0]) > 1e-9:
-                words.append("X" + fmt(pt[0]))
+                words.append("X" + fmt(pt[0] - sx))
             if emitted is None or abs(pt[1] - emitted[1]) > 1e-9:
-                words.append("Y" + fmt(pt[1] - y0))
+                words.append("Y" + fmt(pt[1] - sy))
             if emitted is None or abs(pt[2] - emitted[2]) > 1e-9:
                 words.append("Z" + fmt(pt[2]))
             if g == "G1" and f is not None and f != emitted_feed:
@@ -144,12 +170,21 @@ def split_gcode(gcode, bands, y_origin=0.0, overlap_note="", seg_mm=ARC_SEG_MM):
                     emit_move("G1", a, plunge_feed or (feed / 2 if feed else None))
             emit_move("G1", b, f)
 
-        out.append("; Tile %d of %d: Y %s to %s of the part%s" % (
-            n + 1, len(bands), fmt(b0), fmt(b1), overlap_note))
-        out.append("; Set Y zero on the part's Y %s line (each tile: slide the board %s %s toward the "
-                   "front, -Y, and re-zero Y; keep X and Z zero)" % (
-                       fmt(b0), fmt(bands[1][0] - bands[0][0]) if len(bands) > 1 else "0",
-                       "in" if inch else "mm"))
+        unit = "in" if inch else "mm"
+        where, steps = [], []
+        if xb is not None:
+            where.append("X %s to %s" % (fmt(xb[0]), fmt(xb[1])))
+            pitch = xs_all[1][0] - xs_all[0][0] if len(xs_all) > 1 else 0.0
+            steps.append("set X zero on the part's X %s line (slide the board %s %s left, -X, per "
+                         "column)" % (fmt(xb[0]), fmt(pitch), unit))
+        if yb is not None:
+            where.append("Y %s to %s" % (fmt(yb[0]), fmt(yb[1])))
+            pitch = ys_all[1][0] - ys_all[0][0] if len(ys_all) > 1 else 0.0
+            steps.append("set Y zero on the part's Y %s line (slide the board %s %s toward the "
+                         "front, -Y, per row)" % (fmt(yb[0]), fmt(pitch), unit))
+        out.append("; Tile %d of %d: %s of the part%s" % (n + 1, len(tiles), ", ".join(where), overlap_note))
+        out.append("; Before this tile: " + "; ".join(steps) + "; keep Z zero" +
+                   ("" if xb is not None else " and X zero") + ("" if yb is not None else " and Y zero"))
         for raw in lines:
             line = re.sub(r"^N\d+\s*", "", raw.strip())
             code, comment = _split_comment(line)
@@ -198,7 +233,8 @@ def split_gcode(gcode, bands, y_origin=0.0, overlap_note="", seg_mm=ARC_SEG_MM):
                         abs(emitted[0] - q[0]) < 1e-9 and abs(emitted[1] - q[1]) < 1e-9:
                     emit_move("G0", q)                      # raising in place is always safe
                 elif emitted is not None and max(abs(p[k] - emitted[k]) for k in range(3)) < 1e-6 \
-                        and y0 - 1e-9 <= q[1] <= y1 + 1e-9 and y0 - 1e-9 <= p[1] <= y1 + 1e-9:
+                        and y0 - 1e-9 <= q[1] <= y1 + 1e-9 and y0 - 1e-9 <= p[1] <= y1 + 1e-9 \
+                        and (cx0 is None or (cx0 - 1e-9 <= min(p[0], q[0]) and max(p[0], q[0]) <= cx1 + 1e-9)):
                     emit_move("G0", q)
                 continue
             if abs(p[0] - q[0]) < 1e-12 and abs(p[1] - q[1]) < 1e-12 and q[2] != p[2]:
@@ -207,7 +243,7 @@ def split_gcode(gcode, bands, y_origin=0.0, overlap_note="", seg_mm=ARC_SEG_MM):
             pts = _arc_points(p, q, ij["I"], ij["J"], mode == 2, seg) if mode in (2, 3) else [q]
             a = p
             for b in pts:
-                c = _clip(a, b, y0, y1)
+                c = _clip(a, b, y0, y1, x0=cx0, x1=cx1)
                 if c is not None:
                     cut_to(c[0], c[1], feed)
                 a = b
@@ -239,17 +275,23 @@ def posted_gcode(job, settings=None):
     return "".join(g for _sp, g in data)
 
 
-def tile_job(job, tile_len_mm, overlap_mm, base_path, settings=None):
-    """Post `job`, split along Y and write one file per tile. Returns the written paths."""
+def tile_job(job, tile_len_mm, overlap_mm, base_path, settings=None, axis="Y", tile_x_mm=None):
+    """Post `job`, split into tiles (axis 'Y', 'X' or 'XY') and write one file per tile.
+    tile_len_mm is the Y tile length (or the X one for axis 'X'); tile_x_mm the X tile length
+    for a grid. Returns the written paths."""
     import post_settings
     settings = settings or post_settings.load()
     gcode = posted_gcode(job, settings)
     imperial = post_settings.job_is_imperial(job)
     k = 1 / 25.4 if imperial else 1.0
     bb = job.Stock.Shape.BoundBox
-    bands = plan_tiles(bb.YLength * k, tile_len_mm * k, overlap_mm * k)
+    axis = (axis or "Y").upper()
+    tx = (tile_x_mm if axis == "XY" else tile_len_mm) if "X" in axis else None
+    ty = tile_len_mm if "Y" in axis else None
+    tiles = plan_grid(bb.XLength * k, bb.YLength * k, tx * k if tx else None, ty * k if ty else None,
+                      overlap_mm * k, axis)
     note = (", overlap %.3g %s" % (overlap_mm * k, "in" if imperial else "mm")) if overlap_mm > 0 else ""
-    parts = split_gcode(gcode, bands, y_origin=bb.YMin * k, overlap_note=note)
+    parts = split_gcode_tiles(gcode, tiles, (bb.XMin * k, bb.YMin * k), overlap_note=note)
     paths = tile_file_names(base_path, len(parts))
     for path, text in zip(paths, parts):
         with open(path, "w") as f:

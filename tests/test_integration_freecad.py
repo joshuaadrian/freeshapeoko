@@ -2096,6 +2096,19 @@ class TestPostSettings(unittest.TestCase):
             zs = [float(v) for v in re.findall(r"Z(-?\d+(?:\.\d+)?)", text)]
             self.assertGreaterEqual(min(zs), full_min_z - 1e-4)
 
+        grid = tiling.tile_job(self.job, 60.0, 0.0, os.path.join(self.test_dir, "grid.nc"),
+                               dict(ps.DEFAULTS), axis="XY", tile_x_mm=60.0)
+        self.assertEqual(len(grid), 4)                 # 100 x 100 stock in 60 mm tiles: 2 x 2
+        for p in grid:
+            text = open(p).read()
+            for ax in "XY":
+                vals = [float(v) for v in re.findall(ax + r"(-?\d+(?:\.\d+)?)", text.split("\n", 2)[2])]
+                self.assertTrue(not vals or (min(vals) >= -1e-4 and max(vals) <= 60.0 + 1e-4), (p, ax))
+            self.assertIn("set X zero", text)
+            self.assertIn("set Y zero", text)
+        xs = tiling.tile_job(self.job, 50.0, 0.0, os.path.join(self.test_dir, "wide.nc"), dict(ps.DEFAULTS), axis="X")
+        self.assertEqual(len(xs), 2)
+
 
 @unittest.skipUnless(FREECAD_AVAILABLE, "FreeCAD not available")
 class TestVCarveWizard(unittest.TestCase):

@@ -291,6 +291,12 @@ try:
         td.tile.setValue(td.um.mm_to_display(40.0))
         P("TILEDLG", td.info.text(), td.values_mm())
         assert td.info.text().startswith("3 tile(s)")
+        td.axis.setCurrentIndex(td.axis.findData("XY"))
+        td.tile_x.setValue(td.um.mm_to_display(60.0))
+        P("TILEDLG grid", td.info.text(), td.tile_x.isVisible() or not td.isVisible())
+        assert td.info.text().startswith("6 tile(s)")       # 2 columns x 3 rows
+        td.axis.setCurrentIndex(td.axis.findData("X"))
+        assert td.info.text().startswith("2 tile(s)") and abs(td.values_mm()[0] - 60.0) < 0.01
         exceptions = [l for l in open("/tmp/fsgui5.out") if "Traceback" in l or "Error" in l]
         P("WIZ exceptions:", exceptions or "none")
         P("WOK")

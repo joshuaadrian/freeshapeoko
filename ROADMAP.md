@@ -379,7 +379,7 @@ a real Shapeoko.
 
 #### Advanced CAM
 - [ ] 4th axis support (rotary)
-- [x] Tiled machining (larger-than-bed projects) ✅ (Tiled Post: splits posted G-code into Y bands with overlap, one file per tile, re-zero Y between tiles; X tiling and registration pins not done)
+- [x] Tiled machining (larger-than-bed projects) ✅ (Tiled Post: splits posted G-code into Y bands, X bands or an X×Y grid with overlap, one file per tile, each headed with which axis to re-zero; registration pins not done)
 - [ ] Vectric V-carve import/compatibility
 
 #### Integration

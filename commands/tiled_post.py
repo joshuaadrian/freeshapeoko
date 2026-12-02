@@ -1,4 +1,5 @@
-"""Tiled Post: post the active Job and split it into Y bands for parts longer than the bed."""
+"""Tiled Post: post the active Job and split it into tiles (Y bands, X bands or a grid) for parts
+bigger than the bed."""
 
 import os
 import sys
@@ -17,12 +18,17 @@ import tiling
 from units_manager import get_units_manager
 
 
-def _bed_y_mm():
+def _bed_mm(axis="y"):
     try:
         import machine_profiles
-        return float(machine_profiles.get_profile_manager().get_active_profile().work_area_y)
+        p = machine_profiles.get_profile_manager().get_active_profile()
+        return float(getattr(p, "work_area_" + axis))
     except Exception:
         return 400.0
+
+
+def _bed_y_mm():
+    return _bed_mm("y")
 
 
 class TiledPostDialog(QtGui.QDialog):
@@ -32,28 +38,42 @@ class TiledPostDialog(QtGui.QDialog):
         self.job = job
         self.um = get_units_manager()
         self.stock_y = job.Stock.Shape.BoundBox.YLength
+        self.stock_x = job.Stock.Shape.BoundBox.XLength
         lay = QtGui.QVBoxLayout(self)
         intro = QtGui.QLabel(
-            "Splits the job into bands along Y. Run tile 1, slide the board toward the front (-Y) "
-            "by the pitch, set Y zero again at the same machine spot, run tile 2, and so on. X and Z "
-            "zero stay the same. Uses your Post Settings.")
+            "Splits the job into tiles. Run tile 1, slide the board by the pitch (toward the front for Y "
+            "bands, to the left for X bands), set that axis's zero again at the same machine spot, run "
+            "tile 2, and so on. Z zero (and the other axis) stay the same. Each file starts with what to "
+            "do before it. Uses your Post Settings.")
         intro.setWordWrap(True)
         lay.addWidget(intro)
         form = QtGui.QFormLayout()
+        self.form = form
         lay.addLayout(form)
         unit = self.um.get_unit_label().strip()
+        self.axis = QtGui.QComboBox()
+        self.axis.addItem("Along Y (long parts)", "Y")
+        self.axis.addItem("Along X (wide parts)", "X")
+        self.axis.addItem("Grid (X and Y)", "XY")
+        self.axis.currentIndexChanged.connect(self._update)
         self.tile = QtGui.QDoubleSpinBox()
+        self.tile_x = QtGui.QDoubleSpinBox()
         self.overlap = QtGui.QDoubleSpinBox()
-        for s in (self.tile, self.overlap):
+        for s in (self.tile, self.tile_x, self.overlap):
             s.setDecimals(4)
             s.setRange(0.0, 10000.0)
             s.setSuffix(" " + unit)
             s.valueChanged.connect(self._update)
         self.tile.setValue(self.um.mm_to_display(min(_bed_y_mm() - 25.0, self.stock_y)))
-        self.tile.setToolTip("Length of each band along Y; keep it under your machine's Y travel")
-        self.overlap.setToolTip("Cut this much of the previous band again so seams blend")
-        form.addRow("Part length (Y):", QtGui.QLabel("%.3f %s" % (self.um.mm_to_display(self.stock_y), unit)))
+        self.tile_x.setValue(self.um.mm_to_display(min(_bed_mm("x") - 25.0, self.stock_x)))
+        self.tile.setToolTip("Length of each tile along Y; keep it under your machine's Y travel")
+        self.tile_x.setToolTip("Width of each tile along X; keep it under your machine's X travel")
+        self.overlap.setToolTip("Cut this much of the previous tile again so seams blend")
+        form.addRow("Split:", self.axis)
+        form.addRow("Part size (X x Y):", QtGui.QLabel("%.3f x %.3f %s" % (
+            self.um.mm_to_display(self.stock_x), self.um.mm_to_display(self.stock_y), unit)))
         form.addRow("Tile length (Y):", self.tile)
+        form.addRow("Tile width (X):", self.tile_x)
         form.addRow("Overlap:", self.overlap)
         self.info = QtGui.QLabel("")
         form.addRow(self.info)
@@ -64,14 +84,31 @@ class TiledPostDialog(QtGui.QDialog):
         self._update()
 
     def values_mm(self):
-        return self.um.display_to_mm(self.tile.value()), self.um.display_to_mm(self.overlap.value())
+        """(main tile length, overlap) - Y length, or the X width when splitting along X only."""
+        main = self.tile_x if self.axis.currentData() == "X" else self.tile
+        return self.um.display_to_mm(main.value()), self.um.display_to_mm(self.overlap.value())
+
+    def tile_x_mm(self):
+        return self.um.display_to_mm(self.tile_x.value())
+
+    def _set_row(self, w, visible):
+        lab = self.form.labelForField(w)
+        for x in (w, lab):
+            if x is not None:
+                x.setVisible(visible)
 
     def _update(self, *_a):
-        t, o = self.values_mm()
+        axis = self.axis.currentData() or "Y"
+        self._set_row(self.tile, "Y" in axis)
+        self._set_row(self.tile_x, "X" in axis)
+        o = self.um.display_to_mm(self.overlap.value())
+        ty = self.um.display_to_mm(self.tile.value()) if "Y" in axis else None
+        tx = self.tile_x_mm() if "X" in axis else None
         try:
-            bands = tiling.plan_tiles(self.stock_y, t, o)
+            tiles = tiling.plan_grid(self.stock_x, self.stock_y, tx, ty, o, axis)
+            pitch = (ty if ty is not None else tx) - o
             self.info.setText("%d tile(s), pitch %.3f %s" % (
-                len(bands), self.um.mm_to_display(t - o), self.um.get_unit_label().strip()))
+                len(tiles), self.um.mm_to_display(pitch), self.um.get_unit_label().strip()))
         except ValueError as e:
             self.info.setText(str(e))
 
@@ -91,7 +128,7 @@ class TiledPostCommand:
     def GetResources(self):
         return {"Pixmap": freeshapeoko_path.resource_path("Resources", "icons", "FreeShapeoko.svg"),
                 "MenuText": "Tiled Post (larger than bed)...",
-                "ToolTip": "Post the job as several files, one per Y band, for parts longer than the bed"}
+                "ToolTip": "Post the job as several files (Y bands, X bands or a grid) for parts bigger than the bed"}
 
     def IsActive(self):
         return App.ActiveDocument is not None
@@ -105,6 +142,7 @@ class TiledPostCommand:
         if not d.exec_():
             return
         tile, overlap = d.values_mm()
+        axis = d.axis.currentData() or "Y"
         settings = post_settings.load()
         ext = settings.get("extension", ".nc")
         default = os.path.join(os.path.dirname(job.Document.FileName or os.path.expanduser("~")),
@@ -114,7 +152,7 @@ class TiledPostCommand:
         if not path:
             return
         try:
-            paths = tiling.tile_job(job, tile, overlap, path, settings)
+            paths = tiling.tile_job(job, tile, overlap, path, settings, axis=axis, tile_x_mm=d.tile_x_mm())
         except Exception as e:
             App.Console.PrintError("FreeShapeoko tiled post: %s\n" % e)
             QtGui.QMessageBox.critical(None, "Tiled Post", "Could not create tiles:\n%s" % e)

@@ -108,6 +108,53 @@ M30
         with self.assertRaises(ValueError):
             tiling.split_gcode("G91\nG1 X1 Y1 Z-1 F100\n", [(0, 10)])
 
+    def test_plan_grid(self):
+        self.assertEqual(tiling.plan_grid(250, 80, 100, None, 0, "X"),
+                         [((0, 100), None), ((100, 200), None), ((200, 300), None)])
+        g = tiling.plan_grid(150, 150, 100, 100, 10, "XY")
+        self.assertEqual(len(g), 4)
+        self.assertEqual(g[0], ((0, 100), (0, 100)))
+        self.assertEqual(g[1], ((90, 190), (0, 100)))      # row by row, X first
+        self.assertEqual(g[2], ((0, 100), (90, 190)))
+        with self.assertRaises(ValueError):
+            tiling.plan_grid(10, 10, 5, 5, 0, "Z")
+
+    def _cut_length(self, text, sx=0.0, sy=0.0):
+        mv = [m for m in moves(text)]
+        total, prev = 0.0, None
+        for m in mv:
+            if prev is not None and m[0] == "G1" and m[3] == -1 and prev[3] == -1:
+                total += ((m[1] - prev[1]) ** 2 + (m[2] - prev[2]) ** 2) ** 0.5
+            prev = m
+        return total
+
+    def test_split_along_x_and_grid(self):
+        # zig-zag 10..90 in X at Y 5..95: cut length 90 + 10 + 90 + 80 = 270
+        src = SRC.replace("G1 X20.0000", "G1 X90.0000")
+        full = self._cut_length(src)
+        for axis, tiles in (("X", tiling.plan_grid(100, 100, 40, None, 0, "X")),
+                            ("XY", tiling.plan_grid(100, 100, 40, 40, 0, "XY"))):
+            parts = tiling.split_gcode_tiles(src, tiles)
+            self.assertEqual(len(parts), len(tiles))
+            total = 0.0
+            for text, (xb, yb) in zip(parts, tiles):
+                mv = moves(text)
+                for m in mv:
+                    if m[0] == "G1" and m[3] == -1:
+                        self.assertTrue(-1e-6 <= m[1] <= (xb[1] - xb[0]) + 1e-6, (axis, m, text))
+                        if yb is not None:
+                            self.assertTrue(-1e-6 <= m[2] <= (yb[1] - yb[0]) + 1e-6, (axis, m))
+                        else:
+                            self.assertTrue(5 - 1e-6 <= m[2] <= 95 + 1e-6)    # Y untouched
+                self.assertIn("set X zero", text)
+                self.assertEqual("set Y zero" in text, yb is not None)
+                total += self._cut_length(text)
+            self.assertAlmostEqual(total, full, 3, axis)
+        # Y-only through the new entry point equals the old one
+        bands = tiling.plan_tiles(100, 40, 0)
+        self.assertEqual(tiling.split_gcode(SRC, bands),
+                         tiling.split_gcode_tiles(SRC, tiling.plan_grid(30, 100, None, 40, 0, "Y")))
+
     def test_names(self):
         self.assertEqual(tiling.tile_file_names("/a/sign.nc", 2), ["/a/sign_tile1of2.nc", "/a/sign_tile2of2.nc"])
 
