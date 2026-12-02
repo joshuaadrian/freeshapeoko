@@ -25,6 +25,7 @@ try:
     import commands.relief_wizard
     import commands.draw_tools
     import commands.select_tool
+    import commands.arrange_tools
     import commands.post_settings_dialog
     import commands.tiled_post
     import commands.post_gcode
@@ -45,6 +46,10 @@ def get_draw_commands():
     """Draw toolbar / submenu (Carbide Create 'Create Vectors' tools)."""
     return [
         "FreeShapeoko_Select",
+        "FreeShapeoko_SnapObjects",
+        "FreeShapeoko_SnapGrid",
+        "FreeShapeoko_SnapGridSize",
+        "Separator",
         "FreeShapeoko_DrawRect",
         "FreeShapeoko_DrawCircle",
         "FreeShapeoko_DrawEllipse",
@@ -72,6 +77,16 @@ def get_edit_commands():
         "Separator",
         "FreeShapeoko_Join",
         "FreeShapeoko_Boolean",
+        "Separator",
+        "FreeShapeoko_AlignLeft",
+        "FreeShapeoko_AlignHCenter",
+        "FreeShapeoko_AlignRight",
+        "FreeShapeoko_AlignTop",
+        "FreeShapeoko_AlignVCenter",
+        "FreeShapeoko_AlignBottom",
+        "FreeShapeoko_DistributeH",
+        "FreeShapeoko_DistributeV",
+        "FreeShapeoko_CenterInStock",
     ]
 
 

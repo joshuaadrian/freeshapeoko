@@ -5,8 +5,10 @@
 * pick - the shape under a point on the stock plane (on its outline, else inside it)
 * move_objects - move shapes in XY: Placement, or AttachmentOffset for attached sketches / text; objects that
   follow a selected object (an offset of it, a mirror, an array) are left to follow
+* box_select - shapes inside a dragged box (window, left to right) or touching it (crossing, right to left)
 * SelectController - press / move / release -> selection and a drag with a live preview; the release is one
-  undoable "Move" transaction that recomputes the document once (toolpaths follow the shape)
+  undoable "Move" transaction that recomputes the document once (toolpaths follow the shape). A press on
+  empty space drags a selection box instead. An optional snapper (snapping.Snapper) adjusts the drag
 
 SPDX-License-Identifier: LGPL-2.1-or-later
 """
@@ -175,6 +177,61 @@ def pick(objs, x, y, tol):
         if h is not None and (best_key is None or h < best_key):
             best, best_key = o, h
     return best
+
+
+def _seg_hits_rect(a, b, x0, y0, x1, y1):
+    """Liang-Barsky: does segment a-b touch the box?"""
+    ax, ay = a
+    dx, dy = b[0] - ax, b[1] - ay
+    t0, t1 = 0.0, 1.0
+    for p, q in ((-dx, ax - x0), (dx, x1 - ax), (-dy, ay - y0), (dy, y1 - ay)):
+        if abs(p) < 1e-15:
+            if q < 0:
+                return False
+            continue
+        t = q / p
+        if p < 0:
+            if t > t1:
+                return False
+            t0 = max(t0, t)
+        else:
+            if t < t0:
+                return False
+            t1 = min(t1, t)
+    return t0 <= t1
+
+
+def touches_box(obj, x0, y0, x1, y1):
+    """True when any part of the shape's outline is in the box, or the box is inside a closed outline."""
+    bb = obj.Shape.BoundBox
+    if bb.XMax < x0 or bb.XMin > x1 or bb.YMax < y0 or bb.YMin > y1:
+        return False
+    for pl in outline_polylines(obj, 0.2):
+        for a, b in zip(pl, pl[1:]):
+            if _seg_hits_rect(a, b, x0, y0, x1, y1):
+                return True
+    cx, cy = 0.5 * (x0 + x1), 0.5 * (y0 + y1)
+    return sum(1 for poly in _closed_polygons(obj, 0.2) if _point_in_polygon(cx, cy, poly)) % 2 == 1
+
+
+def inside_box(obj, x0, y0, x1, y1, tol=1e-6):
+    bb = obj.Shape.BoundBox
+    return bb.XMin >= x0 - tol and bb.XMax <= x1 + tol and bb.YMin >= y0 - tol and bb.YMax <= y1 + tol
+
+
+def box_select(objs, a, b, crossing=False):
+    """Shapes in the box with corners a and b ((x, y) mm): fully inside (window) or touching (crossing)."""
+    x0, x1 = sorted((a[0], b[0]))
+    y0, y1 = sorted((a[1], b[1]))
+    test = touches_box if crossing else inside_box
+    out = []
+    for o in objs:
+        try:
+            if test(o, x0, y0, x1, y1):
+                out.append(o)
+        except Exception:
+            pass
+    return out
 
 
 # ---------------------------------------------------------------------------------------------
@@ -447,11 +504,12 @@ class SelectController:
       on_preview(polylines | None, dx, dy)   live outline while dragging (None clears it)
       on_status(text)
       on_moved(objs, dx, dy)                 after the release committed
+      snapper(moving, others)                a snapping.Snapper (or None) for the shapes being dragged
     """
     DRAG_PX = 4
 
     def __init__(self, doc, get_objects, get_selection, set_selection, tol=None, on_preview=None,
-                 on_status=None, on_moved=None, fmt=None):
+                 on_status=None, on_moved=None, fmt=None, snapper=None):
         self.doc = doc
         self.get_objects = get_objects
         self.get_selection = get_selection
@@ -461,6 +519,7 @@ class SelectController:
         self.on_status = on_status or (lambda *a: None)
         self.on_moved = on_moved or (lambda *a: None)
         self.fmt = fmt or (lambda mm: "%.2f mm" % mm)
+        self.make_snapper = snapper
         self.reset()
 
     def reset(self):
@@ -473,6 +532,10 @@ class SelectController:
         self.was_selected = False
         self.delta = (0.0, 0.0)
         self._lines = []
+        self.boxing = False
+        self.box_crossing = False
+        self.snap_kind = None
+        self._snapper = None
 
     # -- helpers
     def _selected(self):
@@ -496,6 +559,10 @@ class SelectController:
             if not additive:
                 self.set_selection([])
             self.on_status("")
+            # a drag from here draws a selection box
+            self.armed = True
+            self.boxing = True
+            self.press_pt, self.press_xy = pt, xy
             return None
         sel = self._selected()
         self.was_selected = hit in sel
@@ -505,6 +572,10 @@ class SelectController:
         self.press_pt, self.press_xy = pt, xy
         return hit
 
+    def _box_preview(self, pt):
+        a, b = self.press_pt, pt
+        return [[(a.x, a.y), (b.x, a.y), (b.x, b.y), (a.x, b.y), (a.x, a.y)]]
+
     def move(self, pt, xy):
         if not self.armed:
             return
@@ -513,16 +584,61 @@ class SelectController:
                 return
             self.dragging = True
             self._lines = []
-            for o in self._targets():
-                self._lines.extend(outline_polylines(o, 0.2))
+            if not self.boxing:
+                targets = self._targets()
+                for o in targets:
+                    self._lines.extend(outline_polylines(o, 0.2))
+                if self.make_snapper is not None:
+                    names = {o.Name for o in _displaced(targets, self.get_objects())}
+                    others = [o for o in self.get_objects() if o.Name not in names]
+                    try:
+                        self._snapper = self.make_snapper(targets, others)
+                    except Exception:
+                        self._snapper = None
+        if self.boxing:
+            # left to right: window (shapes fully inside); right to left: crossing (shapes it touches)
+            self.box_crossing = xy[0] < self.press_xy[0]
+            self.on_preview(self._box_preview(pt), 0.0, 0.0)
+            self.on_status("Crossing select: shapes the box touches" if self.box_crossing
+                           else "Window select: shapes fully inside the box")
+            return
         dx = _snap(pt.x - self.press_pt.x)
         dy = _snap(pt.y - self.press_pt.y)
+        self.snap_kind, at = None, None
+        if self._snapper is not None:
+            tol = self.tol(xy)
+            dx, dy, self.snap_kind, at = self._snapper.snap(dx, dy, tol)
         self.delta = (dx, dy)
-        self.on_preview([[(x + dx, y + dy) for x, y in pl] for pl in self._lines], dx, dy)
-        self.on_status("Move   dX %s   dY %s" % (self.fmt(dx), self.fmt(dy)))
+        lines = [[(x + dx, y + dy) for x, y in pl] for pl in self._lines]
+        if at is not None:
+            import snapping
+            lines += snapping.marker(at, max(self.tol(xy) * 0.6, 0.2))
+        self.on_preview(lines, dx, dy)
+        extra = ""
+        if self.snap_kind:
+            import snapping
+            extra = "   snap: %s" % snapping.KIND_TEXT.get(self.snap_kind, self.snap_kind)
+        self.on_status("Move   dX %s   dY %s%s" % (self.fmt(dx), self.fmt(dy), extra))
 
     def release(self, pt, xy):
         if not self.armed:
+            return None
+        if self.boxing:
+            if self.dragging:
+                self.move(pt, xy)
+            dragged, crossing, additive, a = self.dragging, self.box_crossing, self.additive, self.press_pt
+            if dragged:
+                self.on_preview(None, 0.0, 0.0)
+            self.reset()
+            if not dragged:
+                return None
+            picked = box_select(self.get_objects(), (a.x, a.y), (pt.x, pt.y), crossing)
+            if additive:
+                sel = self._selected()
+                picked = sel + [o for o in picked if o not in sel]
+            self.set_selection(picked)
+            n = len(picked)
+            self.on_status("%d shape%s selected" % (n, "" if n == 1 else "s"))
             return None
         if self.dragging:
             self.move(pt, xy)

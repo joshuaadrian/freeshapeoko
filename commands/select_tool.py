@@ -3,8 +3,11 @@
 Works like Carbide Create's pointer: with the tool on, in the Top view, a click picks the drawn shape under
 the cursor (sketches, text, Text on Path, traces, imported vectors; never the stock or toolpaths),
 Shift / Cmd-click adds or removes shapes, a click on empty space clears the selection, and press-drag moves
-the selected shapes with a live outline. The release is one undoable "Move" and the toolpaths that use the
-shapes recompute once. Arrow keys nudge the selection (Shift = 10x). Esc, or choosing another tool, turns
+the selected shapes with a live outline. A drag that starts on empty space draws a selection box: left to
+right picks the shapes fully inside it (window), right to left the shapes it touches (crossing). While
+dragging, shapes snap to other shapes' endpoints, midpoints and centres and to the stock, and to the grid
+when grid snap is on (the Snap buttons next to Select). The release is one undoable "Move" and the
+toolpaths that use the shapes recompute once. Arrow keys nudge the selection (Shift = 10x). Esc, or choosing another tool, turns
 it off. The logic lives in select_move.py (headless, tested); this file is the Coin / Qt hook-up.
 
 SPDX-License-Identifier: LGPL-2.1-or-later
@@ -22,6 +25,7 @@ sys.path.insert(0, freeshapeoko_path.mod_path())
 
 import cam_ops
 import select_move
+import snapping
 from commands.advanced_wizards import _icon
 from commands.draw_tools import ViewPreview, screen_to_plane
 from units_manager import get_units_manager
@@ -98,22 +102,27 @@ class SelectHook:
         self.view = view
         self.tool = tool
         self.cbs = []
+        self._alive = False
 
     def start(self):
         c = self.coin
+        self._alive = True
         for cls, fn in ((c.SoMouseButtonEvent, self._button), (c.SoLocation2Event, self._motion),
                         (c.SoKeyboardEvent, self._key)):
             t = cls.getClassTypeId()
-            self.view.addEventCallbackPivy(t, fn)
-            self.cbs.append((t, fn))
+            # removeEventCallbackPivy needs the handle addEventCallbackPivy returns, not the function;
+            # passing the function leaves the hook on the view (see draw_tools.ViewHook)
+            handle = self.view.addEventCallbackPivy(t, fn)
+            self.cbs.append((t, handle))
 
     def stop(self):
-        for t, fn in self.cbs:
+        self._alive = False
+        cbs, self.cbs = self.cbs, []
+        for t, handle in cbs:
             try:
-                self.view.removeEventCallbackPivy(t, fn)
+                self.view.removeEventCallbackPivy(t, handle)
             except Exception:
                 pass
-        self.cbs = []
 
     def _point(self, ev):
         xy = ev.getPosition().getValue()
@@ -124,6 +133,8 @@ class SelectHook:
         return pt, (xy[0], xy[1])
 
     def _button(self, cb):
+        if not self._alive:
+            return
         c = self.coin
         ev = cb.getEvent()
         if ev.getButton() != c.SoMouseButtonEvent.BUTTON1 or ev.wasAltDown():
@@ -140,7 +151,7 @@ class SelectHook:
         self.tool.schedule_apply_wanted()
 
     def _motion(self, cb):
-        if not self.tool.ctl.armed:
+        if not self._alive or not self.tool.ctl.armed:
             return
         pt, xy = self._point(cb.getEvent())
         if pt is not None:
@@ -148,6 +159,8 @@ class SelectHook:
             self.tool.move(pt, xy)
 
     def _key(self, cb):
+        if not self._alive:
+            return
         c = self.coin
         ev = cb.getEvent()
         if ev.getState() != c.SoButtonEvent.DOWN:
@@ -192,9 +205,17 @@ class SelectTool:
         self._apply_timer = None
         self.ctl = select_move.SelectController(
             doc, self._objects, self._selection, self._set_selection, tol=self._tol,
-            on_preview=self._on_preview, on_status=self._status, on_moved=self._moved, fmt=_fmt)
+            on_preview=self._on_preview, on_status=self._status, on_moved=self._moved, fmt=_fmt,
+            snapper=self._make_snapper)
 
     # -- controller callbacks ----------------------------------------------------------------
+    def _make_snapper(self, moving, others):
+        cfg = snapping.settings()
+        if not cfg["grid"] and not cfg["objects"]:
+            return None
+        return snapping.Snapper(moving, others, cam_ops.find_job(self.doc), grid=cfg["grid"],
+                                grid_mm=cfg["grid_mm"], objects=cfg["objects"])
+
     def _objects(self):
         return select_move.design_objects(self.doc, cam_ops.find_job(self.doc))
 
@@ -325,7 +346,8 @@ class SelectTool:
             self._observer = None
         self._wanted = [o for o in self._selection()
                         if select_move.is_design_object(o, cam_ops.find_job(self.doc))]
-        self._status("Select: click a shape, drag to move it. Shift-click adds, arrow keys nudge, Esc exits.")
+        self._status("Select: click a shape, drag to move it, drag on empty space to box-select. "
+                     "Shift-click adds, arrow keys nudge, Esc exits.")
         return True
 
     def stop(self):
@@ -381,6 +403,13 @@ def start_select(doc=None, view=None):
     if view is None:
         return None
     stop_active()
+    try:
+        # a draw panel closed from here does not run its own teardown: drop its view hook first,
+        # or every later mouse move calls into the deleted panel (bare <class 'RuntimeError'> lines)
+        from commands import draw_tools
+        draw_tools._stop_active_hook()
+    except Exception:
+        pass
     if Gui.Control.activeDialog():
         Gui.Control.closeDialog()
     tool = SelectTool(view, doc)
@@ -393,7 +422,8 @@ def start_select(doc=None, view=None):
 
 class SelectCommand:
     menu = "Select"
-    tip = ("Select and move shapes: click a shape to select it, drag it to a new position. Shift-click adds, "
+    tip = ("Select and move shapes: click a shape to select it, drag it to a new position, drag on empty "
+           "space to box-select (left to right: inside, right to left: touching). Shift-click adds, "
            "arrow keys nudge, Esc turns the tool off")
 
     def GetResources(self):

@@ -704,10 +704,11 @@ try:
         job = NewProjectCommand()._create_job_with_stock(doc, {"length": 100, "width": 100, "height": 20})
         um = get_units_manager()
         um._current_units = um.METRIC       # never saved; the preference file may say imperial
-        names = [n for n, _c in dt.DRAW_COMMANDS + dt.EDIT_COMMANDS]
+        import commands.arrange_tools as art
+        names = [n for n, _c in dt.DRAW_COMMANDS + dt.EDIT_COMMANDS + art.SNAP_COMMANDS + art.ARRANGE_COMMANDS]
         listed = Gui.listCommands()
         assert all(n in listed for n in names), [n for n in names if n not in listed]
-        for n, c in dt.DRAW_COMMANDS + dt.EDIT_COMMANDS:
+        for n, c in dt.DRAW_COMMANDS + dt.EDIT_COMMANDS + art.SNAP_COMMANDS + art.ARRANGE_COMMANDS:
             r = c.GetResources()
             assert os.path.exists(r["Pixmap"]) and r["MenuText"], n
         assert set(commands.get_draw_commands() + commands.get_edit_commands()) - {"Separator", "FreeShapeoko_AddText", "FreeShapeoko_TextOnPath", "FreeShapeoko_Select"} == set(names)
@@ -968,6 +969,9 @@ try:
             selres = st.SelectCommand().GetResources()
             assert os.path.exists(selres["Pixmap"]) and selres["Pixmap"].endswith("Select.svg") and selres.get("Checkable") is True
             doc.UndoMode = 1
+            import snapping
+            _snap_saved = snapping.settings()          # the real preferences: restored below
+            snapping.set_grid(False); snapping.set_objects(False)
             for old in select_move.design_objects(doc, job):          # shapes left by the draw checks above
                 doc.removeObject(old.Name)
             doc.recompute()
@@ -1089,6 +1093,80 @@ try:
             st.SelectCommand().Activated(1); st.SelectCommand().Activated(0)
             assert st.active_tool() is None
             P("SELECT tool OK; undo stack intact")
+            # --- box select (window left->right, crossing right->left), snapping, align / distribute
+            st.SelectCommand().Activated(1)
+            tool = st.active_tool()
+            Gui.Selection.clearSelection()
+            def gesture(a, b, shift=False):
+                pa, pb = to_screen(*a), to_screen(*b)
+                mouse(coin.SoButtonEvent.DOWN, pa, shift)
+                motion(((pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2)); motion(pb)
+                P("GESTURE", a, b, "snapper:", tool.ctl._snapper is not None, "kind:", tool.ctl.snap_kind,
+                  "delta:", tool.ctl.delta, "status:", Gui.getMainWindow().statusBar().currentMessage())
+                mouse(coin.SoButtonEvent.UP, pb, shift)
+                if tool.ctl.armed:      # same Coin release flake as above: finish on the tool
+                    w = to_world(*[int(v) for v in pb])
+                    tool.release(App.Vector(w[0], w[1], 0), (int(pb[0]), int(pb[1]))); tool.apply_wanted()
+            gesture((10, 10), (60, 50))                       # window round the rectangle only
+            assert [x.Name for x in sel()] == [r_sel.Name], [x.Name for x in sel()]
+            gesture((95, 95), (45, 35))                       # crossing: right to left, touches both
+            assert {x.Name for x in sel()} == {r_sel.Name, c_sel.Name}, [x.Name for x in sel()]
+            gesture((10, 10), (40, 45))                       # window that cuts the rectangle: nothing
+            assert sel() == [], sel()
+            P("SELECT box window/crossing OK")
+            # object snap: drag the rectangle's centre (35,30) close to the circle's centre (75,70)
+            snapping.set_objects(True)
+            assert art.SnapObjectsCommand().GetResources()["Checkable"] is True
+            P("SNAP before", r_sel.Shape.BoundBox, c_sel.Shape.BoundBox, start)
+            gesture((35, 30), (75.4, 69.7))
+            cb = snapping.tight_box(r_sel.Shape).Center
+            P("SNAP rect centre ->", round(cb.x, 3), round(cb.y, 3))
+            assert abs(cb.x - 75) < 1e-6 and abs(cb.y - 70) < 1e-6, (cb.x, cb.y)
+            doc.undo()
+            # grid snap (objects off): lower-left lands on a 5 mm grid
+            snapping.set_objects(False); snapping.set_grid(True); snapping.set_grid_size(5.0)
+            art.SnapGridCommand().Activated(0); assert snapping.settings()["grid"] is False
+            art.SnapGridCommand().Activated(1); assert snapping.settings()["grid"] is True
+            gesture((35, 30), (47.3, 21.2))
+            b = r_sel.Shape.BoundBox
+            assert abs(b.XMin / 5 - round(b.XMin / 5)) < 1e-6 and abs(b.YMin / 5 - round(b.YMin / 5)) < 1e-6, (b.XMin, b.YMin)
+            assert (round(b.XMin, 3), round(b.YMin, 3)) != start
+            doc.undo()
+            assert bbx(r_sel) == start
+            P("SNAP objects/grid OK")
+            st.stop_active()
+            snapping.set_grid(_snap_saved["grid"]); snapping.set_objects(_snap_saved["objects"])
+            snapping.set_grid_size(_snap_saved["grid_mm"])
+            # align / distribute / centre buttons on the selection
+            t_sel = drawing.create(doc, "rect", dict(drawing.default_params("rect", job), anchor="bl", x=60, y=5, w=10, h=10))
+            doc.recompute()
+            def run_arr(name, objs):
+                Gui.Selection.clearSelection()
+                for ob in objs:
+                    Gui.Selection.addSelection(ob)
+                Gui.runCommand(name)
+            run_arr("FreeShapeoko_AlignLeft", [r_sel, c_sel, t_sel])
+            tb_ = lambda o: snapping.tight_box(o.Shape)
+            assert {round(tb_(o).XMin, 3) for o in (r_sel, c_sel, t_sel)} == {20.0}, [tb_(o).XMin for o in (r_sel, c_sel, t_sel)]
+            doc.undo()
+            run_arr("FreeShapeoko_AlignTop", [r_sel, c_sel, t_sel])
+            assert {round(tb_(o).YMax, 3) for o in (r_sel, c_sel, t_sel)} == {80.0}, [tb_(o).YMax for o in (r_sel, c_sel, t_sel)]
+            doc.undo()
+            run_arr("FreeShapeoko_DistributeH", [r_sel, c_sel, t_sel])
+            bs = sorted([tb_(o) for o in (r_sel, c_sel, t_sel)], key=lambda q: q.XMin)
+            assert abs((bs[1].XMin - bs[0].XMax) - (bs[2].XMin - bs[1].XMax)) < 1e-6
+            doc.undo()
+            nb = len(boxes)
+            run_arr("FreeShapeoko_DistributeV", [r_sel, c_sel])
+            assert len(boxes) == nb + 1, boxes[-1:]           # needs three shapes: a message, nothing moved
+            run_arr("FreeShapeoko_CenterInStock", [r_sel])
+            cc = tb_(r_sel).Center
+            assert abs(cc.x - 50) < 1e-6 and abs(cc.y - 50) < 1e-6, (cc.x, cc.y)
+            doc.undo()
+            assert bbx(r_sel) == start
+            P("ARRANGE align/distribute/centre OK")
+            doc.removeObject(t_sel.Name)
+            P("SELECTPLUSOK")
             for ob in (r_sel, c_sel):
                 doc.removeObject(ob.Name)
             doc.recompute()
