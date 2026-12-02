@@ -36,6 +36,7 @@ try:
     import commands.two_sided_tools
     import commands.dogbone_tool
     import commands.setup_sheet_tool
+    import commands.nest_tool
     import commands.workflow_panel
     import commands.share_settings
     import commands.tool_wear_dialog
@@ -92,6 +93,7 @@ def get_edit_commands():
         "FreeShapeoko_DistributeH",
         "FreeShapeoko_DistributeV",
         "FreeShapeoko_CenterInStock",
+        "FreeShapeoko_Nest",
     ]
 
 
