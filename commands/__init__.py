@@ -20,6 +20,7 @@ try:
     import commands.drilling_wizard
     import commands.vcarve_wizard
     import commands.advanced_wizards
+    import commands.relief_wizard
     import commands.post_settings_dialog
     import commands.tiled_post
     import commands.post_gcode
@@ -48,6 +49,7 @@ def get_toolbar_commands():
         "FreeShapeoko_FlatVCarve",
         "FreeShapeoko_AddText",
         "Separator",
+        "FreeShapeoko_Relief",
         "FreeShapeoko_3DRoughWizard",
         "FreeShapeoko_3DFinishWizard",
         "Separator",
@@ -77,6 +79,7 @@ def get_menu_commands():
         "FreeShapeoko_FlatVCarve",
         "FreeShapeoko_AddText",
         "Separator",
+        "FreeShapeoko_Relief",
         "FreeShapeoko_3DRoughWizard",
         "FreeShapeoko_3DFinishWizard",
         "Separator",

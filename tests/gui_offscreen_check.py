@@ -1,6 +1,6 @@
 """GUI-mode smoke check (run by hand, not part of run_tests).
 
-  FS_CASE=new|old|vcarve|wizards QT_QPA_PLATFORM=offscreen \\
+  FS_CASE=new|old|vcarve|wizards|relief QT_QPA_PLATFORM=offscreen \\
     /Applications/FreeCAD.app/Contents/MacOS/FreeCAD tests/gui_offscreen_check.py
 
 Results go to /tmp/fsgui5.out (offscreen GL cannot paint, so repaint/updateGui are stubbed).
@@ -122,6 +122,37 @@ try:
         assert dropped >= 1
         _dressup_ok(job, "VPRUNE")
         P("VOK")
+    elif which == "relief":
+        import Part, cam_ops, relief
+        from PySide import QtGui
+        from commands.new_project import NewProjectCommand
+        import commands.advanced_wizards as aw
+        import commands.relief_wizard as rw
+        doc = App.newDocument("RelT"); App.setActiveDocument("RelT")
+        job = NewProjectCommand()._create_job_with_stock(doc, {"length": 100, "width": 100, "height": 20})
+        c = doc.addObject("Part::Feature", "Circle")
+        c.Shape = Part.Face(Part.Wire(Part.makeCircle(25, App.Vector(50, 50, 0)))); doc.recompute()
+        seen = {}
+        def fake_exec(self):
+            btn = [b for b in self.findChildren(QtGui.QPushButton) if b.text() == "Preview"][0]
+            btn.click()
+            labs = [l for l in self.findChildren(QtGui.QLabel)]
+            seen["stats"] = [l.text() for l in labs if l.text().startswith("Relief ")]
+            seen["pix"] = any(l.pixmap() is not None and not l.pixmap().isNull() for l in labs)
+            seen["profiles"] = [self.fields["profile"][1].itemData(i) for i in range(self.fields["profile"][1].count())]
+            self.fields["toolpaths"][1].setChecked(True)
+            self.fields["height"][1].setValue(self.um.mm_to_display(8.0))
+            return 1
+        aw.WizardDialog.exec_ = fake_exec
+        rw.ReliefCommand().run(job, [c])
+        ops = list(job.Operations.Group)
+        P("REL seen", seen)
+        P("REL ops", [(o.Name, type(o.Proxy).__name__, len(o.Path.Commands)) for o in ops])
+        P("REL models", [m.Name for m in cam_ops.model_objects(job)])
+        assert seen["stats"] and seen["pix"] and len(ops) == 2 and all(len(o.Path.Commands) > 50 for o in ops)
+        exceptions = [l for l in open("/tmp/fsgui5.out") if "Traceback" in l or "Error" in l]
+        P("REL exceptions:", exceptions or "none")
+        P("ROK")
     elif which == "wizards":
         import Part, cam_ops
         from PySide import QtGui

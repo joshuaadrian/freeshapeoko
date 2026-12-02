@@ -706,7 +706,12 @@ def create_3d_rough(job, tool, final_depth_mm=None, stepdown_mm=None, stepover_p
     rec = rec_for(job, tool, {"feed_mm_min": feed, "plunge_mm_min": plunge})
     tc = get_or_create_tc(job, tool, rec)
     final = final_depth_mm if final_depth_mm is not None else model_zmin(job)
-    if (strategy or "adaptive").lower() == "raster" and ocl_available():
+    strategy = (strategy or "adaptive").lower()
+    if strategy == "adaptive" and heavy_model(job) and ocl_available():
+        App.Console.PrintWarning("FreeShapeoko: the model has thousands of faces (relief / mesh), where "
+                                 "Adaptive takes minutes; using Raster layers instead.\n")
+        strategy = "raster"
+    if strategy == "raster" and ocl_available():
         import Path.Op.Surface as PathSurface
         op = new_op(PathSurface.Create, name, job, tc)
         op.ScanType = "Planar"
@@ -732,6 +737,18 @@ def create_3d_rough(job, tool, final_depth_mm=None, stepdown_mm=None, stepover_p
 
 
 FINISH_METHODS = ("surface", "waterline", "adaptive")
+
+HEAVY_FACES = 1500
+
+
+def heavy_model(job):
+    """True when the job's model has so many faces (3D Relief meshes, STL conversions) that Path's
+    per-face envelope step would take minutes; Surface/Waterline then use the Stock bound box,
+    which skips it (same result when the model spans the stock, as a relief does)."""
+    try:
+        return sum(len(m.Shape.Faces) for m in model_objects(job) if hasattr(m, "Shape")) > HEAVY_FACES
+    except Exception:
+        return False
 
 # 3D finish quality presets: stepover (% of bit diameter, Surface), sample interval along each
 # pass, and contour spacing (Waterline / fallback). Finer = smoother and slower.
@@ -779,7 +796,7 @@ def create_3d_finish(job, tool, final_depth_mm=None, stepdown_mm=0.5, stepover_p
         op.ScanType = "Planar"
         op.CutPattern = cut_pattern
         op.LayerMode = "Single-pass"
-        op.BoundBox = "BaseBoundBox"
+        op.BoundBox = "Stock" if heavy_model(job) else "BaseBoundBox"
         op.StepOver = float(stepover_pct)
         op.SampleInterval = float(sample_interval_mm)
         set_depths(op, 0.0, -abs(final))
@@ -789,7 +806,7 @@ def create_3d_finish(job, tool, final_depth_mm=None, stepdown_mm=0.5, stepover_p
         op = new_op(PathWaterline.Create, name, job, tc)
         op.Algorithm = "OCL Dropcutter"
         op.LayerMode = "Multi-pass"   # Single-pass only cuts one layer at the final depth
-        op.BoundBox = "BaseBoundBox"
+        op.BoundBox = "Stock" if heavy_model(job) else "BaseBoundBox"
         op.StepOver = float(stepover_pct)
         op.SampleInterval = float(sample_interval_mm)
         set_depths(op, 0.0, -abs(final), stepdown_mm)

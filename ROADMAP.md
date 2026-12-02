@@ -176,6 +176,7 @@ The first release establishes the core infrastructure:
 - [x] **Contour Offset field** (Profile OffsetExtra, unit-aware)
 - [x] **Simulate** (FreeCAD CAM simulator, stock colored by material)
 - [x] **Router dial hint** in every wizard and in posted G-code
+- [x] **3D Relief wizard** (closed shapes → dome / taper / flat / ramp solid in the stock, Add / Subtract / Merge, preview, optional 3D Rough + Finish)
 
 ### Implementation Strategy
 - Wizards create standard FreeCAD Path operations under the hood

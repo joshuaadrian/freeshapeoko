@@ -1801,6 +1801,208 @@ class TestAdvancedOps(unittest.TestCase):
 
 
 @unittest.skipUnless(FREECAD_AVAILABLE, "FreeCAD not available")
+class TestRelief(unittest.TestCase):
+    """3D Relief: dome / taper / flat / ramp height fields -> solid in the stock -> 3D ops."""
+
+    setUp = TestAdvancedOps.setUp
+    tearDown = TestAdvancedOps.tearDown
+
+    def _obj(self, shape, name="Shape"):
+        o = self.doc.addObject("Part::Feature", name)
+        o.Shape = shape
+        return o
+
+    def _circle(self, r=25, c=(50, 50)):
+        return self._obj(Part.Face(Part.Wire(Part.makeCircle(r, App.Vector(c[0], c[1], 0)))), "Circle")
+
+    def _rect(self, x0=30, y0=40, x1=70, y1=60):
+        pts = [App.Vector(x, y, 0) for x, y in ((x0, y0), (x1, y0), (x1, y1), (x0, y1), (x0, y0))]
+        return self._obj(Part.Face(Part.makePolygon(pts)), "Rect")
+
+    def _field(self, objs, **kw):
+        import relief
+        faces = self.cam.faces_from_objects(objs)
+        kw.setdefault("cell", 1.0)
+        return relief.compute_relief(self.job, faces, **kw)
+
+    def test_dome_peak_and_monotonic(self):
+        xs, ys, Z, info = self._field([self._circle()], kind="dome", height=10.0)
+        self.assertAlmostEqual(info["peak_height"], 10.0, 6)
+        self.assertAlmostEqual(float(Z.max()), 0.0, 6)               # top at the stock top (Z0)
+        self.assertAlmostEqual(info["background_z"], -10.0, 6)
+        j = int(abs(ys - 50.0).argmin())
+        i0 = int(abs(xs - 50.0).argmin())
+        self.assertAlmostEqual(float(xs[i0]), 50.0, 6)               # a grid line through the peak
+        row = Z[i0:, j]
+        self.assertTrue((row[1:] <= row[:-1] + 1e-9).all())          # falls monotonically outward
+        self.assertAlmostEqual(float(row[0]), 0.0, 6)
+        self.assertAlmostEqual(float(row[-1]), -10.0, 6)             # background level
+        # circular-ish profile: at half the radius the height is h*sqrt(1-(1-0.5)^2) = 8.66
+        k = int(abs(xs - 62.5).argmin())
+        d = 25.0 - abs(float(xs[k]) - 50.0)
+        self.assertAlmostEqual(float(Z[k, j]) + 10.0, 10.0 * (1 - (1 - d / 25.0) ** 2) ** 0.5, 2)
+
+    def test_dome_by_angle(self):
+        import math
+        xs, ys, Z, info = self._field([self._circle()], kind="dome", dome_by="angle", angle=45.0)
+        expect = 25.0 / math.sin(math.radians(45)) * (1 - math.cos(math.radians(45)))
+        self.assertAlmostEqual(info["peak_height"], expect, delta=0.01)
+        xs2, ys2, Z2, info2 = self._field([self._circle()], kind="dome", dome_by="angle", angle=90.0)
+        self.assertAlmostEqual(info2["peak_height"], 25.0, delta=0.03)        # hemisphere
+
+    def test_taper_ridge_height(self):
+        import math
+        r = self._rect()                                             # 40 x 20: ridge along y = 50
+        xs, ys, Z, info = self._field([r], kind="taper", angle=30.0, top_at_stock=False, start=-20.0,
+                                      limit_to_stock=False)
+        self.assertAlmostEqual(info["peak_height"], 10.0 * math.tan(math.radians(30)), 6)
+        rel = Z + 20.0                                               # height above the start level
+        j = int(abs(ys - 50.0).argmin())
+        ridge = [float(rel[i, j]) for i in range(len(xs)) if 41.0 <= xs[i] <= 59.0]
+        self.assertTrue(all(abs(v - 10.0 * math.tan(math.radians(30))) < 1e-6 for v in ridge))
+        j2 = int(abs(ys - 45.0).argmin())                            # 5 mm in from the long edge
+        i = int(abs(xs - 50.0).argmin())
+        self.assertAlmostEqual(float(rel[i, j2]), 5.0 * math.tan(math.radians(30)), 6)
+        # capped taper
+        xs, ys, Z, info = self._field([r], kind="taper", angle=30.0, taper_cap=3.0)
+        self.assertAlmostEqual(info["peak_height"], 3.0, 6)
+
+    def test_flat_and_ramp(self):
+        r = self._rect()
+        xs, ys, Z, info = self._field([r], kind="flat", height=4.0, base_height=1.0)
+        self.assertAlmostEqual(info["peak_height"], 5.0, 6)          # base 1 + height 4
+        self.assertAlmostEqual(float(Z.max()), 0.0, 6)
+        inside = [float(Z[i, j]) for i in range(len(xs)) for j in range(len(ys))
+                  if 31 < xs[i] < 69 and 41 < ys[j] < 59]
+        self.assertTrue(inside and all(abs(v) < 1e-9 for v in inside))
+        xs, ys, Z, info = self._field([r], kind="ramp", height=6.0, ramp_angle=0.0)
+        j = int(abs(ys - 50.0).argmin())
+        row = [float(Z[i, j]) for i in range(len(xs)) if 30.5 < xs[i] < 69.5]
+        self.assertTrue(all(b >= a - 1e-9 for a, b in zip(row, row[1:])))
+        self.assertAlmostEqual(row[-1] - row[0], 6.0 * (69 - 31) / 40.0, 1)
+
+    def test_holes_and_islands(self):
+        import Part as P
+        outer = P.Wire(P.makeCircle(25, App.Vector(50, 50, 0)))
+        inner = P.Wire(P.makeCircle(10, App.Vector(50, 50, 0)))
+        ring = self._obj(P.makeFace([outer, inner], "Part::FaceMakerBullseye"), "Ring")
+        xs, ys, Z, info = self._field([ring], kind="dome", height=6.0)
+        self.assertAlmostEqual(info["D"], 7.5, delta=0.03)                    # widest inset of the ring
+        self.assertAlmostEqual(info["peak_height"], 6.0, 6)
+        j = int(abs(ys - 50.0).argmin())
+        i = int(abs(xs - 50.0).argmin())
+        self.assertAlmostEqual(float(Z[i, j]), -6.0, 6)              # hole stays at the background
+        k = int(abs(xs - 67.5).argmin())                             # crest of the ring (r = 17.5)
+        self.assertGreater(float(Z[k, j]), -0.5)
+        # two separate islands: both get a full dome
+        a, b = self._circle(10, (25, 50)), self._circle(10, (75, 50))
+        xs, ys, Z, info = self._field([a, b], kind="dome", height=5.0)
+        j = int(abs(ys - 50.0).argmin())
+        self.assertAlmostEqual(float(Z[int(abs(xs - 25.0).argmin()), j]), 0.0, 6)
+        self.assertAlmostEqual(float(Z[int(abs(xs - 75.0).argmin()), j]), 0.0, 6)
+        self.assertAlmostEqual(float(Z[int(abs(xs - 50.0).argmin()), j]), -5.0, 6)
+
+    def test_solid_valid_inside_stock(self):
+        import relief
+        obj, info = relief.create_relief(self.job, [self._rect()], kind="flat", height=4.0, cell=1.0)
+        s = obj.Shape
+        self.assertTrue(s.isValid())
+        self.assertEqual(len(s.Solids), 1)
+        bb = s.BoundBox
+        self.assertAlmostEqual(bb.ZMin, -20.0, 6)                    # bottom at the stock bottom
+        self.assertLessEqual(bb.ZMax, 1e-6)                          # top at or below the stock top
+        self.assertAlmostEqual(bb.XMin, 0.0, 6)
+        self.assertAlmostEqual(bb.XMax, 100.0, 6)
+        self.assertAlmostEqual(bb.YMax, 100.0, 6)
+        self.assertAlmostEqual(s.Volume, 100 * 100 * 16 + 40 * 20 * 4, delta=50)
+        names = [m.Name for m in self.cam.model_objects(self.job)]
+        self.assertEqual(names, [obj.Name])                          # placeholder gone, relief is the model
+        # dome stays inside too, and a sunk relief (start below the top) keeps the surround at the top
+        obj2, info2 = relief.create_relief(self.job, [self._circle()], kind="dome", height=10.0,
+                                           combine="subtract", cell=1.0)
+        self.assertIs(obj2, obj)                                     # same relief object updated
+        self.assertTrue(obj2.Shape.isValid())
+
+    def test_limit_to_stock_top(self):
+        xs, ys, Z, info = self._field([self._circle()], kind="dome", height=10.0, top_at_stock=False,
+                                      start=0.0)
+        self.assertTrue(info["clipped"])
+        self.assertAlmostEqual(float(Z.max()), 0.0, 6)
+        xs, ys, Z, info = self._field([self._circle()], kind="dome", height=10.0, top_at_stock=False,
+                                      start=0.0, limit_to_stock=False)
+        self.assertFalse(info["clipped"])
+        self.assertAlmostEqual(float(Z.max()), 10.0, 6)
+        # sunk below the stock top: nothing sticks out
+        xs, ys, Z, info = self._field([self._circle()], kind="dome", height=10.0, top_at_stock=False,
+                                      start=-15.0)
+        self.assertAlmostEqual(float(Z.max()), -5.0, 6)
+        self.assertAlmostEqual(info["background_z"], -15.0, 6)
+
+    def test_combine_modes(self):
+        import relief
+        obj, _ = relief.create_relief(self.job, [self._circle(10, (25, 50))], kind="dome", height=5.0, cell=1.0)
+        xs, ys, Z, _i = relief.decode_grid(getattr(obj, relief.GRID_PROP))[0:3] + (None,)
+        j = int(abs(ys - 50.0).argmin())
+        self.assertAlmostEqual(float(Z[int(abs(xs - 25.0).argmin()), j]), 0.0, 6)
+        # Merge a flat pad elsewhere: the dome survives, the pad rises to the stock top
+        obj, info = relief.create_relief(self.job, [self._rect(60, 40, 90, 60)], kind="flat", height=3.0,
+                                         combine="merge", cell=1.0)
+        self.assertEqual(info["existing"].Name, obj.Name)
+        xs, ys, Z = relief.decode_grid(getattr(obj, relief.GRID_PROP))
+        j = int(abs(ys - 50.0).argmin())
+        at = lambda x: float(Z[int(abs(xs - x).argmin()), j])
+        self.assertAlmostEqual(at(25.0), 0.0, 6)
+        self.assertAlmostEqual(at(75.0), 0.0, 6)
+        self.assertAlmostEqual(at(50.0), -5.0, 6)                    # background of the first relief
+        # Subtract 2 mm from the pad
+        obj, _ = relief.create_relief(self.job, [self._rect(60, 40, 90, 60)], kind="flat", height=2.0,
+                                      combine="subtract", cell=1.0)
+        xs, ys, Z = relief.decode_grid(getattr(obj, relief.GRID_PROP))
+        self.assertAlmostEqual(float(Z[int(abs(xs - 75.0).argmin()), j]), -2.0, 6)
+        self.assertAlmostEqual(float(Z[int(abs(xs - 25.0).argmin()), j]), 0.0, 6)
+        # Add 2 mm over the dome (limit off lets it rise above the stock top)
+        obj, _ = relief.create_relief(self.job, [self._circle(10, (25, 50))], kind="flat", height=2.0,
+                                      combine="add", limit_to_stock=False, cell=1.0)
+        xs, ys, Z = relief.decode_grid(getattr(obj, relief.GRID_PROP))
+        self.assertAlmostEqual(float(Z[int(abs(xs - 25.0).argmin()), j]), 2.0, 6)
+        self.assertEqual(len([m for m in self.cam.model_objects(self.job)]), 1)
+
+    def test_wizard_values_mapping(self):
+        import relief
+        relief_kwargs = relief.wizard_kwargs
+        kw = relief_kwargs("dome_a", 5.0, 40.0, 1.0, True, 0.0, "merge", True, 0.0, 2.0)
+        self.assertEqual((kw["kind"], kw["dome_by"], kw["angle"], kw["cell_scale"]), ("dome", "angle", 40.0, 2.0))
+        kw = relief_kwargs("taper", 3.0, 30.0, 0.0, True, 0.0, "add", True, 0.0)
+        self.assertEqual((kw["kind"], kw["taper_cap"]), ("taper", 3.0))
+        kw = relief_kwargs("dome_h", 5.0, 40.0, 0.0, True, 0.0, "add", True, 0.0)
+        self.assertEqual((kw["kind"], kw["dome_by"], kw["taper_cap"]), ("dome", "height", 0.0))
+
+    def test_3d_ops_on_relief(self):
+        import time
+        import relief
+        cam = self.cam
+        if not cam.ocl_available():
+            self.skipTest("OpenCamLib not installed")
+        obj, info = relief.create_relief(self.job, [self._circle()], kind="dome", height=10.0)  # default grid
+        self.assertTrue(cam.heavy_model(self.job))
+        t = time.time()
+        fin, _ = cam.create_3d_finish(self.job, cam.find_tool("101"), quality="draft")
+        pts = _cut_points(fin)
+        self.assertGreater(len(pts), 100)
+        self.assertEqual(str(fin.BoundBox), "Stock")
+        zs = [p[2] for p in pts]
+        self.assertGreater(max(zs), -0.6)                            # reaches the dome top (0)
+        self.assertLess(min(zs), -9.0)                               # and the cut-down background
+        centre = [p for p in pts if (p[0] - 50) ** 2 + (p[1] - 50) ** 2 < 4]
+        self.assertTrue(centre and all(p[2] >= -0.2 for p in centre))
+        rough, _ = cam.create_3d_rough(self.job, cam.find_tool("201"))   # heavy model -> raster layers
+        self.assertEqual(rough.Proxy.__class__.__name__, "ObjectSurface")
+        self.assertGreater(len(_cut_points(rough)), 100)
+        self.assertLess(time.time() - t, 60.0)
+        self.assertIn("G1", _post_gcode(self.job, self.test_dir))
+
+
+@unittest.skipUnless(FREECAD_AVAILABLE, "FreeCAD not available")
 class TestPostSettings(unittest.TestCase):
     """Sender presets and formatting flags -> PostProcessorArgs -> posted G-code."""
 
@@ -1924,6 +2126,7 @@ def run_tests():
     suite.addTests(loader.loadTestsFromTestCase(TestFeedsSpeeds))
     suite.addTests(loader.loadTestsFromTestCase(TestContourOffset))
     suite.addTests(loader.loadTestsFromTestCase(TestAdvancedOps))
+    suite.addTests(loader.loadTestsFromTestCase(TestRelief))
     suite.addTests(loader.loadTestsFromTestCase(TestPostSettings))
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import test_tiling
