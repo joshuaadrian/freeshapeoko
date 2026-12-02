@@ -4,8 +4,9 @@ GUI-free builders for FreeShapeoko's advanced operations (FreeCAD 1.1 CAM):
 * adaptive clearing for 2D areas (+ optional rest/finish pass with a smaller bit)
 * flat-bottom V-carve (V-bit walls via Vcarve with a max depth + flat endmill floor pocket)
 * text for V-carving (Draft ShapeString at Z=0)
-* 3D roughing (Adaptive, model-aware) and 3D finishing (Surface if OpenCamLib is present,
-  otherwise model-aware Adaptive profiling = waterline-style finishing)
+* 3D roughing (Adaptive, model-aware) and 3D finishing: Surface (drop-cutter raster) or
+  Waterline when OpenCamLib is importable (pip package `opencamlib`), otherwise model-aware
+  Adaptive profiling = waterline-style finishing
 
 All ops: feeds from feeds_speeds.recommend_for_job() go on the tool controller, depth
 expressions are cleared before assigning depths, tool controllers are reused only for the
@@ -242,12 +243,62 @@ def create_adaptive_clearing(job, area_feat, tool, depth_mm, stepdown_mm=None, s
     return finalize(job, op), rec
 
 
+def _offset_faces(faces, dist):
+    out = []
+    for f in faces:
+        try:
+            out.extend(ff for ff in f.makeOffset2D(dist, join=0).Faces if ff.Area > 1e-6)
+        except Exception:
+            continue
+    return out
+
+
+def rest_region_faces(faces, rough_dia_mm, rough_leave_mm, small_dia_mm):
+    """Material the roughing pass left (walls with stock-to-leave and corners the big bit could
+    not reach), grown by two small-bit diameters into already-cleared air so the small bit (and
+    its helix entry) fits.
+    FreeCAD 1.1.4's Adaptive has no rest-machining option, so this is computed geometrically:
+    reached = (area offset in by R+leave) offset out by R; rest = area - reached."""
+    import Part
+    r = rough_dia_mm / 2.0
+    out = []
+    for f in faces:
+        centres = _offset_faces([f], -(r + rough_leave_mm))
+        reached = _offset_faces(centres, r)
+        rest = f
+        for rf in reached:
+            rest = rest.cut(rf)
+        rest_faces = [x for x in rest.Faces if x.Area > 1e-3]
+        if not rest_faces:
+            continue
+        grown = _offset_faces(rest_faces, 2.0 * small_dia_mm)
+        if not grown:
+            continue
+        region = f.common(Part.makeCompound(grown) if len(grown) > 1 else grown[0])
+        out.extend(x for x in region.Faces if x.Area > 1e-3)
+    return out
+
+
 def create_rest_pass(job, area_feat, small_tool, depth_mm, stepdown_mm=None, stepover_pct=None,
-                     name="RestFinish"):
-    """Second adaptive with a smaller bit: no stock left, finishing profile on (cleans corners
-    and walls the roughing bit could not reach)."""
-    return create_adaptive_clearing(job, area_feat, small_tool, depth_mm, stepdown_mm, stepover_pct,
-                                    0.0, True, name)
+                     name="RestFinish", rough_tool=None, rough_stock_to_leave_mm=0.0,
+                     feed=None, plunge=None):
+    """Adaptive with a smaller bit, no stock left, finishing profile on.
+
+    With `rough_tool` it is true rest machining: only the region the roughing bit left behind
+    (see rest_region_faces) is cut. Without it the whole area is re-cleared. Returns (op, rec);
+    op is None when nothing is left to cut."""
+    feat = area_feat
+    if rough_tool is not None:
+        faces = list(area_feat.Shape.Faces)
+        rough_dia = rough_tool.get("geometry", {}).get("diameter", 6.35)
+        small_dia = small_tool.get("geometry", {}).get("diameter", 3.175)
+        region = rest_region_faces(faces, rough_dia, float(rough_stock_to_leave_mm or 0.0), small_dia)
+        if not region:
+            App.Console.PrintMessage("FreeShapeoko: roughing bit reached everything; no rest pass needed\n")
+            return None, rec_for(job, small_tool)
+        feat = face_feature(job.Document, region, "RestArea")
+    return create_adaptive_clearing(job, feat, small_tool, depth_mm, stepdown_mm, stepover_pct,
+                                    0.0, True, name, feed=feed, plunge=plunge)
 
 
 # ---------------------------------------------------------------------------------------
@@ -412,20 +463,47 @@ def create_3d_rough(job, tool, final_depth_mm=None, stepdown_mm=None, stepover_p
     return finalize(job, op), rec
 
 
+FINISH_METHODS = ("surface", "waterline", "adaptive")
+
+
 def create_3d_finish(job, tool, final_depth_mm=None, stepdown_mm=0.5, stepover_pct=10,
-                     name="Finish3D", feed=None, plunge=None, force_fallback=False):
-    """Surface (drop-cutter) finish when OpenCamLib is installed, else model-aware Adaptive
-    profiling at a fine step-down (waterline-style; leaves scallops on shallow slopes)."""
+                     name="Finish3D", feed=None, plunge=None, force_fallback=False, method="surface",
+                     sample_interval_mm=0.5, cut_pattern="ZigZag"):
+    """3D finishing with a ball-nose bit.
+
+    method="surface"   : FreeCAD Surface op, OCL drop-cutter raster (stepover % of the bit,
+                         sample interval along each line) -- best for gentle slopes/organic shapes.
+    method="waterline" : FreeCAD Waterline op (OCL drop-cutter), constant-Z contours every
+                         `stepdown_mm` -- best for steep walls.
+    Both need OpenCamLib. Without it (or with force_fallback / method="adaptive") it uses
+    model-aware Adaptive profiling at a fine step-down (waterline-style; treats the ball as a
+    flat bit, so it leaves scallops on shallow slopes)."""
     rec = rec_for(job, tool, {"feed_mm_min": feed, "plunge_mm_min": plunge})
     tc = get_or_create_tc(job, tool, rec)
     final = final_depth_mm if final_depth_mm is not None else model_zmin(job)
-    if ocl_available() and not force_fallback:
+    method = (method or "surface").lower()
+    if force_fallback or not ocl_available():
+        method = "adaptive"
+    if method == "surface":
         import Path.Op.Surface as PathSurface
         op = new_op(PathSurface.Create, name, job, tc)
         op.ScanType = "Planar"
-        op.CutPattern = "Line"
-        op.StepOver = int(round(stepover_pct))
+        op.CutPattern = cut_pattern
+        op.LayerMode = "Single-pass"
+        op.BoundBox = "BaseBoundBox"
+        op.StepOver = float(stepover_pct)
+        op.SampleInterval = float(sample_interval_mm)
         set_depths(op, 0.0, -abs(final))
+        return finalize(job, op), rec
+    if method == "waterline":
+        import Path.Op.Waterline as PathWaterline
+        op = new_op(PathWaterline.Create, name, job, tc)
+        op.Algorithm = "OCL Dropcutter"
+        op.LayerMode = "Multi-pass"   # Single-pass only cuts one layer at the final depth
+        op.BoundBox = "BaseBoundBox"
+        op.StepOver = float(stepover_pct)
+        op.SampleInterval = float(sample_interval_mm)
+        set_depths(op, 0.0, -abs(final), stepdown_mm)
         return finalize(job, op), rec
     import Path.Op.Adaptive as PathAdaptive
     op = new_op(PathAdaptive.Create, name, job, tc)

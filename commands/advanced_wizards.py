@@ -107,6 +107,17 @@ class WizardDialog(QtGui.QDialog):
         self.fields[key] = ("bool", c)
         return c
 
+    def add_combo(self, key, label, items, tip=""):
+        """items: list of (text, value)."""
+        c = QtGui.QComboBox()
+        for text, value in items:
+            c.addItem(text, value)
+        if tip:
+            c.setToolTip(tip)
+        self.form.addRow(label, c)
+        self.fields[key] = ("combo", c)
+        return c
+
     def add_line(self, key, label, text=""):
         e = QtGui.QLineEdit(text)
         self.form.addRow(label, e)
@@ -133,6 +144,8 @@ class WizardDialog(QtGui.QDialog):
             return w.value()
         if kind == "bool":
             return w.isChecked()
+        if kind == "combo":
+            return w.currentData()
         return w.text()
 
     def feeds(self):
@@ -222,7 +235,9 @@ class AdaptiveCommand(_Base):
                                                      d.v("stepover"), d.v("leave"), feed=feed, plunge=plunge)
             ops = [op]
             if d.v("rest"):
-                ops.append(cam_ops.create_rest_pass(job, area, d.tool("small"), d.v("depth"))[0])
+                ops.append(cam_ops.create_rest_pass(job, area, d.tool("small"), d.v("depth"),
+                                                    rough_tool=d.tool("rough"),
+                                                    rough_stock_to_leave_mm=d.v("leave"))[0])
             _done(ops)
         except Exception as e:
             _error("Adaptive clearing", e)
@@ -320,17 +335,27 @@ class Rough3DCommand(_Base):
 
 class Finish3DCommand(_Base):
     menu = "3D Finish Wizard"
-    tip = "Finish a 3D model with a ball-nose bit"
+    tip = "Finish a 3D model with a ball-nose bit (Surface raster or Waterline contours)"
     icon = "3DFinish.svg"
     needs_selection = False
 
     def run(self, job, sel):
-        method = ("Surface (drop cutter)" if cam_ops.ocl_available()
-                  else "waterline-style contours (OpenCamLib is not installed, so FreeCAD's Surface op is unavailable)")
-        d = WizardDialog(self.menu, "Select your 3D model first. Uses {}.".format(method), job)
+        has_ocl = cam_ops.ocl_available()
+        intro = ("Select your 3D model first. Surface rasters the bit over the model (best for gentle "
+                 "slopes); Waterline cuts constant-height contours (best for steep walls)." if has_ocl else
+                 "Select your 3D model first. OpenCamLib is not installed, so FreeCAD's Surface and "
+                 "Waterline ops are unavailable; uses waterline-style contours instead.")
+        d = WizardDialog(self.menu, intro, job)
         d.add_tool("ball", "Ball-nose bit:", ("BallEnd",), "101", primary=True)
-        d.add_len("stepdown", "Stepdown (contour spacing):", 0.5, minimum=0.0)
-        d.add_pct("stepover", "Stepover:", 10, "Percent of bit diameter")
+        if has_ocl:
+            d.add_combo("method", "Method:", [("Surface (raster, drop cutter)", "surface"),
+                                              ("Waterline (contours)", "waterline")])
+            d.add_combo("pattern", "Surface pattern:", [("Zig-zag", "ZigZag"), ("One direction", "Line"),
+                                                        ("Offset", "Offset"), ("Spiral", "Spiral")])
+            d.add_len("sample", "Sample interval:", 0.5, "Point spacing along each pass (smaller = finer, slower)",
+                      minimum=0.0)
+        d.add_len("stepdown", "Stepdown (contour spacing):", 0.5, "Used by Waterline / contours", minimum=0.0)
+        d.add_pct("stepover", "Stepover:", 10, "Percent of bit diameter (Surface)")
         d.add_feeds()
         d.finish()
         # finishing uses fine steps: don't let the roughing depth-per-pass overwrite them
@@ -341,8 +366,12 @@ class Finish3DCommand(_Base):
         try:
             _model_from_selection(job, sel)
             feed, plunge = d.feeds()
+            kw = {}
+            if has_ocl:
+                kw = {"method": d.v("method"), "cut_pattern": d.v("pattern"),
+                      "sample_interval_mm": d.v("sample") or 0.5}
             op, _ = cam_ops.create_3d_finish(job, d.tool("ball"), None, d.v("stepdown"), d.v("stepover"),
-                                             feed=feed, plunge=plunge)
+                                             feed=feed, plunge=plunge, **kw)
             _done([op])
         except Exception as e:
             _error("3D finish", e)

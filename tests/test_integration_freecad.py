@@ -1433,9 +1433,15 @@ class TestAdvancedOps(unittest.TestCase):
         self.assertAlmostEqual(min(p[2] for p in _cut_points(rough)), -6.0, places=2)
         # stock to leave keeps the 1/4" bit 0.5 mm off the 40 mm wall
         self.assertLessEqual(max(p[0] for p in _cut_points(rough)), 70 - 3.175 - 0.5 + 0.01)
-        rest, _ = cam.create_rest_pass(self.job, area, cam.find_tool("102"), 6.0, stepdown_mm=1.0)
+        rest, _ = cam.create_rest_pass(self.job, area, cam.find_tool("102"), 6.0, stepdown_mm=1.0,
+                                       rough_tool=cam.find_tool("201"), rough_stock_to_leave_mm=0.5)
         self.assertGreater(len(rest.Path.Commands), 10)
-        self.assertGreater(max(p[0] for p in _cut_points(rest)), 70 - 3.175 - 0.5)
+        rest_pts = _cut_points(rest)
+        self.assertGreater(max(p[0] for p in rest_pts), 70 - 3.175 - 0.5)
+        # true rest machining: the 1/8" bit stays in the band the 1/4" bit left along the walls
+        # (0.5 leave + two small-bit diameters = 6.85 mm), never re-clears the middle
+        inner = [p for p in rest_pts if 38 < p[0] < 62 and 38 < p[1] < 62]
+        self.assertEqual(inner, [])
         nums = sorted(tc.ToolNumber for tc in self.job.Tools.Group)
         self.assertEqual(len(nums), len(set(nums)))
         self.assertAlmostEqual(rough.ToolController.SpindleSpeed, rec["rpm"])
@@ -1492,6 +1498,30 @@ class TestAdvancedOps(unittest.TestCase):
         centre = [p for p in pts if (p[0] - 50) ** 2 + (p[1] - 50) ** 2 < 25]
         self.assertTrue(all(p[2] >= -5.0 for p in centre), min([p[2] for p in centre] or [0]))
         self.assertIn("G1", _post_gcode(self.job, self.test_dir))
+
+    def _ocl_finish(self, method):
+        cam = self.cam
+        if not cam.ocl_available():
+            self.skipTest("OpenCamLib not installed")
+        self._dome()
+        op, _ = cam.create_3d_finish(self.job, cam.find_tool("101"), stepdown_mm=1.0, stepover_pct=15,
+                                     method=method, sample_interval_mm=1.0)
+        self.assertEqual(op.Proxy.__class__.__name__, {"surface": "ObjectSurface",
+                                                       "waterline": "ObjectWaterline"}[method])
+        pts = _cut_points(op)
+        self.assertGreater(len(pts), 20)
+        zs = [p[2] for p in pts]
+        self.assertGreaterEqual(min(zs), -14.0 - 0.01)      # never into the base plate
+        self.assertGreaterEqual(max(zs), -6.5)              # reaches up near the dome top (-5)
+        centre = [p for p in pts if (p[0] - 50) ** 2 + (p[1] - 50) ** 2 < 4]  # sphere is -5.08 at r=2
+        self.assertTrue(all(p[2] >= -5.1 for p in centre))
+        self.assertIn("G1", _post_gcode(self.job, self.test_dir))
+
+    def test_3d_finish_surface_ocl(self):
+        self._ocl_finish("surface")
+
+    def test_3d_finish_waterline_ocl(self):
+        self._ocl_finish("waterline")
 
     def test_3d_finish(self):
         cam = self.cam

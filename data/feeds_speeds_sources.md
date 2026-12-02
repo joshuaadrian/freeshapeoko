@@ -43,14 +43,14 @@ https://docs.google.com/spreadsheets/d/1W9qJwvAab4wG3X_33UDxojnT4U-X_ajUnJlPFmh2
 (from https://community.carbide3d.com/t/shapeoko-nomad-feeds-speeds-charts/2402 ). Tested with the
 #201/#202 1/4" 3-flute, 100 % engagement. Rows used (feed/plunge IPM, DeWalt dial, "True RPM"):
 
-| Material | DOC in | True RPM | Feed IPM (mm/min) | Plunge IPM (mm/min) |
-|----------|--------|----------|-------------------|---------------------|
-| Acrylic | 0.06 | 18,900 | 65 (1651) | 25 (635) |
-| HDPE | 0.125 | 21,600 | 80 (2032) | 40 (1016) |
-| 6061 AL | 0.03 | 17,400 | 30 (762) | 10 (254) |
-| 360 Brass | 0.02 | 18,000 | 25 (635) | 11 (279.4) |
-| Renshape | 0.18 | 18,900 | 75 (1905) | 35 (889) |
-| Foamcore | 0.10 | 16,500 | 65 (1651) | 35 (889) |
+| Material | DOC in | True RPM | Feed IPM (mm/min) | Plunge IPM (mm/min) | Note |
+|----------|--------|----------|-------------------|---------------------|------|
+| Acrylic | 0.06 | 18,900 | 65 (1651) | 25 (635) |  |
+| HDPE | 0.125 | 21,600 | 80 (2032) | 40 (1016) |  |
+| 6061 AL | 0.03 | 17,400 | 30 (762) | 10 (254) |  |
+| 360 Brass | 0.02 | 18,000 | 25 (635) | 11 (279.4) |  |
+| Renshape | 0.18 | 18,900 | 75 (1905) | 35 (889) |  |
+| Foamcore | 0.10 | 16,500 | 65 (1651) | 35 (889) |  |
 | (Pine) | 0.40 | 20,700 | 75 (1905) | 40 (1016) | not used: Carbide Create softwood is used instead |
 | (Plywood) | 0.25 | 19,800 | 100 (2540) | 50 (1270) | not used: more aggressive than Carbide Create |
 | (MDF) | 0.30 | 16,500 | 80 (2032) | 30 (762) | not used: Carbide Create softwood is used instead |
