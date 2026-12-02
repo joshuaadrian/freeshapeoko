@@ -140,11 +140,9 @@ All tools include complete geometry, ball radius for 3D operations, and FreeCAD 
 
 ### Coming Soon
 
-See [ROADMAP.md](ROADMAP.md) for planned features including:
-- Pro-style operation wizards
-- Advanced V-carving workflows
-- Direct machine control (jogging, probing, tool changes)
-- And more...
+The roadmap items that can be built without a real machine are done; see [ROADMAP.md](ROADMAP.md) for the
+status summary and the items left open on purpose (hardware verification, hosted services, closed formats).
+Next: testing on real Shapeoko machines and fixing what that turns up.
 
 ## 📦 Installation
 

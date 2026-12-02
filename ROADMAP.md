@@ -321,7 +321,7 @@ a real Shapeoko.
   - [x] BitSetter location (confirmed by jogging, "Move near default" pre-positions front-right) and fast/slow probe feeds configurable
   - [x] BitRunner installed: M3 S + spin-up dwell (G4 P, default 3 s) after each tool change, M5 before each change and at the end; panel shows router state, "Router off (M5)", M5 forced on stop/abort
   - [x] No BitRunner: router-dial comment + M0 prompts to switch the router on/off by hand
-  - [ ] Verified on a real BitSetter / BitRunner
+  - [ ] ⛔ Verified on a real BitSetter / BitRunner - **needs hardware**: development and tests use the fake GRBL controller only (never a real machine); everything above is tested against it. Owners should try the first runs with the spindle off and a hand on the stop
 
 #### Job Running
 - [x] **G-code execution**
@@ -377,24 +377,36 @@ a real Shapeoko.
 
 #### Cloud and Collaboration
 - [x] Share machine profiles and tool libraries ✅ (FreeShapeoko ▸ Tools & Sharing: a custom tool table - part number, name, type, diameter, flutes, flute length, shank, angle - that joins the Carbide 3D library in every wizard (yours win on the same part number); Export / Import writes or merges one .fsbundle file with machine profiles, custom tools and post settings; same-name profiles and tools are kept unless you tick replace)
-- [ ] Cloud-based job management
-- [ ] Community tool library with verified feeds/speeds
+- [ ] ⛔ Cloud-based job management - **not planned**: needs a hosted server, accounts and storage outside an add-on; jobs are plain .FCStd + G-code files that already work with any sync folder (iCloud, Dropbox, Git), and Tools & Sharing bundles move settings between computers
+- [ ] ⛔ Community tool library with verified feeds/speeds - **not planned**: a shared, moderated library needs a server and someone to verify submissions on real machines. Instead: the Carbide 3D library ships with the add-on, your own bits live in Tools & Sharing and can be exported / imported as .fsbundle files to share
 
 #### Advanced CAM
 - [x] 4th axis support (rotary) ✅ wrapped jobs like Carbide Create Pro / VCarve (FreeShapeoko ▸ Rotary Setup: stock diameter + length, rotation along X or Y, output as an A axis or as the wrapped axis' own letter for a rotary on the Y motor port, Z zero at the rotation centre or the stock top; the job's stock becomes the unrolled cylinder, toolpaths are made flat, the post turns the wrapped coordinate into degrees with arcs and drill cycles as short lines and feeds scaled to the surface speed; Safe Z and Return home follow; Simulate draws the stock, toolpaths, current move and bit wrapped round the cylinder - with a toggle back to the flat layout; collision checks of G-code with A words / the rotary header are skipped). Headless tests and an offscreen GUI check only: **not run on any rotary**; inch jobs post rotary files in mm (G21) so degrees and feeds are never unit-converted; A direction sign, steps-per-degree setup are not verified
 - [x] Tiled machining (larger-than-bed projects) ✅ (Tiled Post: splits posted G-code into Y bands, X bands or an X×Y grid with overlap, one file per tile, each headed with which axis to re-zero; registration pins not done)
-- [ ] Vectric V-carve import/compatibility
+- [ ] ⛔ Vectric V-carve import/compatibility - **not feasible**: .crv / .crv3d are closed, undocumented binary formats. Workaround: export vectors from VCarve as DXF / SVG and use Import Artwork; the V-Carve wizards rebuild the toolpaths
 
 #### Integration
 - [x] Carbide Create file import ✅ (File ▸ Import Carbide Create (.c2d)... and File ▸ Open: `c2d.py` reads V6 JSON files - checked against real files - and V7 SQLite files - best-effort, not verified against a real V7 file; imports stock size, every vector as lines + cubic Béziers, and contour (inside/outside/on), pocket and V-carve toolpaths as operations with the file's bit (by Carbide 3D part number, nearest bit otherwise), depths, stepdown and feeds. Contour tabs come in as a Tag dressup (width and height from the file, each tab at its `tab_u` arc-length position on the shape - checked against a real file where 21 copies of an outline get tabs at the same relative spots - then moved onto the final-depth path; the wrapped op leaves the job's list; a tab that does not land is reported). Not imported: drilling/engraving toolpaths, text objects, G-code-only data; all listed in the import report)
 - [x] **Update from inside FreeCAD** ✅ (FreeShapeoko ▸ Check for Updates...: `updater.py` fetches on a background thread, shows branch / commit / commits behind / incoming subjects, stashes local changes on request, fast-forwards, offers a restart, optional branch switch, zip + Addon Manager fallback for non-git installs, `pip install --user` only when requirements.txt changed; a quiet check on activation and every 4 hours puts a red dot + "Update available (N new)" on the toolbar button, toggle in the menu. Tested against a temporary bare repo and offscreen; the real-window look of the dot, the restart relaunch and SSH access from the GUI app are not verified)
 - [x] DXF/SVG import with auto-setup ✅ (Import SVG/DXF wizard)
-- [ ] Integration with other FreeCAD workbenches
+- [ ] ⛔ Integration with other FreeCAD workbenches - **too vague to act on**: FreeShapeoko already works on any shape from Part, Sketcher, Draft (SVG/DXF) and PartDesign and creates standard CAM operations, so CAM-workbench tools (dressups, the CAM simulator) keep working. Concrete requests (a named workbench + what should happen) are welcome as issues
 
 #### Machine Optimization
-- [ ] Vibration analysis and feed optimization
+- [ ] ⛔ Vibration analysis and feed optimization - **needs sensors**: chatter / vibration needs an accelerometer or microphone on the machine; nothing on a stock Shapeoko reports it. Software-side feed optimisation is done: adaptive corner feed, adaptive feed by load, chipload check
 - [x] Adaptive feed rates based on load ✅ (Post Settings ▸ Adaptive feed by load: the job is replayed on Simulate's stock model and every ~2 mm of cut gets a feed from the bit's radial engagement - sqrt(nominal / engagement), clamped to slowest/fastest, 5 % steps - so full slots slow down and light finishing passes / air speed up; earlier operations' cuts are remembered; Simulate's run time uses the same feeds. Limits: radial engagement only (depth of cut is not part of the load), ~1 mm height-map resolution, off for rotary jobs)
 - [x] Tool wear tracking ✅ (FreeShapeoko ▸ Tool Wear: cutting time and distance per bit - only moves below the stock top, entry moves clipped - recorded automatically when a job finishes in Shapeoko Control or from a G-code file you ran in another sender; bits are matched by Carbide 3D part number or name from the post's TC comments; optional life in cutting minutes with warnings at 80% / 100% in the dialog, the Shapeoko Control log and Save G-code preflight; reset / forget per bit)
+
+---
+
+### Status summary (December 2026)
+
+Everything on this roadmap that can be built and tested without a real machine is done (✅ items above).
+The ⛔ items are left open on purpose, each with the reason: they need hardware (BitSetter / BitRunner,
+vibration sensors), a hosted service (cloud jobs, community library), a closed file format (Vectric .crv) or a
+concrete request (other workbenches). Carbide Create Pro parity extras added beyond the original list: Workflow
+Guide, Tools & Sharing, Tool Wear, adaptive feed by load, Chamfer, Text on Path, Trace Image and Texture.
+Real-machine verification is the main open item: all machine features are tested against the fake GRBL
+controller only.
 
 ---
 
