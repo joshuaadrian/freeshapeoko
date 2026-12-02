@@ -2428,6 +2428,40 @@ class TestPostSettings(unittest.TestCase):
         self.assertNotIn("M6", om)
         self.assertEqual((om.count("G4 P7\n"), om.count("G4 P8\n")), (2, 2))
 
+    def test_adaptive_corner_feed(self):
+        import post_settings as ps
+        import simulation as sim
+        import feed_check
+        cam = self.cam
+        sk = self._square_sketch(30, 70)
+        inside, _ = cam.create_profile(self.job, [sk], cam.find_tool("201"), 3.0, side="Inside", name="In")
+        outside, _ = cam.create_profile(self.job, [self._square_sketch(10, 90)], cam.find_tool("102"), 3.0,
+                                        side="Outside", name="Out")
+        self.doc.recompute()
+        f_in = inside.ToolController.HorizFeed.Value
+        f_out = outside.ToolController.HorizFeed.Value
+
+        def feeds(g):
+            return [float(l.split("F")[1].split()[0]) for l in g.splitlines()
+                    if l.startswith(("G1", "G2", "G3")) and " F" in l]
+        off = self._post(dict(ps.DEFAULTS))
+        self.assertNotIn(round(f_in * 0.5, 1), [round(v, 1) for v in feeds(off)])
+        cf = {"enabled": True, "min_pct": 50, "angle": 60, "distance": 2.0, "radius": 2.0}
+        self.assertIn("--corner-feed=50,60,2,2", ps.build_args(dict(ps.DEFAULTS, corner_feed=cf)))
+        on = self._post(dict(ps.DEFAULTS, corner_feed=cf))
+        fs = [round(v, 1) for v in feeds(on)]
+        self.assertGreaterEqual(fs.count(round(f_in * 0.5, 1)), 8)       # 4 sharp inside corners, in and out
+        self.assertIn(round(f_out * 0.5, 1), fs)                         # 1/8" bit: corner arcs r 1.6 < 2 mm
+        self.assertGreater(len(on.splitlines()), len(off.splitlines()))
+        # Simulate's estimate follows the slow-down; the cut is the same
+        t_off = sim.from_job(self.job, corner=None).total_seconds()
+        s_on = sim.from_job(self.job, corner=cf)
+        self.assertGreater(s_on.total_seconds(), t_off)
+        # feeds check: 50 % is fine, 10 % in corners rubs
+        self.assertEqual([w for w in feed_check.job_feed_warnings(self.job, corner=cf) if "corners" in w], [])
+        low = feed_check.job_feed_warnings(self.job, corner=dict(cf, min_pct=10))
+        self.assertTrue(any("in corners" in w and "rubbing" in w for w in low), low)
+
     def test_conditional_blocks(self):
         import post_settings as ps
         self._two_tool_job()                                   # T1 = #301 V-bit, T2 = #302 V-bit

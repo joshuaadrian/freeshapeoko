@@ -595,9 +595,22 @@ def grain_for_material(material_id):
 # From a FreeCAD job
 # --------------------------------------------------------------------------------------
 
-def from_job(job, cell=1.0, rapid_mm_min=None, max_cells=160_000):
-    """Simulation of the job's usable operations in run order. Needs FreeCAD."""
+def corner_settings():
+    """Adaptive corner feed settings from Post Settings (None when off or unavailable)."""
+    try:
+        import post_settings
+        cf = post_settings.load()["corner_feed"]
+        return cf if cf.get("enabled") else None
+    except Exception:
+        return None
+
+
+def from_job(job, cell=1.0, rapid_mm_min=None, max_cells=160_000, corner="settings"):
+    """Simulation of the job's usable operations in run order. Needs FreeCAD. *corner*: adaptive corner feed
+    settings applied before simulating (as the post does), None for off, "settings" for Post Settings'."""
     import cam_ops
+    if corner == "settings":
+        corner = corner_settings()
     import FreeCAD as App
     bb = job.Stock.Shape.BoundBox
     safe = 10.0
@@ -610,7 +623,11 @@ def from_job(job, cell=1.0, rapid_mm_min=None, max_cells=160_000):
             continue
         tc = cam_ops.tool_controller_of(op)
         bit = _bit_from_tc(tc)
-        moves, pos = moves_from_commands(op.Path.Commands, pos, default_feed=_feed_of(tc))
+        cmds = op.Path.Commands
+        if corner:
+            import corner_feed
+            cmds, _st = corner_feed.apply(cmds, pos, corner, _feed_of(tc))
+        moves, pos = moves_from_commands(cmds, pos, default_feed=_feed_of(tc))
         moves = split_moves(moves, 4.0)
         toolpaths.append(Toolpath(op.Label, bit, moves, getattr(tc, "Label", ""),
                                   int(getattr(tc, "ToolNumber", 0) or 0), source=op))

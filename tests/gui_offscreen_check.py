@@ -317,6 +317,14 @@ try:
         dlg.blocks.setCurrentCell(1, 0)
         dlg._remove_block_row()
         assert dlg.blocks.rowCount() == 1
+        assert not dlg.corner_box.isChecked()
+        dlg.corner_box.setChecked(True)
+        dlg.corner_pct.setValue(40)
+        dlg.corner_angle.setValue(80)
+        cfs = dlg.settings()["corner_feed"]
+        P("POSTDLG corner ->", cfs)
+        assert cfs == {"enabled": True, "min_pct": 40.0, "angle": 80.0, "distance": 2.0, "radius": 2.0}
+        assert "--corner-feed=40,80,2,2" in post_settings.build_args(dlg.settings())
         dlg.set_settings(post_settings.preset("carbide_motion"))
         assert not dlg.custom_box.isChecked() and dlg.settings()["tool_blocks"] == []
         from commands.tiled_post import TiledPostDialog

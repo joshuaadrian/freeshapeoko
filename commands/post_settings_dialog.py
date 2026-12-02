@@ -96,6 +96,7 @@ class PostSettingsDialog(QtGui.QDialog):
         self.bitrunner.toggled.connect(self._update_acc)
         self.tool_change.currentIndexChanged.connect(self._update_acc)
 
+        self._build_corner(lay)
         self._build_custom(lay)
 
         bb = QtGui.QDialogButtonBox(QtGui.QDialogButtonBox.Save | QtGui.QDialogButtonBox.Cancel)
@@ -106,6 +107,44 @@ class PostSettingsDialog(QtGui.QDialog):
         self.set_settings(settings)
         self.sender.currentIndexChanged.connect(self._sender_changed)
         self._update_acc()
+
+    # -- adaptive corner feed ------------------------------------------------------
+    def _build_corner(self, lay):
+        self.corner_box = QtGui.QGroupBox("Adaptive corner feed (slow down in sharp corners)")
+        self.corner_box.setCheckable(True)
+        self.corner_box.setChecked(False)
+        self.corner_box.setToolTip("Like Carbide Create Pro: the feed drops near sharp direction changes and around "
+                                   "tight arcs, for cleaner corners and less bit load. Simulate's run time "
+                                   "and the feeds check follow it.")
+        f = QtGui.QFormLayout(self.corner_box)
+        self.corner_pct = QtGui.QSpinBox()
+        self.corner_pct.setRange(10, 100)
+        self.corner_pct.setSuffix(" %")
+        self.corner_pct.setToolTip("Feed in a corner, as a percentage of the toolpath's feed")
+        f.addRow("Corner feed:", self.corner_pct)
+        self.corner_angle = QtGui.QSpinBox()
+        self.corner_angle.setRange(10, 170)
+        self.corner_angle.setSuffix(" \u00b0")
+        self.corner_angle.setToolTip("Slow down where the path turns by at least this much (90 = square corners)")
+        f.addRow("Corners sharper than:", self.corner_angle)
+        self.corner_dist = QtGui.QDoubleSpinBox()
+        self.corner_dist.setRange(0.1, 50.0)
+        self.corner_dist.setDecimals(2)
+        self.corner_dist.setSuffix(" mm")
+        self.corner_dist.setToolTip("How far before and after the corner the slower feed is used")
+        f.addRow("Slow-down distance:", self.corner_dist)
+        self.corner_radius = QtGui.QDoubleSpinBox()
+        self.corner_radius.setRange(0.0, 100.0)
+        self.corner_radius.setDecimals(2)
+        self.corner_radius.setSuffix(" mm")
+        self.corner_radius.setToolTip("Arcs tighter than this radius run at the corner feed all the way (0 = off)")
+        f.addRow("Arcs smaller than:", self.corner_radius)
+        lay.addWidget(self.corner_box)
+
+    def _corner_settings(self):
+        return {"enabled": self.corner_box.isChecked(), "min_pct": self.corner_pct.value(),
+                "angle": self.corner_angle.value(), "distance": self.corner_dist.value(),
+                "radius": self.corner_radius.value()}
 
     # -- custom G-code: startup, footer, per-tool blocks ------------------------------
     def _build_custom(self, lay):
@@ -243,6 +282,12 @@ class PostSettingsDialog(QtGui.QDialog):
         has = bool(s.get("startup") or s.get("footer") or s.get("tool_blocks"))
         self.custom_box.setChecked(has)
         self.custom_body.setVisible(has)
+        cf = s.get("corner_feed") or {}
+        self.corner_box.setChecked(bool(cf.get("enabled")))
+        self.corner_pct.setValue(int(round(cf.get("min_pct", 50))))
+        self.corner_angle.setValue(int(round(cf.get("angle", 60))))
+        self.corner_dist.setValue(float(cf.get("distance", 2.0)))
+        self.corner_radius.setValue(float(cf.get("radius", 2.0)))
         self.note.setText(post_settings.SENDERS.get(s["sender"], {}).get("note", ""))
         self._loading = False
 
@@ -265,6 +310,7 @@ class PostSettingsDialog(QtGui.QDialog):
             "startup": self.startup.toPlainText(),
             "footer": self.footer.toPlainText(),
             "tool_blocks": self._tool_blocks(),
+            "corner_feed": self._corner_settings(),
         })
 
 

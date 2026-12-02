@@ -38,6 +38,11 @@ except ImportError:
     except Exception:
         post_template = None
 
+try:                                   # adaptive corner feed, see corner_feed.py
+    import corner_feed as _corner_feed
+except Exception:
+    _corner_feed = None
+
 # Import PostUtils - FreeCAD 1.x vs 0.21 compatibility
 try:
     # FreeCAD 1.x
@@ -88,6 +93,7 @@ HEADER_LINES = []  # Extra header comment lines
 RETURN_HOME = True  # G0 X0 Y0 at the end
 ROUTER_MODE = "legacy"  # "bitrunner" | "manual" | "legacy" (M3 S + dwell, no prompts)
 BITSETTER_INSTALLED = False  # tool changes stay M6 T# for the sender's BitSetter cycle
+CORNER_FEED = None  # {"min_pct", "angle", "distance", "radius"} when --corner-feed is given
 BLOCKS = {}  # {"startup": text, "footer": text, "tool_blocks": [{"match", "before", "after"}]}
 
 # GRBL machine limits (Shapeoko typical)
@@ -104,7 +110,7 @@ def parse_arguments(args):
     global UNITS, UNIT_SPEED_FORMAT, UNIT_FORMAT, PRECISION
     global SAFE_Z, SPINDLE_WAIT, USE_COMMENTS, USE_LINE_NUMBERS
     global USE_BITSETTER, OMIT_TOOL_CHANGE, M6_AS_PAUSE, HEADER_LINES, RETURN_HOME
-    global ROUTER_MODE, BITSETTER_INSTALLED, BLOCKS
+    global ROUTER_MODE, BITSETTER_INSTALLED, BLOCKS, CORNER_FEED
 
     parser = argparse.ArgumentParser(prog="freeshapeoko_grbl", add_help=False)
     parser.add_argument("--precision", type=int, default=4)
@@ -124,6 +130,7 @@ def parse_arguments(args):
     parser.add_argument("--manual-router", action="store_true", default=False)
     parser.add_argument("--bitsetter-installed", action="store_true", default=False)
     parser.add_argument("--blocks", type=str, default="")
+    parser.add_argument("--corner-feed", type=str, default="")
 
     import shlex
     try:
@@ -163,6 +170,34 @@ def parse_arguments(args):
     ROUTER_MODE = "bitrunner" if opts.bitrunner else ("manual" if opts.manual_router else "legacy")
     BITSETTER_INSTALLED = bool(opts.bitsetter_installed)
     BLOCKS = _decode_blocks(opts.blocks)
+    CORNER_FEED = _decode_corner(opts.corner_feed)
+
+
+def _decode_corner(text):
+    """--corner-feed=min_pct,angle,distance_mm,radius_mm -> settings dict, or None (off)."""
+    if not text:
+        return None
+    try:
+        v = [float(x) for x in text.split(",")]
+        return {"enabled": True, "min_pct": v[0], "angle": v[1], "distance": v[2], "radius": v[3]}
+    except (ValueError, IndexError):
+        return None
+
+
+def _corner_commands(commands, pos, tc):
+    """The op's commands with the adaptive corner slow-down applied (unchanged when it is off)."""
+    if not CORNER_FEED:
+        return commands
+    try:
+        if _corner_feed is None:
+            return commands
+        feed = getattr(tc, "HorizFeed", 0) if tc is not None else 0
+        feed = float(getattr(feed, "Value", feed) or 0)
+        out, _stats = _corner_feed.apply(commands, pos, CORNER_FEED, feed)
+        return [Path.Command(c.Name, c.Parameters) for c in out]
+    except Exception as e:
+        print("freeshapeoko_grbl: corner feed skipped ({})".format(e))
+        return commands
 
 
 def _decode_blocks(text):
@@ -562,7 +597,7 @@ def export(objectslist, filename, argstring):
         if USE_COMMENTS:
             gcode.append(f"; Operation: {obj.Label}")
 
-        for command in obj.Path.Commands:
+        for command in _corner_commands(obj.Path.Commands, (current_x, current_y, current_z), current_tc):
             # Handle canned cycles specially - expand them
             if command.Name in ["G81", "G82", "G83"]:
                 # Note: do NOT echo the canned cycle name in comments

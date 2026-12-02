@@ -45,10 +45,23 @@ def judge(feed, rpm, flutes, rec):
     return ratio, ""
 
 
-def job_feed_warnings(job):
+def _corner_fraction(corner):
+    if corner == "settings":
+        try:
+            import post_settings
+            corner = post_settings.load()["corner_feed"]
+        except Exception:
+            corner = None
+    import corner_feed
+    return corner_feed.min_feed_fraction(corner) if corner else 1.0
+
+
+def job_feed_warnings(job, corner="settings"):
     """List of warning strings, one per tool controller whose feed or plunge looks off (empty when all is in range
-    or the job has no material/router choice)."""
+    or the job has no material/router choice). With adaptive corner feed on (*corner*: settings dict, None,
+    or "settings" for Post Settings'), the slowed corner feed is checked for rubbing too."""
     out = []
+    frac = _corner_fraction(corner)
     try:
         mat, rtr = feeds_speeds.get_job_choice(job)
     except Exception:
@@ -72,6 +85,12 @@ def job_feed_warnings(job):
         _, text = judge(feed, rpm, td["flutes"], rec)
         if text:
             out.append("{} ({}): {}".format(tc.Label, ", ".join(labels), text))
+        elif frac < 1.0:
+            ratio, _t = judge(feed * frac, rpm, td["flutes"], rec)
+            if ratio is not None and ratio < LOW:
+                out.append("{} ({}): in corners (adaptive corner feed {:.0f}%) the chipload drops to {:.0f}% of the "
+                           "recommendation - rubbing; raise the corner minimum or the feed".format(
+                               tc.Label, ", ".join(labels), frac * 100, ratio * 100))
         plunge = float(tc.VertFeed.Value)
         if plunge > rec["plunge_mm_min"] * PLUNGE_HIGH > 0:
             out.append("{} ({}): plunge rate {:.0f} mm/min is above the recommended {:.0f}".format(
