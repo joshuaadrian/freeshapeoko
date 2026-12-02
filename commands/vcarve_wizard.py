@@ -241,6 +241,11 @@ class VCarveWizardCommand:
             
             # Recompute to generate toolpath
             doc.recompute()
+            try:
+                from commands.op_view import repair_document
+                repair_document(doc)
+            except Exception as _e:
+                App.Console.PrintLog(f"view provider repair failed: {_e}\n")
             
             # DIAGNOSTIC: Print values after recompute
             App.Console.PrintLog(f"V-carve op '{vcarve_op.Label}' after recompute:\n")

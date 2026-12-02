@@ -341,3 +341,12 @@ class FreeShapeokoWorkbench(Gui.Workbench):
 
 # Register the workbench
 Gui.addWorkbench(FreeShapeokoWorkbench())
+
+# Make toolpaths created by FreeShapeoko wizards visible in opened documents
+try:
+    from commands.op_view import install_observer, repair_document
+    install_observer()
+    for _d in App.listDocuments().values():
+        repair_document(_d)
+except Exception as _e:
+    App.Console.PrintLog(f"FreeShapeoko: toolpath display repair unavailable: {_e}\n")
