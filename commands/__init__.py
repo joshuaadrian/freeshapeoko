@@ -19,6 +19,7 @@ try:
     import commands.drilling_wizard
     import commands.vcarve_wizard
     import commands.post_gcode
+    import commands.simulate
     import commands.toolbar_visibility
 except Exception as e:
     import FreeCAD as App
@@ -43,6 +44,7 @@ def get_toolbar_commands():
         "FreeShapeoko_3DRoughWizard",
         "FreeShapeoko_3DFinishWizard",
         "Separator",
+        "FreeShapeoko_Simulate",
         "FreeShapeoko_PostGcode",
         "Separator",
         "FreeShapeoko_MachineControl",
@@ -67,6 +69,7 @@ def get_menu_commands():
         ["3D Rough Wizard (Coming Soon)", "FreeShapeoko_3DRoughWizard"],
         ["3D Finish Wizard (Coming Soon)", "FreeShapeoko_3DFinishWizard"],
         "Separator",
+        "FreeShapeoko_Simulate",
         "FreeShapeoko_PostGcode",
         "Separator",
         "FreeShapeoko_ToggleToolbars",
