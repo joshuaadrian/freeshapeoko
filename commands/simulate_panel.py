@@ -521,6 +521,11 @@ class SimulatePanel(QtGui.QWidget):
                 t.enabled = keep.get(t.label, True)
         self.ctrl = simmod.SimController(sim, speed=self.speed.currentData() or 50)
         try:
+            import workflow
+            workflow.mark_simulated(doc)
+        except Exception:
+            pass
+        try:
             import feeds_speeds
             mat = feeds_speeds.get_job_choice(job)[0]
             self.shading = (feeds_speeds.material_color(mat), simmod.grain_for_material(mat))

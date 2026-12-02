@@ -26,6 +26,10 @@ and restored on close.
 rotary: Rotary Setup command (icon, toolbar + menu, active only with a job), dialog values and flat-layout
 text, apply -> stock becomes the unrolled cylinder, posted file has A words, port mode and rotary off.
 
+workflow: Workflow Guide dock - icon, toolbar + menu, step buttons carry the real commands' icons and
+names, current step and progress follow the document (job -> sketch -> toolpath -> simulate -> post),
+help box follows the "?" buttons, dock toggles.
+
 update: Check for Updates button + dialog against a temporary git remote: badge (red dot, 'Update available
 (N new)' text / tooltip) appears when the background check finds commits and clears after the update or when
 nothing is new; the pref switch stops background checks; dialog states (behind, up to date, local changes ->
@@ -985,6 +989,67 @@ try:
         exceptions = [l for l in open(LOGPATH) if "Traceback" in l]
         assert not exceptions, exceptions
         P("SIMOK")
+    elif which == "workflow":
+        import Part
+        import cam_ops
+        import commands
+        import workflow
+        import commands.workflow_panel as wp
+        from commands.new_project import NewProjectCommand
+        from PySide import QtGui
+        assert "FreeShapeoko_Workflow" in commands.get_toolbar_commands()
+        assert "FreeShapeoko_Workflow" in commands.get_menu_commands()
+        res = wp.WorkflowCommand().GetResources()
+        assert os.path.exists(res["Pixmap"]) and not QtGui.QIcon(res["Pixmap"]).isNull()
+        doc = App.newDocument("GuiWf"); App.setActiveDocument("GuiWf")
+        wp.WorkflowCommand().Activated()
+        dock = wp.get_dock(False)
+        panel = dock.panel
+        assert dock.isVisible() and panel.timer.isActive()
+        def state():
+            steps = panel.refresh()
+            cur = [s["id"] for s in steps if s["current"]][0]
+            return cur, panel.progress.value(), panel.progress.maximum()
+        P("WF empty doc:", state())
+        assert state() == ("job", 0, 5)
+        assert "Start with New Project" in panel.help.text()
+        btns = [w for w in panel.findChildren(QtGui.QToolButton) if w.property("fs_command")]
+        named = [(w.property("fs_command"), w.text(), not w.icon().isNull()) for w in btns]
+        P("WF buttons:", named)
+        assert len(btns) >= 12 and all(t and not t.startswith("FreeShapeoko_") and i for _c, t, i in named)
+        job = NewProjectCommand()._create_job_with_stock(doc, {"length": 120, "width": 100, "height": 12.7})
+        for o in [o for o in doc.Objects if o.TypeId.startswith("Sketcher::")]:
+            doc.removeObject(o.Name)
+        P("WF job:", state())
+        assert state()[0] == "design"
+        sk = doc.addObject("Sketcher::SketchObject", "Sq")
+        pts = [App.Vector(20, 20, 0), App.Vector(60, 20, 0), App.Vector(60, 50, 0), App.Vector(20, 50, 0)]
+        for i in range(4):
+            sk.addGeometry(Part.LineSegment(pts[i], pts[(i + 1) % 4]))
+        doc.recompute()
+        assert state()[0] == "toolpaths"
+        cam_ops.create_pocket(job, [sk], cam_ops.find_tool("201"), 2.0, name="Pocket")
+        doc.recompute()
+        assert state()[0] == "simulate"
+        import commands.simulate_panel as sp
+        sp.open_panel()
+        sp.get_dock(False).close()
+        assert state()[0] == "post"
+        out = "/tmp/fs_wf_job.nc"
+        open(out, "w").write("G0 X0\n")
+        workflow.mark_posted(job, out)
+        P("WF posted:", state())
+        assert state() == ("machine", 5, 5)
+        hb = [w for w in panel.findChildren(QtGui.QToolButton) if w.text() == "?"]
+        hb[2].click()
+        assert panel.help.text().startswith("<b>Toolpaths")
+        panel.refresh()
+        assert panel.help.text().startswith("<b>Toolpaths")             # stays on what the user asked for
+        wp.WorkflowCommand().Activated()
+        assert not dock.isVisible() and not panel.timer.isActive()
+        exceptions = [l for l in open(LOGPATH) if "Traceback" in l]
+        assert not exceptions, exceptions
+        P("WFOK")
     elif which == "rotary":
         import re
         import cam_ops

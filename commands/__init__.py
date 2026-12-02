@@ -29,6 +29,7 @@ try:
     import commands.post_gcode
     import commands.simulate
     import commands.rotary_setup
+    import commands.workflow_panel
     import commands.toolbar_visibility
     import commands.update_command
 except Exception as e:
@@ -74,6 +75,7 @@ def get_toolbar_commands():
     Return list of command names for the toolbar.
     """
     return [
+        "FreeShapeoko_Workflow",
         "FreeShapeoko_NewProject",
         "FreeShapeoko_NewJob",
         "Separator",
@@ -107,6 +109,7 @@ def get_menu_commands():
     Return list of command names for the menu.
     """
     return [
+        "FreeShapeoko_Workflow",
         "FreeShapeoko_NewProject",
         "FreeShapeoko_NewJob",
         "FreeShapeoko_ManageProfiles",

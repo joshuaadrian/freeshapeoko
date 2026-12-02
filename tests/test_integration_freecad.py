@@ -2155,6 +2155,40 @@ class TestSimulationFromJob(unittest.TestCase):
         self.doc.recompute()
         return pocket, prof
 
+    def test_workflow_status(self):
+        import workflow
+        for o in [o for o in self.doc.Objects if o.TypeId.startswith("Sketcher::")]:
+            self.doc.removeObject(o.Name)                       # start with nothing drawn
+        st = {s["id"]: s for s in workflow.status(self.doc)}
+        self.assertTrue(st["job"]["done"])
+        self.assertFalse(st["design"]["done"], [(o.Name, o.TypeId, o.Label) for o in workflow._shapes(self.doc, self.job)])
+        self.assertTrue(st["design"]["current"])
+        self.assertEqual(workflow.progress(list(st.values())), (1, 5))
+        sk = self._square_sketch(30, 70)
+        st = {s["id"]: s for s in workflow.status(self.doc)}
+        self.assertTrue(st["design"]["done"], st["design"])
+        self.assertTrue(st["toolpaths"]["current"])
+        pocket, _ = self.cam.create_pocket(self.job, [sk], self.cam.find_tool("201"), 2.0, name="Pocket")
+        self.doc.recompute()
+        st = {s["id"]: s for s in workflow.status(self.doc)}
+        self.assertTrue(st["toolpaths"]["done"])
+        self.assertIn("Pocket", st["toolpaths"]["detail"])
+        self.assertTrue(st["simulate"]["current"])
+        workflow.mark_simulated(self.doc)
+        st = {s["id"]: s for s in workflow.status(self.doc)}
+        self.assertTrue(st["post"]["current"])
+        out = os.path.join(tempfile.mkdtemp(), "job.nc")
+        open(out, "w").write("G0 X0\n")
+        workflow.mark_posted(self.job, out)
+        steps = workflow.status(self.doc)
+        st = {s["id"]: s for s in steps}
+        self.assertTrue(st["post"]["done"])
+        self.assertTrue(st["machine"]["current"])
+        self.assertIn("job.nc", st["machine"]["detail"])
+        self.assertEqual(workflow.progress(steps), (5, 5))
+        self.assertTrue(all(s["help"] and s["commands"] for s in steps))
+        self.assertEqual(workflow.status(None)[0]["current"], True)          # no document: job setup first
+
     def test_chipload_check(self):
         import feed_check
         pocket, prof = self._job_with_ops()

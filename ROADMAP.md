@@ -58,10 +58,10 @@ The first release establishes the core infrastructure:
 ### Planned Features
 
 #### Simplified Workflow Completion
-- [ ] **Complete task panel integration**
+- [x] **Complete task panel integration** ✅
   - [x] Proper docking in FreeCAD UI ✅ (opt-in: FreeShapeoko ▸ Wizards in Tasks Panel docks the Contour, Pocket, Drilling, V-Carve, Adaptive, Text, Relief, 3D and Tiled Post wizards in the Tasks panel with FreeCAD's OK/Cancel; falls back to the dialog when another task is open)
-  - Step highlighting and progress tracking
-  - Context-sensitive help
+  - [x] Step highlighting and progress tracking ✅ (FreeShapeoko ▸ Workflow Guide: docked Carbide Create-style steps Job setup -> Design -> Toolpaths -> Simulate -> Save G-code -> Run, read live from the document; the current step is outlined, a progress bar counts finished steps, each step has one-click buttons for its tools)
+  - [x] Context-sensitive help ✅ (a "?" on each step shows plain-language help; the help box follows the current step until you pick one)
   
 - [x] **Toolbar visibility control** ✅
   - Hide/show non-Shapeoko toolbars in simplified mode

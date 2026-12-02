@@ -331,6 +331,11 @@ class PostGcodeCommand:
                 raise RuntimeError("Post-processor did not create output file")
 
             App.Console.PrintMessage(f"✓ G-code saved: {output_file}\n")
+            try:
+                import workflow
+                workflow.mark_posted(job, output_file)
+            except Exception as e:
+                App.Console.PrintLog(f"FreeShapeoko: could not record the post: {e}\n")
             return True
 
         except Exception as e:
