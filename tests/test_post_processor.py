@@ -178,7 +178,9 @@ class TestPostProcessorArguments(unittest.TestCase):
         self.post.parse_arguments("--imperial")
         self.assertEqual(self.post.UNITS, "G20")
         self.assertEqual(self.post.UNIT_FORMAT, "in")
-        self.assertAlmostEqual(self.post.SAFE_Z, 0.4)
+        # Safe Z is stored in millimetres; G20 output converts it (10 mm -> ~0.3937 in).
+        self.assertAlmostEqual(self.post.SAFE_Z, 10.0)
+        self.assertAlmostEqual(float(self.post.format_coord(self.post.SAFE_Z)), 10.0 / 25.4, places=4)
 
     def test_precision_setting(self):
         """Test precision argument."""
@@ -233,12 +235,13 @@ class TestGCodeOutput(unittest.TestCase):
 
         result = freeshapeoko_grbl_post.export([mock_obj], output_path, "--metric")
 
-        # Verify file was created
-        self.assertTrue(os.path.exists(result))
+        # export() returns the G-code string; a real path is still written for older callers
+        self.assertIsInstance(result, str)
+        self.assertTrue(os.path.exists(output_path))
 
-        # Read and verify content
-        with open(result, "r") as f:
+        with open(output_path, "r") as f:
             gcode = f.read()
+        self.assertEqual(gcode, result)
 
         # Check for essential elements
         self.assertIn("G21", gcode)  # Metric units
@@ -249,6 +252,25 @@ class TestGCodeOutput(unittest.TestCase):
 
         # Check for safety moves
         self.assertTrue("G0 Z" in gcode)  # Safe Z moves
+
+
+    def test_dressup_base_is_not_posted_twice(self):
+        """A dressup in the job list shadows its base so the cut is posted once."""
+        from post import freeshapeoko_grbl_post
+
+        class Obj:
+            def __init__(self, name, label, commands, base=None):
+                self.Name = name
+                self.Label = label
+                self.Path = MockPath(commands)
+                self.Base = base
+
+        cmds = [MockCommand("G0", Z=10.0), MockCommand("G1", X=5.0, Y=5.0, F=1000), MockCommand("M5")]
+        base = Obj("Profile", "Profile", cmds)
+        dressup = Obj("Tags", "Tags", cmds, base=base)
+        gcode = freeshapeoko_grbl_post.export([dressup, base], "-", "--metric")
+        self.assertEqual(gcode.count("; Operation: Tags"), 1)
+        self.assertEqual(gcode.count("; Operation: Profile"), 0)
 
 
 def run_tests():
