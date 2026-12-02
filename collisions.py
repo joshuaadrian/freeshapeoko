@@ -124,6 +124,36 @@ def _eff(h, r):
     return max(r * 0.9 - 0.75 * h.cell, 0.0)
 
 
+_TAPERED = ("VBit", "Chamfer", "BallEnd")
+
+
+def _inside_tapered(h, bit, xs, ys, zs):
+    """Which sample points have a V-bit / chamfer / ball-nose bit (tip at xs, ys, zs) inside uncut material.
+
+    A flat "cylinder as wide as the bit" is wrong for these: the bit is narrow near its tip, so backing out of
+    the groove it just cut (or running along it) is fine even though the groove's walls are higher than the tip.
+    The bit is inside material only where the stock surface at distance d from the axis is higher than the
+    bit's own surface there (tip height + profile height at d). The profile is looked up a little further out
+    (one grid cell) because the stamped groove is snapped to the grid."""
+    reff = _eff(h, bit.radius)
+    offs = [(0.0, 0.0, 0.0)]
+    for f in (0.5, 1.0):
+        d = reff * f
+        if d > h.cell * 0.5:
+            offs += [(d, 0.0, d), (-d, 0.0, d), (0.0, d, d), (0.0, -d, d)]
+            if f == 1.0:
+                e = d * math.sqrt(0.5)
+                offs += [(e, e, d), (-e, e, d), (e, -e, d), (-e, -e, d)]
+    inside = np.zeros(len(xs), dtype=bool)
+    for dx, dy, d in offs:
+        i = np.rint((xs + dx - h.x0) / h.cell).astype(int)
+        j = np.rint((ys + dy - h.y0) / h.cell).astype(int)
+        ok = (i >= 0) & (i < h.nx) & (j >= 0) & (j < h.ny)
+        vals = np.where(ok, h.z[np.clip(j, 0, h.ny - 1), np.clip(i, 0, h.nx - 1)], -np.inf)
+        inside |= zs + float(bit.height(d + h.cell)) < vals - 0.02
+    return inside
+
+
 def _check_toolpath(h, tp, step0, st, issues):
     """Walk *tp* on height-map *h* (cutting as it goes); record issues."""
     bit = tp.bit
@@ -141,7 +171,11 @@ def _check_toolpath(h, tp, step0, st, issues):
                 t = np.linspace(0.0, 1.0, k + 1)
                 xs, ys, zs = x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, z0 + (z1 - z0) * t
                 surf = h.surface_samples(xs, ys, _eff(h, r))
-                inside = (zs < surf - 0.02) & (zs >= h.bottom - 1e-6)     # below the bottom is the 'bottom' check's business
+                if bit.kind in _TAPERED:
+                    inside = _inside_tapered(h, bit, xs, ys, zs)
+                else:
+                    inside = zs < surf - 0.02
+                inside &= zs >= h.bottom - 1e-6                           # below the bottom is the 'bottom' check's business
                 if inside.any():
                     i = int(np.argmax(inside))
                     _record(issues, RAPID_STOCK, tp.label, step, (xs[i], ys[i], zs[i]),

@@ -62,6 +62,25 @@ class TestCollisions(unittest.TestCase):
         across = GOOD[:4] + [Cmd("G0", X=20, Y=50)]
         self.assertEqual(kinds(run([tp(across)])), ["rapid-stock"])
 
+    def test_tapered_bit_backing_out_of_its_own_groove_is_fine(self):
+        # Flat V-carve walls: a V-bit cuts a deep thin groove, then rapids straight up out of it. The groove is
+        # only as wide as the bit is at that depth, so this must not read as "rapid through stock".
+        for bit in (sim.Bit("VBit", 12.7, angle=60, flute_length=20, shank_diameter=6.35),
+                    sim.Bit("VBit", 6.35, angle=90, flute_length=10, shank_diameter=6.35),
+                    sim.Bit("BallEnd", 6.35, flute_length=20, shank_diameter=6.35)):
+            cmds = [Cmd("G0", X=10, Y=30, Z=3), Cmd("G1", Z=-7, F=250), Cmd("G1", X=60, F=1200), Cmd("G0", Z=3),
+                    Cmd("G0", X=62, Y=30), Cmd("G1", Z=-7, F=250), Cmd("G1", X=62, Y=45, F=1200), Cmd("G0", Z=3)]
+            self.assertEqual(run([tp(cmds, bit)]), [], bit.kind)
+
+    def test_tapered_bit_rapid_through_stock_is_still_caught(self):
+        for bit in (sim.Bit("VBit", 12.7, angle=60, flute_length=20, shank_diameter=6.35),
+                    sim.Bit("BallEnd", 6.35, flute_length=20, shank_diameter=6.35)):
+            plunge = [Cmd("G0", X=10, Y=30, Z=5), Cmd("G0", Z=-4)]            # G0 plunge into uncut stock
+            self.assertEqual(kinds(run([tp(plunge, bit)])), ["rapid-stock"], bit.kind)
+            across = [Cmd("G0", X=10, Y=30, Z=3), Cmd("G1", Z=-7, F=250), Cmd("G1", X=60, F=1200),
+                      Cmd("G0", X=60, Y=50)]                                  # sideways rapid at depth through uncut stock
+            self.assertEqual(kinds(run([tp(across, bit)])), ["rapid-stock"], bit.kind)
+
     def test_rapid_outside_the_stock_is_free(self):
         out = [Cmd("G0", X=-30, Y=-30, Z=-10), Cmd("G0", X=-30, Y=90)]
         self.assertEqual(run([tp(out, start=(-30, -30, 10))]), [])
