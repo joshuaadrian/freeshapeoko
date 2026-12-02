@@ -95,6 +95,31 @@ def run(P, LOGPATH):
     assert any(o.Name.startswith("InlayMale") and len(o.Path.Commands) > 3 for o in new)
     P("CC2 inlay OK")
 
+    # ---- Two-sided
+    _cmd_icon_ok("FreeShapeoko_TwoSided", P)
+    _cmd_icon_ok("FreeShapeoko_FlipSide", P)
+    import commands.two_sided_tools as tst
+    import two_sided
+
+    def answer_two(self):
+        assert self.fields["mirror"][1].isEnabled() and self.fields["mark"][1].isEnabled()
+        self.fields["offset"][1].setValue(self.um.mm_to_display(8.0))
+        return 1
+    aw.WizardDialog.exec_ = answer_two
+    out = tst.TwoSidedCommand().run(job, [sq, big])
+    P("CC2 two-sided:", out["pins"].Label, out["pins"].Comment, [o.Label for o in out["side2"]], [o.Label for o in out["marked"]])
+    assert out["pins"] is not None and len(out["side2"]) == 1 and out["marked"] == [big]
+    sb = out["side2"][0].Shape.BoundBox
+    assert abs(sb.XMin - 70.0) < 1e-6 and abs(sb.XMax - 130.0) < 1e-6, (sb.XMin, sb.XMax)    # stock 0..150 mirrored
+    assert not big.Active and out["pins"].Active
+    assert tst.FlipSideCommand().Activated() == 2 and big.Active and out["pins"].Active
+    assert tst.FlipSideCommand().Activated() == 1 and not big.Active
+    two_sided.set_active_side(job, 2)
+    for o in job.Operations.Group:          # leave everything on for the next checks
+        o.Active = True
+    doc.recompute()
+    P("CC2 two-sided OK")
+
     aw.WizardDialog.exec_ = orig_exec
     exceptions = [l for l in open(LOGPATH) if "Traceback" in l]
     assert not exceptions, exceptions
