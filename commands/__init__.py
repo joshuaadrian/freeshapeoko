@@ -22,6 +22,7 @@ try:
     import commands.vcarve_wizard
     import commands.advanced_wizards
     import commands.relief_wizard
+    import commands.draw_tools
     import commands.post_settings_dialog
     import commands.tiled_post
     import commands.post_gcode
@@ -31,6 +32,38 @@ except Exception as e:
     import FreeCAD as App
     App.Console.PrintError(f"Failed to import FreeShapeoko commands: {e}\n")
     raise
+
+
+def get_draw_commands():
+    """Draw toolbar / submenu (Carbide Create 'Create Vectors' tools)."""
+    return [
+        "FreeShapeoko_DrawRect",
+        "FreeShapeoko_DrawCircle",
+        "FreeShapeoko_DrawEllipse",
+        "FreeShapeoko_DrawPolygon",
+        "FreeShapeoko_DrawStar",
+        "FreeShapeoko_DrawPolyline",
+        "FreeShapeoko_DrawArc",
+        "FreeShapeoko_AddText",
+        "Separator",
+        "FreeShapeoko_DrawSketch",
+        "FreeShapeoko_EditShape",
+    ]
+
+
+def get_edit_commands():
+    """Edit toolbar / submenu (Carbide Create 'Edit / Transform' tools)."""
+    return [
+        "FreeShapeoko_Move",
+        "FreeShapeoko_Rotate",
+        "FreeShapeoko_Mirror",
+        "FreeShapeoko_Align",
+        "FreeShapeoko_Offset",
+        "FreeShapeoko_Array",
+        "Separator",
+        "FreeShapeoko_Join",
+        "FreeShapeoko_Boolean",
+    ]
 
 
 def get_toolbar_commands():

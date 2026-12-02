@@ -51,8 +51,12 @@ class FreeShapeokoWorkbench(Gui.Workbench):
             menu_commands = commands.get_menu_commands()
             
             # Set up UI
+            self.appendToolbar("FreeShapeoko Draw", commands.get_draw_commands())
+            self.appendToolbar("FreeShapeoko Edit", commands.get_edit_commands())
             self.appendToolbar("FreeShapeoko Tools", toolbar_commands)
             self.appendMenu("FreeShapeoko", menu_commands)
+            self.appendMenu(["FreeShapeoko", "Draw"], commands.get_draw_commands())
+            self.appendMenu(["FreeShapeoko", "Edit"], commands.get_edit_commands())
             
             App.Console.PrintLog("FreeShapeoko workbench initialized successfully\n")
             
