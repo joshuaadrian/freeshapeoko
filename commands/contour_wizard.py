@@ -193,6 +193,9 @@ class ContourWizardCommand:
             # Set stepdown
             if settings["stepdown_mm"] > 0:
                 profile_op.StepDown = settings["stepdown_mm"]
+
+            # Extra offset from the line on the chosen side (negative = toward the line)
+            profile_op.OffsetExtra = float(settings.get("offset_mm", 0.0))
             
             # Set feeds and speeds
             if "feed_rate_mm_min" in settings and settings["feed_rate_mm_min"] > 0:
@@ -446,6 +449,17 @@ class ContourWizardDialog(QtGui.QDialog):
         self.stepdown_spin.setToolTip("Depth per pass")
         settings_layout.addRow("Stepdown:", self.stepdown_spin)
 
+        # Offset (Profile OffsetExtra), project units in the field, stored in mm
+        self.offset_spin = QtGui.QDoubleSpinBox()
+        self.offset_spin.setRange(self.units_manager.mm_to_display(-100.0), self.units_manager.mm_to_display(100.0))
+        self.offset_spin.setDecimals(decimals)
+        self.offset_spin.setSuffix(unit_suffix)
+        self.offset_spin.setValue(0.0)
+        self.offset_spin.setToolTip(
+            "Extra distance from the line on the chosen side (Outside/Inside); negative moves toward the line"
+        )
+        settings_layout.addRow("Offset:", self.offset_spin)
+
         # Feed rate
         feed_suffix = " mm/min" if self.units_manager.get_units() == "metric" else " in/min"
         self.feed_spin = QtGui.QDoubleSpinBox()
@@ -537,6 +551,7 @@ class ContourWizardDialog(QtGui.QDialog):
             "side": self.side_combo.currentData(),
             "depth_mm": self.units_manager.display_to_mm(self.depth_spin.value()),
             "stepdown_mm": self.units_manager.display_to_mm(self.stepdown_spin.value()),
+            "offset_mm": self.units_manager.display_to_mm(self.offset_spin.value()),
             "feed_rate_mm_min": feeds_speeds.feed_from_display(self.units_manager, self.feed_spin.value()),
             "plunge_rate_mm_min": feeds_speeds.feed_from_display(self.units_manager, self.plunge_spin.value()),
             "add_tabs": self.tabs_check.isChecked(),

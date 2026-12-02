@@ -1303,6 +1303,67 @@ class TestFeedsSpeeds(unittest.TestCase):
             App.closeDocument(doc.Name)
 
 
+class TestContourOffset(unittest.TestCase):
+    """Contour wizard Offset field -> Profile.OffsetExtra moves the path."""
+
+    def setUp(self):
+        from Path.Main import Job as PathJob
+        from Path.Main import Stock as PathStock
+        self.doc = App.newDocument("OffsetDoc")
+        ph = self.doc.addObject("Part::Box", "Placeholder")
+        ph.Length, ph.Width, ph.Height = 100, 100, 10
+        ph.Placement.Base = App.Vector(0, 0, -10)
+        self.doc.recompute()
+        self.job = PathJob.Create("Job", [ph])
+        self.job.Stock = PathStock.CreateBox(self.job, App.Vector(100, 100, 10),
+                                             App.Placement(App.Vector(0, 0, -10), App.Rotation()))
+        self.doc.recompute()
+
+    def tearDown(self):
+        App.closeDocument(self.doc.Name)
+
+    def _profile_max_x(self, offset_mm):
+        from Path.Op.Profile import Create as ProfileCreate
+        tc = create_tool_controller(self.doc, self.job, "TC: 1/4 EM", 1, "endmill.fcstd", 6.35,
+                                    spindle_speed=18000, horiz_feed=1500, vert_feed=500)
+        self.job.Tools.Group = [tc]
+        sk = self.doc.addObject("Sketcher::SketchObject", "Sq")
+        pts = [App.Vector(30, 30, 0), App.Vector(70, 30, 0), App.Vector(70, 70, 0), App.Vector(30, 70, 0)]
+        for i in range(4):
+            sk.addGeometry(Part.LineSegment(pts[i], pts[(i + 1) % 4]))
+        self.doc.recompute()
+        with patch_user_input_for_tc(tc):
+            op = ProfileCreate("Profile", obj=None, parentJob=self.job)
+        op.Base = [(sk, ("Edge1", "Edge2", "Edge3", "Edge4"))]
+        op.Side = "Outside"
+        for p in ("StartDepth", "FinalDepth", "StepDown"):
+            op.setExpression(p, None)
+        op.StartDepth, op.FinalDepth, op.StepDown = 0.0, -3.0, 3.0
+        op.OffsetExtra = offset_mm  # what the wizard's Offset field sets
+        op.ToolController = tc
+        self.job.Proxy.addOperation(op, before=None)
+        self.doc.recompute()
+        self.assertAlmostEqual(op.OffsetExtra.Value, offset_mm, places=4)
+        xs = [c.Parameters["X"] for c in op.Path.Commands if c.Name in ("G1", "G2", "G3") and "X" in c.Parameters]
+        self.assertTrue(xs, "profile produced no cutting moves")
+        return max(xs)
+
+    def test_offset_extra_moves_path(self):
+        base = self._profile_max_x(0.0)
+        self.assertAlmostEqual(base, 70 + 3.175, places=2)
+        out = self._profile_max_x(2.0)
+        self.assertAlmostEqual(out - base, 2.0, places=2)
+        inner = self._profile_max_x(-1.0)
+        self.assertAlmostEqual(base - inner, 1.0, places=2)
+
+    def test_wizard_sets_offset_extra(self):
+        import re
+        src = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                                "commands", "contour_wizard.py"), encoding="utf-8").read()
+        self.assertIn('profile_op.OffsetExtra = float(settings.get("offset_mm", 0.0))', src)
+        self.assertIsNotNone(re.search(r'"offset_mm": self\.units_manager\.display_to_mm\(self\.offset_spin\.value\(\)\)', src))
+
+
 def run_tests():
     """Run all integration tests."""
     if not FREECAD_AVAILABLE:
@@ -1330,6 +1391,7 @@ def run_tests():
     suite.addTests(loader.loadTestsFromTestCase(TestDrillingOperation))
     suite.addTests(loader.loadTestsFromTestCase(TestVCarveOperation))
     suite.addTests(loader.loadTestsFromTestCase(TestFeedsSpeeds))
+    suite.addTests(loader.loadTestsFromTestCase(TestContourOffset))
     
     runner = unittest.TextTestRunner(verbosity=2)
     result = runner.run(suite)
