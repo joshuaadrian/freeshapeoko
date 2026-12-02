@@ -234,6 +234,14 @@ class PostGcodeCommand:
             except Exception as e:
                 App.Console.PrintLog("FreeShapeoko: feed check skipped: {}\n".format(e))
 
+            # Tool wear: bits near or past the life you set in Tool Wear
+            try:
+                import tool_wear
+                names = [str(tc.Label) for tc in job.Tools.Group]
+                warnings.extend("Tool wear: " + w for w in tool_wear.warnings(names=names))
+            except Exception as e:
+                App.Console.PrintLog("FreeShapeoko: tool wear check skipped: {}\n".format(e))
+
         except Exception as e:
             App.Console.PrintError(f"Error during preflight check: {str(e)}\n")
             warnings.append(f"Preflight check error: {str(e)}")

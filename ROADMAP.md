@@ -390,7 +390,7 @@ a real Shapeoko.
 #### Machine Optimization
 - [ ] Vibration analysis and feed optimization
 - [ ] Adaptive feed rates based on load
-- [ ] Tool wear tracking
+- [x] Tool wear tracking ✅ (FreeShapeoko ▸ Tool Wear: cutting time and distance per bit - only moves below the stock top, entry moves clipped - recorded automatically when a job finishes in Shapeoko Control or from a G-code file you ran in another sender; bits are matched by Carbide 3D part number or name from the post's TC comments; optional life in cutting minutes with warnings at 80% / 100% in the dialog, the Shapeoko Control log and Save G-code preflight; reset / forget per bit)
 
 ---
 

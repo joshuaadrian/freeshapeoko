@@ -34,6 +34,9 @@ share: Tools & Sharing dialog - icon + menu, custom tool rows (type combo, bad r
 bundle and import it back (tools merged by part number, post settings via a stub - your real profiles and
 preferences are not touched).
 
+wear: Tool Wear dialog - icon + menu, record a G-code file, life limit -> warning row, reset, forget; a job
+finishing in Shapeoko Control records wear (temp log file, your real log is not touched).
+
 update: Check for Updates button + dialog against a temporary git remote: badge (red dot, 'Update available
 (N new)' text / tooltip) appears when the background check finds commits and clears after the update or when
 nothing is new; the pref switch stops background checks; dialog states (behind, up to date, local changes ->
@@ -1037,6 +1040,54 @@ try:
         exceptions = [l for l in open(LOGPATH) if "Traceback" in l]
         assert not exceptions, exceptions
         P("SHAREOK")
+    elif which == "wear":
+        import tempfile
+        import commands
+        import tool_wear
+        import commands.tool_wear_dialog as twd
+        from PySide import QtGui
+        assert "FreeShapeoko_ToolWear" in commands.get_menu_commands()
+        res = twd.ToolWearCommand().GetResources()
+        assert os.path.exists(res["Pixmap"]) and not QtGui.QIcon(res["Pixmap"]).isNull()
+        tmp = tempfile.mkdtemp(prefix="fs_wear_")
+        wp = os.path.join(tmp, "wear.json")
+        gpath = os.path.join(tmp, "job.nc")
+        open(gpath, "w").write("G21\nG90\n; Operation: TC: #201 flat\nM6 T1\nG0 Z5\nG1 Z-2 F500\n"
+                               "G1 X100 F1000\nG0 Z5\nM30\n")
+        d = twd.ToolWearDialog(path=wp)
+        assert d.table.rowCount() == 0
+        u = d.record_file(gpath)
+        assert d.table.rowCount() == 1 and abs(u[1]["cut_mm"] - 102) < 1e-6, u
+        secs = tool_wear.load(wp)["tools"]["#201"]["seconds"]
+        d.set_life("#201", secs / 60.0 / 0.85)
+        P("WEAR row:", [d.table.item(0, c).text() if d.table.item(0, c) else "spin" for c in range(7)], d.warn.text())
+        assert "near its life" in d.warn.text() and d.table.item(0, 5).text() == "85%"
+        d.table.selectRow(0)
+        d.reset_selected()
+        assert d.warn.text() == "" and d.table.item(0, 1).text() == "0.0 min"
+        # Shapeoko Control: a finished (not check-mode) job records wear
+        import commands.machine_panel as mp
+        old_path, old_info = tool_wear.wear_path, QtGui.QMessageBox.information
+        tool_wear.wear_path = lambda: wp
+        QtGui.QMessageBox.information = staticmethod(lambda *a, **k: None)
+        try:
+            panel = mp.open_panel()
+            panel.job_lines = open(gpath).read().splitlines()
+            panel.job_path = gpath
+            panel._checking = False
+            panel._on_event("job_done", {"acked": 9, "total": 9, "fraction": 1.0, "elapsed": 7, "eta": 0})
+        finally:
+            tool_wear.wear_path, QtGui.QMessageBox.information = old_path, old_info
+        t = tool_wear.load(wp)["tools"]["#201"]
+        P("WEAR panel:", t)
+        assert t["jobs"] == 1 and abs(t["cut_mm"] - 102) < 1e-6
+        d.refresh()
+        d.table.selectRow(0)
+        d.remove_selected()
+        assert d.table.rowCount() == 0
+        exceptions = [l for l in open(LOGPATH) if "Traceback" in l]
+        assert not exceptions, exceptions
+        P("WEAROK")
     elif which == "workflow":
         import Part
         import cam_ops

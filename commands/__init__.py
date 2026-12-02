@@ -31,6 +31,7 @@ try:
     import commands.rotary_setup
     import commands.workflow_panel
     import commands.share_settings
+    import commands.tool_wear_dialog
     import commands.toolbar_visibility
     import commands.update_command
 except Exception as e:
@@ -115,6 +116,7 @@ def get_menu_commands():
         "FreeShapeoko_NewJob",
         "FreeShapeoko_ManageProfiles",
         "FreeShapeoko_ShareSettings",
+        "FreeShapeoko_ToolWear",
         "Separator",
         "FreeShapeoko_ImportArtwork",
         "FreeShapeoko_ImportC2D",

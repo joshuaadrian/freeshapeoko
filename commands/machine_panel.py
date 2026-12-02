@@ -871,6 +871,14 @@ class MachinePanel(QtGui.QWidget):
             else:
                 QtCore.QTimer.singleShot(1500, lambda: self._guard(self.ctl.refresh_modal))
                 self.log("All lines sent; the machine finishes the last moves.", "#2e7d32")
+                if self.job_lines:
+                    try:
+                        from commands.tool_wear_dialog import record_finished_job
+                        wear = record_finished_job(self.job_lines, os.path.basename(self.job_path or "job"))
+                        if wear:
+                            self.log(wear, "#6a1b9a")
+                    except Exception as e:
+                        App.Console.PrintLog("FreeShapeoko: tool wear skipped: {}\n".format(e))
                 QtGui.QMessageBox.information(self, "Job finished",
                                               "All lines were sent. Turn the router off once the "
                                               "machine stops if it is a manual router.")
