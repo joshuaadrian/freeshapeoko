@@ -217,6 +217,28 @@ class TestShapesFeedWizards(DrawBase):
         self.assertTrue(self.cam.faces_from_objects([sk]))
         self.assertTrue(self.d.shape_objects([sk]))
 
+    def test_create_does_not_recompute_existing_ops(self):
+        """Drawing a new shape must not rebuild existing CAM operations."""
+        sk = self.make("rect", anchor="bl", x=10, y=10, w=30, h=20)
+        area = self.cam.face_feature(self.doc, self.cam.faces_from_objects([sk]), "A")
+        vop, _ = self.cam.create_vcarve(self.job, area, self.cam.find_tool("302"), 2.0)
+        self.assertGreater(len(vop.Path.Commands), 5)
+        calls = []
+        orig = vop.Proxy.execute
+
+        def wrapped(obj):
+            calls.append(obj.Name)
+            return orig(obj)
+
+        vop.Proxy.execute = wrapped
+        try:
+            circle = self.make("circle", cx=70, cy=40, r=8)
+            self.assertTrue(circle.Shape.Wires)
+            self.assertFalse(circle.Shape.isNull())
+        finally:
+            vop.Proxy.execute = orig
+        self.assertEqual(calls, [])
+
 
 class TestEditTools(DrawBase):
     def rect(self, x, y, w=20, h=10):
@@ -478,9 +500,63 @@ class TestInput(DrawBase):
             self.assertTrue(self.d.create(self.doc, kind, q).Shape.Wires, kind)
 
 
+class TestViewHookLifecycle(unittest.TestCase):
+    """addEventCallbackPivy returns a handle; stop() must pass that handle to remove it."""
+
+    def test_stop_removes_the_handles_add_returned(self):
+        try:
+            import commands.draw_tools as dt
+        except Exception as e:
+            self.skipTest("draw_tools not importable here: %s" % e)
+
+        class FakeView:
+            def __init__(self):
+                self.added = []
+                self.removed = []
+                self._n = 0
+
+            def addEventCallbackPivy(self, t, fn):
+                self._n += 1
+                handle = ("handle", self._n, fn)
+                self.added.append((t, fn, handle))
+                return handle
+
+            def removeEventCallbackPivy(self, t, handle):
+                self.removed.append((t, handle))
+
+        class FakeGesture:
+            mode = "drag2"
+            def press(self, *a): pass
+            def move(self, *a): pass
+            def release(self, *a): pass
+
+        view = FakeView()
+        hook = dt.ViewHook(view, FakeGesture(), lambda *_: None)
+        hook.start()
+        self.assertTrue(hook._alive)
+        self.assertEqual(len(hook.cbs), 3)
+        self.assertEqual(len(view.added), 3)
+        handles = [h for (_t, _fn, h) in view.added]
+        self.assertEqual([h for (_t, h) in hook.cbs], handles)
+        self.assertIs(dt._active_hook, hook)
+        hook.stop()
+        self.assertFalse(hook._alive)
+        self.assertEqual(hook.cbs, [])
+        self.assertIsNone(dt._active_hook)
+        self.assertEqual([h for (_t, h) in view.removed], handles)
+        # A later start replaces and stops a leftover hook
+        hook2 = dt.ViewHook(view, FakeGesture(), lambda *_: None)
+        hook.start()  # leftover
+        hook2.start()
+        self.assertFalse(hook._alive)
+        self.assertIs(dt._active_hook, hook2)
+        hook2.stop()
+
+
 def load_tests(loader, tests, pattern):
     return unittest.TestSuite([loader.loadTestsFromTestCase(c) for c in
-                               (TestShapes, TestShapesFeedWizards, TestEditTools, TestInput)])
+                               (TestShapes, TestShapesFeedWizards, TestEditTools, TestInput,
+                                TestViewHookLifecycle)])
 
 
 if __name__ == "__main__":

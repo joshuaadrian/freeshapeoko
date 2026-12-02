@@ -850,8 +850,109 @@ try:
                     P("DRAW coin events delivered:", got, "handled:", h1, h2)
                     assert [g[0] for g in got] == ["press", "move", "release"] and h1 and h2, got
                 Gui.Control.closeDialog()
+
             except Exception:
                 P("DRAW coin events FAIL", traceback.format_exc()[-500:])
+
+            from pivy import coin
+            # Regression: drawing a circle in a document that already has FlatVCarve ops
+            # must not print RuntimeError during the drag, and the view hook must be gone
+            # after the panel closes so later mouse moves are silent.
+            # (Kept outside the coin-events try so a pre-existing event-reuse flake
+            # cannot skip this check.)
+            errs = []
+            _orig_con = {fn: getattr(App.Console, fn) for fn in ("PrintError", "PrintWarning", "PrintMessage")}
+            def _cap(fn, orig):
+                def wrapped(s, *a):
+                    txt = (s % a) if a else (s if isinstance(s, str) else str(s))
+                    errs.append((fn, txt))
+                    return orig(s, *a)
+                return wrapped
+            for fn, orig in _orig_con.items():
+                setattr(App.Console, fn, _cap(fn, orig))
+            try:
+                try:
+                    Gui.Control.closeDialog()
+                except Exception:
+                    pass
+                sk = drawing.create(doc, "rect", dict(drawing.default_params("rect", job),
+                                                     anchor="bl", x=8, y=8, w=25, h=20))
+                try:
+                    cam_ops.create_flat_bottom_vcarve(
+                        job, [sk], cam_ops.find_tool("301"), cam_ops.find_tool("102"), 3.0)
+                except Exception:
+                    P("DRAW runtime-regression: could not add FlatVCarve", traceback.format_exc()[-300:])
+                pc = dt.start_draw("circle", job, doc)
+                assert pc and pc.hook is not None, "draw hook not attached"
+                hook = pc.hook
+                handles = list(hook.cbs)
+                assert len(handles) == 3 and hook._alive
+                baseline = len(errs)
+                vp = coin.SbViewportRegion(400, 300)
+                def send(ev):
+                    act = coin.SoHandleEventAction(vp)
+                    act.setEvent(ev)
+                    act.apply(view.getSceneGraph())
+                    return act.isHandled()
+                down = coin.SoMouseButtonEvent()
+                down.setButton(coin.SoMouseButtonEvent.BUTTON1)
+                down.setPosition(coin.SbVec2s(120, 110))
+                down.setState(coin.SoButtonEvent.DOWN)
+                send(down)
+                for i in range(25):
+                    m = coin.SoLocation2Event()
+                    m.setPosition(coin.SbVec2s(120 + i * 3, 110 + i * 2))
+                    send(m)
+                up = coin.SoMouseButtonEvent()
+                up.setButton(coin.SoMouseButtonEvent.BUTTON1)
+                up.setPosition(coin.SbVec2s(195, 160))
+                up.setState(coin.SoButtonEvent.UP)
+                send(up)
+                after_setup = errs[baseline:]
+                runtime_during = [e for e in after_setup if "RuntimeError" in e[1] or "<class 'RuntimeError'>" in e[1]]
+                area_during = [e for e in after_setup if "ccurve" in e[1].lower() or "Area.cpp" in e[1]]
+                P("DRAW runtime-regression during drag errors:", len(runtime_during),
+                  "area:", len(area_during), "created:", [o.Label for o in pc.created])
+                assert not runtime_during, runtime_during[:5]
+                assert not area_during, area_during[:5]
+                P("DRAW runtime-regression hook handles:",
+                  [(type(t).__name__, type(h).__name__) for t, h in hook.cbs])
+                try:
+                    Gui.Control.closeDialog()
+                except Exception:
+                    pass
+                # closeDialog may not run reject() when processEvents is stubbed (this
+                # offscreen runner). stop() must still be safe to call and must drop the hook.
+                hook.stop()
+                assert hook._alive is False and hook.cbs == [], (hook._alive, hook.cbs)
+                assert dt._active_hook is None
+                # This script runs at module level, so use a list (not nonlocal).
+                seen_after = []
+                def count_move(*_a):
+                    seen_after.append(1)
+                hook.gesture.move = count_move
+                hook._motion_inner = count_move
+                hook._button_inner = count_move
+                # Re-enable the guard so a leaked Coin callback would be visible.
+                hook._alive = True
+                for i in range(20):
+                    m = coin.SoLocation2Event()
+                    m.setPosition(coin.SbVec2s(130 + i * 2, 130 + i))
+                    send(m)
+                hook._alive = False
+                runtime_after = [e for e in errs if "RuntimeError" in e[1] or "<class 'RuntimeError'>" in e[1]]
+                P("DRAW runtime-regression after close moves-seen:", len(seen_after), "errors:", len(runtime_after))
+                assert not seen_after, "draw hook still receiving events after stop()"
+                assert not runtime_after, runtime_after[:5]
+                P("DRAW runtime-regression OK")
+            finally:
+                for fn, orig in _orig_con.items():
+                    setattr(App.Console, fn, orig)
+                try:
+                    if Gui.Control.activeDialog():
+                        Gui.Control.closeDialog()
+                except Exception:
+                    pass
         # edit commands (dialogs answered by patching exec_)
         from commands import advanced_wizards as aw
         def run_edit(cmd, objs, setup):
@@ -918,6 +1019,8 @@ try:
             aw.WizardDialog.exec_ = vw_old
         exceptions = [l for l in open(LOGPATH) if "Traceback" in l or "Error" in l]
         P("DRAW exceptions:", exceptions or "none")
+        if view is not None:
+            assert any("DRAW runtime-regression OK" in l for l in open(LOGPATH)), "runtime-error regression did not pass"
         P("DRAWOK")
     elif which == "sim":
         import cam_ops
