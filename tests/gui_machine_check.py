@@ -150,6 +150,19 @@ try:
     P("settings file has zero:", "Jig A" in open(_ms._path).read())
     panel._delete_zero()
     P("after delete:", panel.zero_list.count(), panel.cfg["saved_zeros"])
+    # 3D view overlay: bit at the work position, travel envelope, job extents
+    doc3d = App.newDocument("MachineView"); App.setActiveDocument(doc3d.Name)
+    panel.show3d.setChecked(True)
+    spin(0.5)
+    ov = panel.overlay
+    sg = Gui.ActiveDocument.ActiveView.getSceneGraph()
+    found = any(sg.getChild(i).getName() == "FreeShapeokoMachine" for i in range(sg.getNumChildren()))
+    P("3D overlay attached:", found, "bit at", tuple(round(v, 3) for v in ov.bit_xf.translation.getValue()),
+      "wpos", tuple(round(v, 3) for v in panel.ctl.status.wpos))
+    P("3D envelope:", ov.envelope, "job:", ov.job, "fits:", __import__("machine.view3d", fromlist=["x"]).box_fits(ov.job, ov.envelope))
+    panel.show3d.setChecked(False)
+    found = any(sg.getChild(i).getName() == "FreeShapeokoMachine" for i in range(sg.getNumChildren()))
+    P("3D overlay removed:", not found)
     panel.ctl.disconnect()
     spin(0.5)
     P("badge after disconnect:", panel.badge.text())

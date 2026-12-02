@@ -23,6 +23,7 @@ if freeshapeoko_path.mod_path() not in sys.path:
 from machine import grbl, probing, gcode_check
 from machine import settings as msettings
 from machine import workzero
+from machine import view3d
 from machine.stream import JobStream
 
 try:
@@ -215,6 +216,15 @@ class MachinePanel(QtGui.QWidget):
         for w in (self.zero_save_btn, self.zero_restore_btn, self.zero_delete_btn, self.zero_with_z):
             row.addWidget(w)
         g.addLayout(row, 5, 0, 1, 4)
+        self.show3d = QtGui.QCheckBox("Show bit, machine travel and job in the 3D view")
+        self.show3d.setToolTip("Pink cone = bit at the current work position; orange box = the machine's "
+                               "travel at the current zero (red when the loaded job does not fit); blue box = "
+                               "the loaded job's extents. Work coordinates match the model when you zero on "
+                               "the job origin and the stock top.")
+        self.show3d.setChecked(bool(self.cfg.get("show_3d", False)))
+        self.show3d.toggled.connect(self._toggle_3d)
+        self.overlay = view3d.MachineOverlay()
+        g.addWidget(self.show3d, 8, 0, 1, 4)
         self.info_label = QtGui.QLabel("")
         self.info_label.setWordWrap(True)
         g.addWidget(self.info_label, 6, 0, 1, 4)
@@ -714,6 +724,8 @@ class MachinePanel(QtGui.QWidget):
         if st.buffer:
             bits.append("Buffer: {} blocks / {} bytes free".format(*st.buffer))
         self.info_label.setText("  |  ".join(bits))
+        if self.show3d.isChecked():
+            self._update_3d()
         modal = c.modal or ""
         if modal != getattr(self, "_shown_modal", None):
             self._shown_modal = modal
@@ -820,6 +832,29 @@ class MachinePanel(QtGui.QWidget):
 
     def _set_wcs(self, *a):
         self._guard(self.ctl.set_wcs, self.wcs.currentText())
+
+    # ---- 3D view overlay ------------------------------------------------------------------
+    def _toggle_3d(self, on):
+        self.cfg["show_3d"] = bool(on)
+        msettings.save(self.cfg)
+        if on:
+            self._update_3d()
+        else:
+            self.overlay.detach()
+
+    def _update_3d(self):
+        c = self.ctl
+        st = c.status if c.connected else None
+        pos = tuple(st.wpos) if st is not None and st.wpos else None
+        env = None
+        if c.connected and c.homed and st is not None and st.wco is not None:
+            env = view3d.envelope_work_box(c.travel(), st.wco)
+        job = view3d.job_box(getattr(self, "job_info", None)) if self.job_lines is not None else None
+        try:
+            self.overlay.update(pos, env, job)
+        except Exception as e:
+            self.show3d.setChecked(False)
+            self.log("3D view overlay failed: {}".format(e), "#c62828")
 
     # ---- saved zeros ---------------------------------------------------------------------
     def _fill_zero_list(self, select=None):

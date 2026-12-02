@@ -301,10 +301,10 @@ a real Shapeoko.
   - Edge finding (BitZero V2 X/Y only)
   - Center finding (holes/bores; outside of round stock not yet)
   
-- [ ] **Work coordinate systems**
+- [x] **Work coordinate systems**
   - [x] Set G54-G59 (select active WCS, zero buttons use G10 L20 P0)
   - [x] Save/load zero positions (named, per G54-G59, stored in machine coordinates; restore XY or XYZ with G10 L2; needs homing)
-  - [ ] Preview work envelope relative to machine (job bounds are checked against the soft limits)
+  - [x] Preview work envelope relative to machine (3D view: machine travel box at the current zero, red when the loaded job's extents do not fit; job bounds also checked against the soft limits)
 
 #### Tool Management
 - [x] **Tool change sequences**
@@ -334,11 +334,11 @@ a real Shapeoko.
   - Soft limit warnings (job extents vs. profile bed size and $130-$132 at the current zero)
 
 #### Monitoring
-- [ ] **Live job status**
+- [x] **Live job status**
   - [x] Current position (machine and work coordinates)
   - [x] Feed rate and spindle speed
   - [x] Estimated time remaining
-  - [ ] 3D toolpath preview with current position
+  - [x] 3D toolpath preview with current position (bit cone at the live work position in the 3D view, over the job's own toolpaths)
   
 - [x] **State display**
   - [x] GRBL state (Idle, Run, Hold, Alarm) with alarm/error text

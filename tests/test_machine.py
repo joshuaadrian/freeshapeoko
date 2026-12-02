@@ -619,6 +619,25 @@ class TestWorkZero(unittest.TestCase):
             c.set_wcs("G60")
 
 
+class TestView3D(unittest.TestCase):
+    def test_envelope_job_boxes(self):
+        from machine import view3d
+        env = view3d.envelope_work_box((838, 838, 100), (-500.0, -400.0, -60.0))
+        self.assertEqual(env, ((-338.0, -438.0, -40.0), (500.0, 400.0, 60.0)))
+        self.assertIsNone(view3d.envelope_work_box(None, (0, 0, 0)))
+        self.assertEqual(view3d.envelope_work_box((10, 10, 10), (0, 0, 0), positive_space=True),
+                         ((0.0, 0.0, 0.0), (10.0, 10.0, 10.0)))
+        info = gcode_check.analyze(["G0 Z5", "G0 X0 Y0", "G1 Z-3 F300", "G1 X100 Y50 F1000", "G0 Z5"])
+        job = view3d.job_box(info)
+        self.assertEqual(job, ((0.0, 0.0, -3.0), (100.0, 50.0, 5.0)))
+        self.assertTrue(view3d.box_fits(job, env))
+        self.assertFalse(view3d.box_fits(job, view3d.envelope_work_box((838, 838, 100), (-50.0, -400.0, -60.0))))
+        self.assertTrue(view3d.box_fits(None, env))
+        edges = view3d.box_edges(job)
+        self.assertEqual(len(edges), 12)
+        self.assertTrue(all(sum(a != b for a, b in zip(p, q)) == 1 for p, q in edges))
+
+
 def run_tests():
     suite = unittest.defaultTestLoader.loadTestsFromModule(sys.modules[__name__])
     r = unittest.TextTestRunner(verbosity=2).run(suite)
