@@ -377,7 +377,7 @@ a real Shapeoko.
 - [ ] Community tool library with verified feeds/speeds
 
 #### Advanced CAM
-- [ ] 4th axis support (rotary)
+- [x] 4th axis support (rotary) ✅ wrapped jobs like Carbide Create Pro / VCarve (FreeShapeoko ▸ Rotary Setup: stock diameter + length, rotation along X or Y, output as an A axis or as the wrapped axis' own letter for a rotary on the Y motor port, Z zero at the rotation centre or the stock top; the job's stock becomes the unrolled cylinder, toolpaths are made flat, the post turns the wrapped coordinate into degrees with arcs and drill cycles as short lines and feeds scaled to the surface speed; Safe Z and Return home follow; Simulate shows the flat layout; collision checks of G-code with A words / the rotary header are skipped). Headless tests and an offscreen GUI check only: **not run on any rotary**; A direction sign, G20 feed scaling, steps-per-degree setup and a wrapped 3D Simulate view are not verified / not done
 - [x] Tiled machining (larger-than-bed projects) ✅ (Tiled Post: splits posted G-code into Y bands, X bands or an X×Y grid with overlap, one file per tile, each headed with which axis to re-zero; registration pins not done)
 - [ ] Vectric V-carve import/compatibility
 

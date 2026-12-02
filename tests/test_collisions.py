@@ -163,6 +163,16 @@ class TestGcodeCheck(unittest.TestCase):
         self.assertEqual(issues[0].line, 6)
         self.assertIn("line 6", issues[0].message())
 
+    def test_rotary_gcode_is_skipped(self):
+        bad = ["G21 G90", "G0 X10 Y10 Z5", "G1 Z-2 F500", "G1 X50 F1000", "G1 Y50", "G0 X10 Y30"]
+        self.assertEqual(len(col.check_gcode(bad, settings=col.Settings())), 1)
+        self.assertTrue(col.is_rotary_gcode(["G21", "G0 X10 A90 Z5"]))
+        self.assertTrue(col.is_rotary_gcode(["G21", "N20 G1 X1 A-12.5 F100"]))
+        self.assertTrue(col.is_rotary_gcode(["; Rotary: diameter 50 mm", "G0 Y10"]))        # port mode: header only
+        self.assertFalse(col.is_rotary_gcode(["G21", "G0 X10 Y10", "(A90 in a comment)", "; A5", "M3 S18000"]))
+        self.assertEqual(col.check_gcode(["; Rotary: diameter 50 mm"] + bad, settings=col.Settings()), [])
+        self.assertEqual(col.check_gcode([l.replace("Y50", "A50") for l in bad], settings=col.Settings()), [])
+
     def test_gcode_bits_by_tool_number(self):
         short = sim.Bit("EndMill", 3.175, flute_length=4.0, shank_diameter=3.175)
         lines = ["G21 G90", "T3 M6", "G0 X10 Y10 Z5", "G1 Z-6 F300", "G0 Z5"]

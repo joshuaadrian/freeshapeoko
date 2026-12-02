@@ -38,6 +38,11 @@ except ImportError:
     except Exception:
         post_template = None
 
+try:                                   # rotary (wrapped) jobs, see rotary.py
+    import rotary as _rotary
+except Exception:
+    _rotary = None
+
 try:                                   # adaptive corner feed, see corner_feed.py
     import corner_feed as _corner_feed
 except Exception:
@@ -93,6 +98,8 @@ HEADER_LINES = []  # Extra header comment lines
 RETURN_HOME = True  # G0 X0 Y0 at the end
 ROUTER_MODE = "legacy"  # "bitrunner" | "manual" | "legacy" (M3 S + dwell, no prompts)
 BITSETTER_INSTALLED = False  # tool changes stay M6 T# for the sender's BitSetter cycle
+ROTARY = None       # rotary.py settings while posting a rotary job
+ROTARY_LETTER = "A"
 CORNER_FEED = None  # {"min_pct", "angle", "distance", "radius"} when --corner-feed is given
 BLOCKS = {}  # {"startup": text, "footer": text, "tool_blocks": [{"match", "before", "after"}]}
 
@@ -487,6 +494,25 @@ def _router_dial_comment(tc, rpm):
 
 
 def export(objectslist, filename, argstring):
+    """Post *objectslist* (see _export). A rotary job lifts Safe Z by the radius while posting when Z0 is the
+    rotation axis; the module state is restored afterwards."""
+    global SAFE_Z, ROTARY, ROTARY_LETTER
+    if argstring:
+        parse_arguments(argstring)
+    base_safe = SAFE_Z
+    try:
+        rs = _rotary.get_job(_rotary.job_of(objectslist)) if _rotary is not None else None
+        ROTARY = rs if rs and rs["enabled"] else None
+        if ROTARY:
+            ROTARY_LETTER = _rotary.letter(ROTARY)
+            SAFE_Z = base_safe + _rotary.z_offset(ROTARY)
+        return _export(objectslist, filename, None)
+    finally:
+        SAFE_Z = base_safe
+        ROTARY = None
+
+
+def _export(objectslist, filename, argstring):
     """
     Main export function called by FreeCAD Path.
 
@@ -558,6 +584,9 @@ def export(objectslist, filename, argstring):
     gcode.append("G90 ; Absolute positioning")
     gcode.append(f"{UNITS} ; Set units")
     gcode.append("G17 ; XY plane")
+    if ROTARY:
+        gcode.append("; " + _rotary.describe(ROTARY))
+    rot_pos = (0.0, 0.0, SAFE_Z - (_rotary.z_offset(ROTARY) if ROTARY else 0.0))   # flat-job position
     gcode.append("G94 ; Feed rate per minute")
     gcode.append("")
 
@@ -597,7 +626,13 @@ def export(objectslist, filename, argstring):
         if USE_COMMENTS:
             gcode.append(f"; Operation: {obj.Label}")
 
-        for command in _corner_commands(obj.Path.Commands, (current_x, current_y, current_z), current_tc):
+        op_cmds = _corner_commands(obj.Path.Commands, (current_x, current_y, current_z), current_tc)
+        if ROTARY:
+            hf = getattr(current_tc, "HorizFeed", 0) if current_tc is not None else 0
+            op_cmds, rot_pos = _rotary.wrap_commands(op_cmds, rot_pos, ROTARY,
+                                                     float(getattr(hf, "Value", hf) or 0) or 1000.0)
+            op_cmds = [Path.Command(c.Name, c.Parameters) for c in op_cmds]
+        for command in op_cmds:
             # Handle canned cycles specially - expand them
             if command.Name in ["G81", "G82", "G83"]:
                 # Note: do NOT echo the canned cycle name in comments
@@ -733,7 +768,10 @@ def export(objectslist, filename, argstring):
     if ROUTER_MODE == "manual" and router_on:
         gcode.append("M0 ; Job done - turn the router OFF, then resume")
     if RETURN_HOME:
-        gcode.append("G0 X0 Y0 ; Return to origin")
+        if ROTARY:
+            gcode.append("G0 {}0 {}0 ; Return to origin".format(_rotary.linear_axis(ROTARY), ROTARY_LETTER))
+        else:
+            gcode.append("G0 X0 Y0 ; Return to origin")
     gcode.extend(_block_lines(BLOCKS.get("footer", ""), base_ctx, "Footer"))
     gcode.append("M2 ; Program end")
     gcode.append("")
@@ -852,6 +890,9 @@ def format_move(cmd, params):
     for axis in ["X", "Y", "Z"]:
         if axis in params:
             parts.append(f"{axis}{format_coord(params[axis])}")
+
+    if "A" in params:                  # rotary angle (degrees, never unit-converted)
+        parts.append("{}{:.{}f}".format(ROTARY_LETTER, float(params["A"]), max(PRECISION, 3)))
 
     # Arc parameters
     for param in ["I", "J", "K"]:

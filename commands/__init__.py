@@ -28,6 +28,7 @@ try:
     import commands.tiled_post
     import commands.post_gcode
     import commands.simulate
+    import commands.rotary_setup
     import commands.toolbar_visibility
     import commands.update_command
 except Exception as e:
@@ -90,6 +91,7 @@ def get_toolbar_commands():
         "FreeShapeoko_3DRoughWizard",
         "FreeShapeoko_3DFinishWizard",
         "Separator",
+        "FreeShapeoko_RotarySetup",
         "FreeShapeoko_Simulate",
         "FreeShapeoko_PostGcode",
         "FreeShapeoko_PostSettings",
@@ -123,6 +125,7 @@ def get_menu_commands():
         "FreeShapeoko_3DRoughWizard",
         "FreeShapeoko_3DFinishWizard",
         "Separator",
+        "FreeShapeoko_RotarySetup",
         "FreeShapeoko_Simulate",
         "FreeShapeoko_PostGcode",
         "FreeShapeoko_PostSettings",

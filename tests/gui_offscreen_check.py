@@ -23,6 +23,9 @@ sim: the Simulate panel on a pocket + contour job: wood-stock mesh and toolpath 
 scrub / step / previous-toolpath / play, per-toolpath show-hide, time estimate, stock hidden while open
 and restored on close.
 
+rotary: Rotary Setup command (icon, toolbar + menu, active only with a job), dialog values and flat-layout
+text, apply -> stock becomes the unrolled cylinder, posted file has A words, port mode and rotary off.
+
 update: Check for Updates button + dialog against a temporary git remote: badge (red dot, 'Update available
 (N new)' text / tooltip) appears when the background check finds commits and clears after the update or when
 nothing is new; the pref switch stops background checks; dialog states (behind, up to date, local changes ->
@@ -54,6 +57,13 @@ if os.environ.get("FS_ROOT"):     # test a checkout other than the installed wor
              "post_settings", "machine", "machine_profiles", "accessories", "freeshapeoko_path")
     for _m in [k for k in list(sys.modules) if k.split(".")[0] in _ours]:
         del sys.modules[_m]
+    # post with the checkout's own freeshapeoko_grbl post processor too, not the installed one
+    import tempfile
+    import Path.Preferences as _pp
+    _macro = tempfile.mkdtemp(prefix="fs_macro_")
+    os.symlink(os.path.join(os.environ["FS_ROOT"], "post", "freeshapeoko_grbl_post.py"),
+               os.path.join(_macro, "freeshapeoko_grbl_post.py"))
+    _pp.macroFilePath = lambda: _macro + "/"
 
 def check(job, label):
     vp = job.ViewObject.Proxy
@@ -975,6 +985,75 @@ try:
         exceptions = [l for l in open(LOGPATH) if "Traceback" in l]
         assert not exceptions, exceptions
         P("SIMOK")
+    elif which == "rotary":
+        import re
+        import cam_ops
+        import rotary
+        import post_settings
+        import commands
+        import commands.rotary_setup as rs
+        from commands.new_project import NewProjectCommand
+        from PySide import QtGui
+        assert "FreeShapeoko_RotarySetup" in commands.get_toolbar_commands()
+        assert "FreeShapeoko_RotarySetup" in commands.get_menu_commands()
+        cmd = rs.RotarySetupCommand()
+        res = cmd.GetResources()
+        assert res["Pixmap"].endswith("Rotary.svg") and os.path.exists(res["Pixmap"])
+        assert not QtGui.QIcon(res["Pixmap"]).isNull()
+        doc = App.newDocument("GuiRot"); App.setActiveDocument("GuiRot")
+        P("ROT active without job:", cmd.IsActive())
+        assert not cmd.IsActive()
+        job = NewProjectCommand()._create_job_with_stock(doc, {"length": 120, "width": 100, "height": 12.7})
+        sk = doc.addObject("Sketcher::SketchObject", "Sq")
+        import Part
+        pts = [App.Vector(20, 20, 0), App.Vector(60, 20, 0), App.Vector(60, 50, 0), App.Vector(20, 50, 0)]
+        for i in range(4):
+            sk.addGeometry(Part.LineSegment(pts[i], pts[(i + 1) % 4]))
+        doc.recompute()
+        cam_ops.create_pocket(job, [sk], cam_ops.find_tool("201"), 2.0, name="Pocket")
+        doc.recompute()
+        assert cmd.IsActive()
+        d = rs.RotarySetupDialog(rotary.get_job(job))
+        assert not d.enabled.isChecked()
+        d.enabled.setChecked(True)
+        d.diameter.setValue(d.um.mm_to_display(50.0))
+        d.length.setValue(d.um.mm_to_display(150.0))
+        d._select(d.axis, "X")
+        P("ROT info:", d.info.text())
+        assert "157.1" in d.info.text() and "Y wrapped to A" in d.info.text()
+        d._select(d.axis, "Y")
+        assert "X wrapped to A" in d.info.text()
+        d._select(d.axis, "X")
+        s = d.settings()
+        assert s["enabled"] and abs(s["diameter"] - 50.0) < 0.01 and s["output"] == "A" and s["zero"] == "axis"
+        rotary.set_job(job, s)
+        bb = job.Stock.Shape.BoundBox
+        P("ROT stock:", round(bb.XLength, 2), round(bb.YLength, 2), round(bb.ZLength, 2))
+        assert abs(bb.XLength - 150) < 0.05 and abs(bb.YLength - 157.08) < 0.1 and abs(bb.ZLength - 25) < 0.05
+        assert rotary.get_job(job)["enabled"]
+        d2 = rs.RotarySetupDialog(rotary.get_job(job))
+        assert d2.enabled.isChecked() and d2.settings() == s
+        from Path.Post.Processor import PostProcessorFactory
+        job.PostProcessor = "freeshapeoko_grbl"
+        post_settings.apply_to_job(job, post_settings.preset("carbide_motion"))
+        data = PostProcessorFactory.get_post_processor(job, job.PostProcessor).export()
+        g = "".join(x for _s, x in data)
+        a_lines = [l for l in g.splitlines() if re.match(r"G1 .*\bA-?\d", l)]
+        P("ROT posted A moves:", len(a_lines), a_lines[:2])
+        if not a_lines:
+            P("ROT g:", g[:1500])
+        assert a_lines and "; Rotary:" in g
+        import collisions
+        assert collisions.check_gcode(g.splitlines(), job) == []
+        rotary.set_job(job, dict(s, output="port"))
+        g2 = "".join(x for _s, x in PostProcessorFactory.get_post_processor(job, job.PostProcessor).export())
+        assert not [l for l in g2.splitlines() if re.match(r"G1 .*\bA-?\d", l)] and "; Rotary:" in g2
+        rotary.set_job(job, dict(s, enabled=False))
+        g3 = "".join(x for _s, x in PostProcessorFactory.get_post_processor(job, job.PostProcessor).export())
+        assert "; Rotary:" not in g3
+        exceptions = [l for l in open(LOGPATH) if "Traceback" in l]
+        assert not exceptions, exceptions
+        P("ROTOK")
     else:
         doc = App.openDocument("/tmp/fs_gui2_old.FCStd")
         job = [o for o in doc.Objects if hasattr(o, "Operations") and hasattr(o, "Stock")][0]

@@ -2462,6 +2462,54 @@ class TestPostSettings(unittest.TestCase):
         low = feed_check.job_feed_warnings(self.job, corner=dict(cf, min_pct=10))
         self.assertTrue(any("in corners" in w and "rubbing" in w for w in low), low)
 
+    def test_rotary_job_posts_a_moves(self):
+        import math
+        import re
+        import post_settings as ps
+        import rotary
+        import simulation as sim
+        cam = self.cam
+        plain_cut, _ = cam.create_pocket(self.job, [self._square_sketch(30, 70)], cam.find_tool("201"), 2.0,
+                                         name="Band")
+        self.doc.recompute()
+        def a_words(g):
+            return [l for l in g.splitlines() if l.startswith("G") and re.search(r"\bA-?\d", l)]
+        flat = self._post(dict(ps.DEFAULTS))
+        self.assertEqual(a_words(flat), [])
+        rs = rotary.set_job(self.job, {"enabled": True, "diameter": 50, "length": 150})
+        bb = self.job.Stock.Shape.BoundBox
+        self.assertEqual([round(v, 2) for v in (bb.XLength, bb.YLength, bb.ZLength, bb.ZMax)],
+                         [150.0, round(math.pi * 50, 2), 25.0, 0.0])
+        self.assertEqual(rotary.get_job(self.job), rs)
+        self.doc.recompute()
+        g = self._post(dict(ps.DEFAULTS))
+        moves = [l for l in g.splitlines() if re.match(r"G[0-3]\b", l)]
+        self.assertIn("; Rotary: diameter 50 mm", g)
+        self.assertFalse([l for l in moves if re.match(r"G[23]\b", l)])            # arcs became lines
+        self.assertFalse([l for l in moves if re.search(r"\bY-?\d", l)])              # Y is now the A axis
+        ang = [float(m) for l in moves if l.startswith("G1") for m in re.findall(r"\bA(-?[\d.]+)", l)]
+        self.assertTrue(ang)
+        # the 30..70 mm square band is 68.75..160.43 degrees round the cylinder (bit radius inside it)
+        self.assertGreater(min(ang), 30 / (math.pi * 50) * 360 - 1e-3)
+        self.assertLess(max(ang), 70 / (math.pi * 50) * 360 + 1e-3)
+        zs = [float(m) for l in moves for m in re.findall(r"\bZ(-?[\d.]+)", l)]
+        self.assertAlmostEqual(min(zs), 25.0 - 2.0, places=3)                          # Z0 on the rotation axis
+        self.assertAlmostEqual(max(zs), 25.0 + 10.0, places=3)                         # safe Z lifted by the radius
+        self.assertIn("G0 X0 A0 ; Return to origin", g)
+        # the rotary on the Y motor port: degrees written as Y
+        rotary.set_job(self.job, dict(rs, output="port", zero="surface"))
+        gp = self._post(dict(ps.DEFAULTS))
+        self.assertEqual(a_words(gp), [])
+        ys = [float(m) for l in gp.splitlines() if l.startswith("G1") for m in re.findall(r"\bY(-?[\d.]+)", l)]
+        self.assertAlmostEqual(max(ys), max(ang), places=2)
+        self.assertIn("G0 X0 Y0 ; Return to origin", gp)
+        # Simulate keeps the flat layout
+        s = sim.from_job(self.job, corner=None)
+        self.assertEqual(s.base.bottom, -25.0)
+        # switching rotary off posts flat again
+        rotary.set_job(self.job, dict(rs, enabled=False))
+        self.assertEqual(a_words(self._post(dict(ps.DEFAULTS))), [])
+
     def test_conditional_blocks(self):
         import post_settings as ps
         self._two_tool_job()                                   # T1 = #301 V-bit, T2 = #302 V-bit

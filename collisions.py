@@ -297,12 +297,26 @@ def stock_for_gcode(toolpaths, job=None, pad=2.0):
     return (min(xs), min(ys), max(xs), max(ys), 0.0, None)
 
 
+def is_rotary_gcode(lines):
+    """True for a wrapped (rotary) program: the post's "; Rotary:" header or an A-axis word. Its Y / A values
+    are degrees, so the flat stock checks do not apply."""
+    import re
+    for ln in lines or []:
+        t = ln.strip()
+        if t.startswith(";") and t[1:].strip().lower().startswith("rotary:"):
+            return True
+        code = t.split(";")[0].split("(")[0]
+        if re.match(r"(?i)^N?\d*\s*G0?[0-3]\b", code) and re.search(r"(?i)\bA-?\.?\d", code):
+            return True
+    return False
+
+
 def check_gcode(lines, job=None, settings=None, cell=1.0):
     """Issues for a G-code program. With a job, tools are looked up by tool number in its tool controllers
     and the stock comes from it when the cuts fit inside; otherwise every bit is a point and the stock
     is a block of Z0 under the cuts' extents."""
     st = settings or load_settings()
-    if not st.enabled:
+    if not st.enabled or is_rotary_gcode(lines):
         return []
     tools = {}
     if job is not None:

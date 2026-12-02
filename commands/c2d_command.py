@@ -37,7 +37,7 @@ class C2DImportDialog(QtGui.QDialog):
         (self.into_job if has_job else self.new_job).setChecked(True)
         self.toolpaths = QtGui.QCheckBox("Create toolpaths (contours, pockets, V-carves) as operations")
         self.toolpaths.setChecked(True)
-        self.toolpaths.setToolTip("Tabs, drilling and engraving toolpaths are not imported; the vectors always are")
+        self.toolpaths.setToolTip("Contour tabs come in as a Tag dressup; drilling and engraving toolpaths are not imported; the vectors always are")
         lay.addWidget(self.toolpaths)
         bb = QtGui.QDialogButtonBox(QtGui.QDialogButtonBox.Ok | QtGui.QDialogButtonBox.Cancel)
         bb.accepted.connect(self.accept)
