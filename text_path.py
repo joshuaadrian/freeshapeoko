@@ -131,5 +131,11 @@ def make_text_on_path(doc, text, font_file, size_mm, path_obj, **kw):
     feat = doc.addObject("Part::Feature", "TextOnPath")
     feat.Label = "Text on path: " + text[:24]
     feat.Shape = comp
-    doc.recompute()
+    try:
+        doc.recompute([feat])
+    except Exception:
+        try:
+            feat.recompute()
+        except Exception:
+            pass
     return feat, placed, dropped

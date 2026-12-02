@@ -342,7 +342,7 @@ def create(doc, kind, p, label=None):
                     seen.add(c.Type)
     except Exception:
         pass
-    doc.recompute()
+    _recompute([sk])
     sk.Label = label or LABELS[kind]
     if sk.Shape.isNull():
         doc.removeObject(sk.Name)
@@ -370,10 +370,25 @@ def selection_box(objs):
     return bb
 
 
-def _recompute(objs):
+def _recompute(objs, doc=None):
+    """Recompute only these objects, not every CAM operation in the document."""
+    objs = [o for o in (objs or []) if o is not None]
     docs = {o.Document for o in objs}
+    if doc is not None:
+        docs.add(doc)
     for d in docs:
-        d.recompute()
+        these = [o for o in objs if getattr(o, "Document", None) is d]
+        try:
+            if these:
+                d.recompute(these)
+            else:
+                continue
+        except Exception:
+            for o in these:
+                try:
+                    o.recompute()
+                except Exception:
+                    pass
 
 
 def move(objs, dx, dy):
@@ -429,7 +444,7 @@ def mirror(doc, objs, axis="vertical", position=0.0):
         m.Normal = V(1, 0, 0) if axis == "vertical" else V(0, 1, 0)
         m.Label = "Mirror of %s" % o.Label
         out.append(m)
-    doc.recompute()
+    _recompute(out, doc)
     return out
 
 
@@ -481,7 +496,7 @@ def _offset_safe_source(doc, obj):
         feat.ViewObject.Visibility = False
     except Exception:
         pass
-    doc.recompute()
+    _recompute([feat], doc)
     return feat
 
 
@@ -496,7 +511,7 @@ def offset(doc, obj, dist, inside=False, sharp=False, keep_original_visible=True
         feat = doc.addObject("Part::Feature", "Offset")
         feat.Shape = _slot_outline(doc, edges[0], dist, sharp)
         feat.Label = "Outline around %s" % obj.Label
-        doc.recompute()
+        _recompute([feat], doc)
         return feat
     o = doc.addObject("Part::Offset2D", "Offset")
     o.Source = _offset_safe_source(doc, obj)
@@ -505,12 +520,12 @@ def offset(doc, obj, dist, inside=False, sharp=False, keep_original_visible=True
     o.Fill = False
     o.Mode = "Pipe"
     o.Label = "%s offset of %s" % ("Inside" if inside else "Outside", obj.Label)
-    doc.recompute()
+    _recompute([o], doc)
     if sharp and (o.Shape.isNull() or not o.Shape.Edges):
         # mitred corners can fail on curvy outlines (text): fall back to rounded corners
         o.Join = 0
         o.Label += " (rounded corners)"
-        doc.recompute()
+        _recompute([o], doc)
     if o.Shape.isNull() or not o.Shape.Edges:
         doc.removeObject(o.Name)
         raise ValueError("The offset produced nothing (inside offset larger than the shape?)")
@@ -528,7 +543,7 @@ def array(doc, obj, nx, ny, dx, dy):
     _need(nx >= 1 and ny >= 1 and nx * ny > 1, "Use at least 2 copies in total")
     a = Draft.make_ortho_array(obj, V(dx, 0, 0), V(0, dy, 0), V(0, 0, 1), int(nx), int(ny), 1, use_link=False)
     a.Label = "Array of %s" % obj.Label
-    doc.recompute()
+    _recompute([a], doc)
     return a
 
 
@@ -588,7 +603,7 @@ def join(doc, objs, tolerance=0.05):
     feat = doc.addObject("Part::Feature", "Joined")
     feat.Shape = Part.makeCompound(wires) if len(wires) > 1 else wires[0]
     feat.Label = "Joined"
-    doc.recompute()
+    _recompute([feat], doc)
     _hide(objs)
     return feat
 
@@ -625,7 +640,7 @@ def boolean(doc, objs, op):
     import Part
     feat = doc.addObject("Part::Feature", {"union": "Union", "subtract": "Subtract", "intersect": "Intersect"}[op])
     feat.Shape = Part.makeCompound(res.Faces) if len(res.Faces) > 1 else res.Faces[0]
-    doc.recompute()
+    _recompute([feat], doc)
     _hide(objs)
     return feat
 
@@ -642,5 +657,5 @@ def new_sketch(doc):
     """Empty XY sketch on the stock top (Z = 0), at the document root."""
     sk = doc.addObject("Sketcher::SketchObject", "Sketch")
     sk.Placement = App.Placement(V(0, 0, 0), App.Rotation())
-    doc.recompute()
+    _recompute([sk], doc)
     return sk

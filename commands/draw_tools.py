@@ -103,6 +103,22 @@ class ViewPreview:
             pass
 
 
+# The handle returned by addEventCallbackPivy — not the Python function — must be passed
+# back to removeEventCallbackPivy (same pattern as Draft and CAM). Passing the function
+# fails silently, the hook stays on the view, and after the panel is closed every mouse
+# move calls into deleted Qt widgets, which Coin then prints as a bare <class 'RuntimeError'>.
+_active_hook = None
+
+
+def _stop_active_hook():
+    """Remove any draw-tool view hook still attached to the 3D view."""
+    global _active_hook
+    hook = _active_hook
+    _active_hook = None
+    if hook is not None:
+        hook.stop()
+
+
 class ViewHook:
     """Routes mouse / key events of the 3D view to a Gesture while a draw panel is open."""
 
@@ -113,23 +129,45 @@ class ViewHook:
         self.gesture = gesture
         self.on_key = on_key
         self.cbs = []
+        self._alive = False
         self._last_click = (0.0, None)
 
     def start(self):
+        _stop_active_hook()
+        self._alive = True
         c = self.coin
         for cls, fn in ((c.SoMouseButtonEvent, self._button), (c.SoLocation2Event, self._motion),
                         (c.SoKeyboardEvent, self._key)):
             t = cls.getClassTypeId()
-            self.view.addEventCallbackPivy(t, fn)
-            self.cbs.append((t, fn))
+            # Keep the handle addEventCallbackPivy returns; removeEventCallbackPivy needs it.
+            handle = self.view.addEventCallbackPivy(t, fn)
+            self.cbs.append((t, handle))
+        global _active_hook
+        _active_hook = self
 
     def stop(self):
-        for t, fn in self.cbs:
+        global _active_hook
+        self._alive = False
+        if _active_hook is self:
+            _active_hook = None
+        view, cbs = self.view, self.cbs
+        self.cbs = []
+        if view is None:
+            return
+        for t, handle in cbs:
             try:
-                self.view.removeEventCallbackPivy(t, fn)
+                view.removeEventCallbackPivy(t, handle)
             except Exception:
                 pass
-        self.cbs = []
+
+    def _guard(self, fn, cb):
+        if not self._alive:
+            return
+        try:
+            fn(cb)
+        except Exception as e:
+            import traceback
+            App.Console.PrintError("FreeShapeoko: draw view hook: %s\n%s\n" % (e, traceback.format_exc()))
 
     def _point(self, ev):
         xy = ev.getPosition().getValue()
@@ -140,6 +178,9 @@ class ViewHook:
         return pt, (xy[0], xy[1])
 
     def _button(self, cb):
+        self._guard(self._button_inner, cb)
+
+    def _button_inner(self, cb):
         c = self.coin
         ev = cb.getEvent()
         if ev.getButton() != c.SoMouseButtonEvent.BUTTON1 or ev.wasCtrlDown() or ev.wasAltDown():
@@ -162,11 +203,17 @@ class ViewHook:
             self.gesture.release(pt, xy)
 
     def _motion(self, cb):
+        self._guard(self._motion_inner, cb)
+
+    def _motion_inner(self, cb):
         pt, xy = self._point(cb.getEvent())
         if pt is not None:
             self.gesture.move(pt, xy)
 
     def _key(self, cb):
+        self._guard(self._key_inner, cb)
+
+    def _key_inner(self, cb):
         c = self.coin
         ev = cb.getEvent()
         if ev.getState() != c.SoButtonEvent.DOWN:
@@ -226,6 +273,7 @@ class DrawPanel:
         self.view = view
         self.preview = None
         self.hook = None
+        self._redraw_pending = False
         self._anchor_prev = self.params.get("anchor")
         self._block = False
         self.form = QtGui.QWidget()
@@ -454,10 +502,25 @@ class DrawPanel:
         self.last_preview = lines
         if self.preview is not None:
             self.preview.set(lines)
+            # Do not call view.redraw() from inside a Coin event callback (it re-enters the
+            # scene graph). Queue a single redraw for the next Qt turn instead.
+            self._schedule_redraw()
+
+    def _schedule_redraw(self):
+        if self._redraw_pending or self.view is None:
+            return
+        self._redraw_pending = True
+
+        def _do():
+            self._redraw_pending = False
+            if self.preview is None or self.view is None:
+                return
             try:
                 self.view.redraw()
             except Exception:
                 pass
+
+        QtCore.QTimer.singleShot(0, _do)
 
     # -- gestures -------------------------------------------------------------------------
     def _gesture_update(self, pts, cursor, final):
@@ -570,7 +633,9 @@ class DrawPanel:
             self._refresh()
         except Exception as e:
             App.Console.PrintWarning("FreeShapeoko: click placement unavailable (%s); use the panel values\n" % e)
-            self.hook = None
+            if self.hook is not None:
+                self.hook.stop()
+                self.hook = None
             if self.preview is not None:
                 self.preview.remove()
                 self.preview = None
@@ -579,6 +644,8 @@ class DrawPanel:
         if self.hook is not None:
             self.hook.stop()
             self.hook = None
+        else:
+            _stop_active_hook()
         if self.preview is not None:
             self.preview.remove()
             self.preview = None
@@ -624,6 +691,8 @@ def start_draw(kind, job=None, doc=None):
         job = cam_ops.find_job(doc)
     if Gui.Control.activeDialog():
         Gui.Control.closeDialog()
+    # closeDialog should tear the hook down; if a previous hook leaked, drop it now.
+    _stop_active_hook()
     view = None
     try:
         view = Gui.activeView()
