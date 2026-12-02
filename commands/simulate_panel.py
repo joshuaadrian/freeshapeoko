@@ -567,6 +567,15 @@ class SimulatePanel(QtGui.QWidget):
             it.setForeground(QtGui.QBrush(QtGui.QColor(198, 40, 40) if i.severity == collisions.ERROR
                                           else QtGui.QColor(180, 110, 0)))
             self.issue_list.addItem(it)
+        if st.enabled and self.job is not None:           # feeds-and-speeds advice (not clickable, no position)
+            try:
+                import feed_check
+                for w in feed_check.job_feed_warnings(self.job):
+                    it = QtGui.QListWidgetItem("\u2699 " + w)
+                    it.setForeground(QtGui.QBrush(QtGui.QColor(90, 90, 90)))
+                    self.issue_list.addItem(it)
+            except Exception:
+                pass
         if self.overlay.root is not None:
             self.overlay.set_markers([p for i in self.issues for p in i.positions])
 

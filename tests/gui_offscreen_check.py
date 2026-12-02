@@ -738,6 +738,17 @@ try:
         mn, mx = box.getMin().getValue(), box.getMax().getValue()
         P("SIM scene bbox:", [round(v, 1) for v in mn], [round(v, 1) for v in mx])
         assert abs(mx[0] - mn[0] - 120) < 6 and abs(mx[1] - mn[1] - 100) < 6 and mx[2] < 40, (mn, mx)   # no parked-away bit
+        tcp = pocket.ToolController
+        f0 = tcp.HorizFeed.Value
+        tcp.HorizFeed = f0 * 4
+        panel._run_checks()
+        gear = [panel.issue_list.item(i).text() for i in range(panel.issue_list.count())
+                if panel.issue_list.item(i).text().startswith("\u2699")]
+        P("SIM feed advice:", gear)
+        assert len(gear) == 1 and "chipload" in gear[0]
+        tcp.HorizFeed = f0
+        panel._run_checks()
+        assert not [i for i in range(panel.issue_list.count()) if panel.issue_list.item(i).text().startswith("\u2699")]
         assert ov.stock_faces.coordIndex.getNum() == 4 * ov.stats["triangles"]
         assert ov.stock_mat.diffuseColor.getNum() == ov.stats["vertices"]
         assert len(ov.line_nodes) == 2

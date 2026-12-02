@@ -2155,6 +2155,28 @@ class TestSimulationFromJob(unittest.TestCase):
         self.doc.recompute()
         return pocket, prof
 
+    def test_chipload_check(self):
+        import feed_check
+        pocket, prof = self._job_with_ops()
+        self.assertEqual(feed_check.job_feed_warnings(self.job), [])         # table defaults are in range
+        tc = pocket.ToolController
+        base = tc.HorizFeed.Value
+        tc.HorizFeed = base * 4
+        w = feed_check.job_feed_warnings(self.job)
+        self.assertEqual(len(w), 1)
+        self.assertIn("Pocket", w[0])
+        self.assertIn("breakage", w[0])
+        tc.HorizFeed = base * 0.2
+        w = feed_check.job_feed_warnings(self.job)
+        self.assertIn("rubbing", w[0])
+        tc.HorizFeed = base
+        tc.VertFeed = tc.VertFeed.Value * 3
+        self.assertIn("plunge rate", feed_check.job_feed_warnings(self.job)[0])
+        tc.VertFeed = tc.VertFeed.Value / 3
+        self.assertEqual(feed_check.job_feed_warnings(self.job), [])
+        r = feed_check.judge(1000, 0, 2, {"rpm": 18000, "feed_mm_min": 1000})   # no spindle speed: nothing to judge
+        self.assertEqual(r, (None, ""))
+
     def test_from_job(self):
         import simulation as sim
         pocket, prof = self._job_with_ops()

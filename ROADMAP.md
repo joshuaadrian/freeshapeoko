@@ -369,7 +369,7 @@ a real Shapeoko.
 #### Simulation and Verification
 - [x] Material removal simulation ✅ (`simulation.py`: numpy height-map stamped with flat / ball / V-bit profiles along every feed move, in run order; undercuts, tool deflection and machine acceleration are not modelled)
 - [x] Collision / gouge detection ✅ (`collisions.py`: rapids through uncut stock (error), sideways rapids lower than a safe clearance over uncut stock (warning), cuts deeper than the bit's flute length (warning), shank in stock above the flutes (error, e.g. #061 on a 1/8" shank), cuts below the stock bottom beyond a tolerance (error). Shown in the Simulate panel with red markers and click-to-jump, in the Post preflight, and in Send to Machine's job warnings (G-code checked with the job's bits by tool number). Collet / holder and the fixtures are not modelled; the tool-length limit is not checked)
-- [ ] Real-time feed rate optimization
+- [~] Feed rate optimization: **chipload check done** (`feed_check.py`: each tool controller's feed / (rpm x flutes) against the feeds-and-speeds table for the job's material, router and bit - rubbing below 50%, heavy load above 160%, plunge above 160% - shown in Simulate's list and in Post preflight; advice only). Adaptive feed in corners and real-time (machine-side) optimisation not done
 
 #### Cloud and Collaboration
 - [ ] Share machine profiles and tool libraries

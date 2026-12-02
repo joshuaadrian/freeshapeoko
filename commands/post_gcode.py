@@ -227,6 +227,13 @@ class PostGcodeCommand:
             # Collision / gouge checks (Simulate's checks: rapids through stock, flute depth, shank, bottom)
             warnings.extend(self._collision_warnings(job))
 
+            # Feeds and speeds: chipload and plunge rate against the table's recommendation
+            try:
+                import feed_check
+                warnings.extend("Feeds: " + w for w in feed_check.job_feed_warnings(job))
+            except Exception as e:
+                App.Console.PrintLog("FreeShapeoko: feed check skipped: {}\n".format(e))
+
         except Exception as e:
             App.Console.PrintError(f"Error during preflight check: {str(e)}\n")
             warnings.append(f"Preflight check error: {str(e)}")
