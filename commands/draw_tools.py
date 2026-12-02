@@ -370,10 +370,12 @@ class DrawPanel:
                     val = params[src] * 2.0 if key == "d" else params[src]
                     self._set(key, val)
             if self.kind == "polyline":
-                self.closed_box.setChecked(bool(params.get("closed", False)))
-                self.points_list.clear()
-                for x, y in params.get("points", []):
-                    self.points_list.addItem("%s, %s" % (self._fmt(x), self._fmt(y)))
+                if "closed" in params:
+                    self.closed_box.setChecked(bool(params["closed"]))
+                if "points" in params:
+                    self.points_list.clear()
+                    for x, y in params["points"]:
+                        self.points_list.addItem("%s, %s" % (self._fmt(x), self._fmt(y)))
         finally:
             self._block = False
         self.params = dict(self.params, **params)
@@ -412,11 +414,16 @@ class DrawPanel:
         self._sync_rows()
         self._refresh()
 
-    def _add_typed_point(self):
-        pts = list(self.params.get("points", []))
-        pts.append((self.um.display_to_mm(self.px.value()), self.um.display_to_mm(self.py.value())))
+    def _sync_points(self):
+        """The gesture's points are the single source of truth for a polyline in progress."""
+        pts = [(_snap(q.x), _snap(q.y)) for q in self.gesture.points]
         self.params["points"] = pts
         self._write({"points": pts})
+
+    def _add_typed_point(self):
+        self.gesture.points.append(App.Vector(self.um.display_to_mm(self.px.value()),
+                                              self.um.display_to_mm(self.py.value()), 0))
+        self._sync_points()
         self._refresh()
 
     # -- preview --------------------------------------------------------------------------
@@ -457,7 +464,7 @@ class DrawPanel:
         self.cursor_label.setText("X %s  Y %s" % (self._fmt(cursor.x), self._fmt(cursor.y)))
         base = self._read() if self.kind != "polyline" else dict(self.params)
         if self.kind == "polyline":
-            self.params["points"] = [(_snap(q.x), _snap(q.y)) for q in pts]
+            self._sync_points()
             self._refresh(cursor)
             return
         if self.kind == "arc" and len(pts) == 1:       # rubber band to the arc's end point
@@ -482,8 +489,7 @@ class DrawPanel:
             self.params["closed"] = closed
             self._write({"points": self.params["points"], "closed": closed})
             self.create_now()
-            self.params["points"] = []
-            self._write({"points": []})
+            self._sync_points()
             self._refresh()
             return
         base = self._read()
@@ -500,27 +506,22 @@ class DrawPanel:
 
     def key_pressed(self, name):
         if name == "escape":
-            if not self.gesture.cancel():
-                Gui.Control.closeDialog()
-            else:
+            if self.gesture.cancel():
                 if self.kind == "polyline":
-                    self.params["points"] = []
-                    self._write({"points": []})
+                    self._sync_points()
                 self._refresh()
+            else:
+                Gui.Control.closeDialog()
         elif name == "enter":
-            if self.kind == "polyline" and len(self.params.get("points", [])) >= 2:
-                self.gesture.points = [App.Vector(x, y, 0) for x, y in self.params["points"]]
+            if self.kind == "polyline" and len(self.gesture.points) >= 2:
                 self.gesture.finish(self.closed_box.isChecked())
             else:
                 self.create_now()
         elif name == "backspace" and self.kind == "polyline":
             if self.gesture.points:
-                self.gesture.undo_point()
-            pts = list(self.params.get("points", []))[:-1]
-            self.gesture.points = [App.Vector(x, y, 0) for x, y in pts]
-            self.params["points"] = pts
-            self._write({"points": pts})
-            self._refresh()
+                self.gesture.points.pop()
+                self._sync_points()
+                self._refresh()
 
     # -- create ---------------------------------------------------------------------------
     def create_now(self):

@@ -184,6 +184,7 @@ The first release establishes the core infrastructure:
 - [x] **Contour Offset field** (Profile OffsetExtra, unit-aware)
 - [x] **Simulate** (FreeCAD CAM simulator, stock colored by material)
 - [x] **Router dial hint** in every wizard and in posted G-code
+- [x] **Draw + Edit toolbars** (Carbide Create "Design" tab style: Rectangle with corner types and 9 anchors, Circle, Ellipse, Polygon, Star, Polyline, Arc as constrained Sketcher sketches at Z=0; side panel with exact unit-aware values, live 3D preview, click-drag / click-click placement in Top view; Sketch + Edit Shape; Move, Rotate, Mirror, Align, Offset, Array, Join, Boolean. Headless tests plus an offscreen GUI check incl. synthetic Coin mouse events; real-mouse use, navigation-style interaction and Group are not verified/done)
 - [x] **3D Relief wizard** (closed shapes → dome / taper / flat / ramp solid in the stock, Add / Subtract / Merge, preview, optional 3D Rough + Finish)
 
 ### Implementation Strategy

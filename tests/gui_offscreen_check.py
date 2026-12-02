@@ -1,6 +1,6 @@
 """GUI-mode smoke check (run by hand, not part of run_tests).
 
-  FS_CASE=new|old|vcarve|vcarvewiz|wizards|relief|dock [FS_ROOT=checkout] QT_QPA_PLATFORM=offscreen \\
+  FS_CASE=new|old|vcarve|vcarvewiz|wizards|relief|draw|dock [FS_ROOT=checkout] QT_QPA_PLATFORM=offscreen \\
     /Applications/FreeCAD.app/Contents/MacOS/FreeCAD tests/gui_offscreen_check.py
 
 Results go to /tmp/fsgui5.out (offscreen GL cannot paint, so repaint/updateGui are stubbed).
@@ -13,6 +13,11 @@ vcarvewiz: V-Carve wizard dialog on text + a ring (outline and hole as separate 
 open line: V-bit info, info line + warnings, row visibility, capped + flat clearing build, then
 select a created op and run the wizard again (edit) -> ops rebuilt in place; Flat-bottom command
 opens the same wizard preset; remembered settings.
+
+draw: Draw / Edit toolbars - every command registered with an icon; the side panels (exact values,
+anchors, corner types, inches, preview, Create, selection); simulated mouse gestures for each shape (drag,
+click-click, polyline, arc, Esc); Move/Rotate/Align/Mirror/Offset/Array/Boolean/Join dialogs; Sketch and
+Edit Shape open Sketcher; screen->plane maths and the preview node against the real view.
 
 wizards: 3D Rough / 3D Finish wizards on an undercut model (warning row, quality presets,
 scallop label, strategy combo), the Post Settings dialog's sender presets and the Tiled Post dialog.
@@ -401,6 +406,237 @@ try:
         from commands.op_view import repair_document
         P("repaired:", repair_document(doc))
         check(job, "REOPEN")
+    elif which == "draw":
+        # Draw / Edit toolbars: side panels, values, previews, gestures (simulated events), edit dialogs.
+        import cam_ops, drawing, draw_input
+        from PySide import QtGui
+        from commands.new_project import NewProjectCommand
+        import commands
+        import commands.draw_tools as dt
+        from units_manager import get_units_manager
+        V = App.Vector
+        boxes = []
+        for fn in ("information", "critical", "warning"):
+            setattr(QtGui.QMessageBox, fn, staticmethod(lambda *a, **k: boxes.append(a[1:3]) or 0))
+        doc = App.newDocument("DrawT"); App.setActiveDocument("DrawT")
+        job = NewProjectCommand()._create_job_with_stock(doc, {"length": 100, "width": 100, "height": 20})
+        um = get_units_manager()
+        um._current_units = um.METRIC       # never saved; the preference file may say imperial
+        names = [n for n, _c in dt.DRAW_COMMANDS + dt.EDIT_COMMANDS]
+        listed = Gui.listCommands()
+        assert all(n in listed for n in names), [n for n in names if n not in listed]
+        for n, c in dt.DRAW_COMMANDS + dt.EDIT_COMMANDS:
+            r = c.GetResources()
+            assert os.path.exists(r["Pixmap"]) and r["MenuText"], n
+        assert set(commands.get_draw_commands() + commands.get_edit_commands()) - {"Separator", "FreeShapeoko_AddText"} == set(names)
+        P("DRAW commands registered:", len(names))
+        view = Gui.activeView()
+        P("DRAW view:", type(view).__name__ if view is not None else None)
+
+        def sel():
+            return list(Gui.Selection.getSelection())
+
+        # rectangle panel: exact values, anchor, corners, preview, create, selection
+        p = dt.start_draw("rect", job, doc)
+        assert Gui.Control.activeDialog() and p.kind == "rect"
+        P("DRAW hook active:", p.hook is not None, "preview:", p.preview is not None)
+        assert p.last_preview, "no preview"
+        mm = um.mm_to_display
+        p.controls["w"][1].setValue(mm(50.0)); p.controls["h"][1].setValue(mm(20.0))
+        p.controls["anchor"][1].setCurrentIndex(p.controls["anchor"][1].findData("bl"))
+        p.controls["x"][1].setValue(mm(10.0)); p.controls["y"][1].setValue(mm(15.0))
+        rr = p.controls["radius"][1]
+        assert rr.isHidden(), "corner size should be hidden for square corners"
+        p.controls["corner"][1].setCurrentIndex(p.controls["corner"][1].findData("round"))
+        assert not rr.isHidden()
+        rr.setValue(mm(4.0))
+        sk = p.create_now()
+        bb = sk.Shape.BoundBox
+        P("DRAW rect", bb.XMin, bb.YMin, bb.XLength, bb.YLength, "selected:", [o.Name for o in sel()])
+        assert abs(bb.XMin - 10) < 1e-6 and abs(bb.YMin - 15) < 1e-6 and abs(bb.XLength - 50) < 1e-6 and sel() == [sk]
+        assert "Created" in p.status.text()
+        # switching the anchor keeps the rectangle where it is
+        p.controls["anchor"][1].setCurrentIndex(p.controls["anchor"][1].findData("c"))
+        assert abs(um.display_to_mm(p.controls["x"][1].value()) - 35.0) < 1e-6, p.controls["x"][1].value()
+        assert abs(um.display_to_mm(p.controls["y"][1].value()) - 25.0) < 1e-6
+        # bad value: message in the panel, nothing created
+        n_before = len(doc.Objects)
+        p.controls["w"][1].setValue(0.0)
+        assert p.status.text() and p.last_preview == []
+        assert p.create_now() is None and len(doc.Objects) == n_before
+        p.controls["w"][1].setValue(mm(30.0))
+        # inches: typed values are converted to millimetres
+        um._current_units = um.IMPERIAL
+        try:
+            Gui.Control.closeDialog()
+            pi = dt.start_draw("circle", job, doc)
+            pi.controls["r"][1].setValue(1.0)
+            assert abs(pi.controls["d"][1].value() - 2.0) < 1e-9
+            c = pi.create_now()
+            rad = c.Shape.Edges[0].Curve.Radius
+            P("DRAW circle r=1in ->", rad, "mm radius; bbox", c.Shape.BoundBox.XLength)
+            assert abs(rad - 25.4) < 1e-6
+        finally:
+            um._current_units = um.METRIC
+        # gestures on every drag shape (the events a mouse hook would deliver), live-create on release
+        for kind in ("rect", "circle", "ellipse", "polygon", "star"):
+            Gui.Control.closeDialog()
+            pp = dt.start_draw(kind, job, doc)
+            g = pp.gesture
+            g.press(V(40, 30, 0), (100, 100)); g.move(V(50, 38, 0), (140, 120)); g.move(V(60, 50, 0), (180, 140))
+            assert pp.last_preview, kind
+            g.release(V(60, 50, 0), (180, 140))
+            made = sel()
+            assert len(made) == 1 and made[0].TypeId == "Sketcher::SketchObject", kind
+            assert made[0].Shape.BoundBox.ZLength == 0.0 and cam_ops.faces_from_objects(made), kind
+            P("DRAW drag", kind, "->", made[0].Label, made[0].Shape.BoundBox.XLength, made[0].Shape.BoundBox.YLength)
+            # live-create off: dragging only fills the values
+            n = len(doc.Objects)
+            pp.live.setChecked(False)
+            g.press(V(10, 10, 0), (0, 0)); g.release(V(10, 10, 0), (0, 0))      # click, click
+            g.move(V(30, 25, 0), (50, 40)); g.press(V(30, 25, 0), (50, 40))
+            assert len(doc.Objects) == n, kind
+            assert pp.create_now() is not None
+        # polyline: clicks, Backspace, close by clicking the first point, Enter finishes open
+        Gui.Control.closeDialog()
+        pl = dt.start_draw("polyline", job, doc)
+        for q in ((20, 20), (60, 20), (60, 60), (30, 70)):
+            pl.gesture.press(V(q[0], q[1], 0), (0, 0))
+        pl.key_pressed("backspace")
+        assert len(pl.params["points"]) == 3 and pl.points_list.count() == 3
+        pl.gesture.press(V(20.2, 20.1, 0), (0, 0))                           # click on the first point closes
+        made = sel()[0]
+        assert made.Shape.Wires[0].isClosed() and abs(sum(f.Area for f in cam_ops.faces_from_objects([made])) - 800) < 1.0
+        for q in ((10, 80), (50, 90)):
+            pl.gesture.press(V(q[0], q[1], 0), (0, 0))
+        pl.key_pressed("enter")
+        assert not sel()[0].Shape.Wires[0].isClosed() and len(sel()[0].Shape.Edges) == 1
+        pl.px.setValue(mm(5.0)); pl.py.setValue(mm(5.0)); pl._add_typed_point()
+        pl.px.setValue(mm(25.0)); pl.py.setValue(mm(5.0)); pl._add_typed_point()
+        assert pl.create_now() is not None
+        # arc: three clicks
+        Gui.Control.closeDialog()
+        pa = dt.start_draw("arc", job, doc)
+        for q in ((60, 40), (40, 40), (50, 50)):
+            pa.gesture.press(V(q[0], q[1], 0), (0, 0))
+        arc = sel()[0]
+        P("DRAW arc length", arc.Shape.Length)
+        assert abs(arc.Shape.Length - math_pi * 10) < 0.05 if (math_pi := 3.141592653589793) else False
+        # Esc closes the panel when nothing is being drawn; with a gesture running it cancels it first
+        pa.gesture.press(V(1, 1, 0), (0, 0)); pa.key_pressed("escape")
+        assert Gui.Control.activeDialog() and pa.gesture.points == []
+        pa.key_pressed("escape")
+        assert not Gui.Control.activeDialog()
+        # real view: ray maths and the preview node
+        if view is not None:
+            try:
+                view.viewTop()
+                a = dt.screen_to_plane(view, (100, 100)); b = dt.screen_to_plane(view, (200, 100))
+                P("DRAW screen->plane", a, b)
+                assert abs(a.z) < 1e-9 and abs(b.y - a.y) < 1e-3 and b.x != a.x
+                pv = dt.ViewPreview(view)
+                pv.set([[(0, 0), (10, 0), (10, 10)]]); pv.clear(); pv.remove()
+                P("DRAW view helpers OK")
+            except Exception:
+                P("DRAW view helpers FAIL", traceback.format_exc()[-400:])
+        # Coin event delivery: push synthetic mouse events through the real scene graph into the hook
+        if view is not None:
+            try:
+                from pivy import coin
+                Gui.Control.closeDialog()
+                ph = dt.start_draw("rect", job, doc)
+                if ph.hook is None:
+                    P("DRAW coin events: hook not attached")
+                else:
+                    got = []
+                    old_press, old_move, old_rel = ph.gesture.press, ph.gesture.move, ph.gesture.release
+                    ph.gesture.press = lambda pt, xy: (got.append(("press", round(pt.x, 2), round(pt.y, 2))), old_press(pt, xy))[1]
+                    ph.gesture.move = lambda pt, xy: (got.append(("move",)), old_move(pt, xy))[1]
+                    ph.gesture.release = lambda pt, xy: (got.append(("release",)), old_rel(pt, xy))[1]
+                    vp = coin.SbViewportRegion(400, 300)
+                    def send(ev):
+                        act = coin.SoHandleEventAction(vp)
+                        act.setEvent(ev)
+                        act.apply(view.getSceneGraph())
+                        return act.isHandled()
+                    b = coin.SoMouseButtonEvent()
+                    b.setButton(coin.SoMouseButtonEvent.BUTTON1); b.setPosition(coin.SbVec2s(150, 120))
+                    b.setState(coin.SoButtonEvent.DOWN)
+                    h1 = send(b)
+                    m = coin.SoLocation2Event(); m.setPosition(coin.SbVec2s(200, 140)); send(m)
+                    b.setState(coin.SoButtonEvent.UP); b.setPosition(coin.SbVec2s(200, 140)); h2 = send(b)
+                    P("DRAW coin events delivered:", got, "handled:", h1, h2)
+                    assert [g[0] for g in got] == ["press", "move", "release"] and h1 and h2, got
+                Gui.Control.closeDialog()
+            except Exception:
+                P("DRAW coin events FAIL", traceback.format_exc()[-500:])
+        # edit commands (dialogs answered by patching exec_)
+        from commands import advanced_wizards as aw
+        def run_edit(cmd, objs, setup):
+            Gui.Selection.clearSelection()
+            for o in objs:
+                Gui.Selection.addSelection(o)
+            def fake_exec(self):
+                setup(self)
+                return 1
+            old = aw.WizardDialog.exec_
+            aw.WizardDialog.exec_ = fake_exec
+            try:
+                cmd.Activated()
+            finally:
+                aw.WizardDialog.exec_ = old
+        mk = lambda kind, **kw: drawing.create(doc, kind, dict(drawing.default_params(kind, job), **kw))
+        a = mk("rect", anchor="bl", x=10, y=10, w=20, h=10)
+        run_edit(dt.MoveCommand(), [a], lambda d: (d.fields["dx"][1].setValue(mm(5.0)), d.fields["dy"][1].setValue(mm(7.0))))
+        assert abs(a.Shape.BoundBox.XMin - 15) < 1e-6 and abs(a.Shape.BoundBox.YMin - 17) < 1e-6
+        run_edit(dt.RotateCommand(), [a], lambda d: d.fields["angle"][1].setValue(90.0))
+        assert abs(a.Shape.BoundBox.XLength - 10) < 1e-4
+        b = mk("rect", anchor="bl", x=60, y=60, w=10, h=10)
+        run_edit(dt.AlignCommand(), [a, b], lambda d: None)
+        assert abs(b.Shape.BoundBox.XMin - a.Shape.BoundBox.XMin) < 1e-6
+        run_edit(dt.MirrorCommand(), [a], lambda d: None)
+        assert sel()[0].TypeId == "Part::Mirroring"
+        run_edit(dt.OffsetCommand(), [b], lambda d: d.fields["dist"][1].setValue(mm(2.0)))
+        assert sel()[0].TypeId == "Part::Offset2D" and abs(sel()[0].Shape.BoundBox.XLength - 14) < 1e-4
+        run_edit(dt.ArrayCommand(), [b], lambda d: d.fields["nx"][1].setValue(2))
+        assert len(sel()[0].Shape.Wires) == 2
+        c1, c2 = mk("circle", cx=30, cy=70, r=8), mk("circle", cx=36, cy=70, r=8)
+        run_edit(dt.BooleanCommand(), [c1, c2], lambda d: None)
+        assert sel()[0].Label == "Union" and len(sel()[0].Shape.Faces) == 1
+        l1 = mk("polyline", points=[(0, 0), (10, 0)]); l2 = mk("polyline", points=[(10, 0), (10, 10)])
+        run_edit(dt.JoinCommand(), [l1, l2], lambda d: None)
+        assert len(sel()[0].Shape.Wires) == 1 and len(sel()[0].Shape.Edges) == 2
+        # nothing selected -> friendly message, no exception
+        Gui.Selection.clearSelection(); boxes.clear()
+        dt.MoveCommand().Activated()
+        assert boxes, "expected a hint when nothing is selected"
+        # Sketch: new XY sketch opened in Sketcher edit mode; Edit Shape on a drawn sketch
+        n0 = len(doc.Objects)
+        dt.SketchCommand().Activated()
+        ed = Gui.ActiveDocument.getInEdit()
+        P("DRAW sketch in edit:", ed.Object.Name if ed else None)
+        assert ed is not None and ed.Object.TypeId == "Sketcher::SketchObject" and ed.Object.Placement.Base.z == 0
+        Gui.ActiveDocument.resetEdit()
+        Gui.Selection.clearSelection(); Gui.Selection.addSelection(a)
+        dt.EditShapeCommand().Activated()
+        assert Gui.ActiveDocument.getInEdit() is not None
+        Gui.ActiveDocument.resetEdit()
+        # the drawn shapes feed the wizards: V-Carve wizard sees a drawn star as its selection
+        import commands.vcarve_wizard as vw
+        star = mk("star", r=15)
+        Gui.Selection.clearSelection(); Gui.Selection.addSelection(star)
+        def fake_vc(self):
+            P("DRAW vcarve wizard selection:", self.sel_label.text())
+            return 0
+        vw_old = aw.WizardDialog.exec_
+        aw.WizardDialog.exec_ = fake_vc
+        try:
+            vw.VCarveWizardCommand().Activated() if hasattr(vw, "VCarveWizardCommand") else None
+        finally:
+            aw.WizardDialog.exec_ = vw_old
+        exceptions = [l for l in open("/tmp/fsgui5.out") if "Traceback" in l or "Error" in l]
+        P("DRAW exceptions:", exceptions or "none")
+        P("DRAWOK")
     else:
         doc = App.openDocument("/tmp/fs_gui2_old.FCStd")
         job = [o for o in doc.Objects if hasattr(o, "Operations") and hasattr(o, "Stock")][0]
