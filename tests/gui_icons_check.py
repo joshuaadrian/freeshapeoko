@@ -14,8 +14,14 @@ def P(*a):
     LOG.write(" ".join(str(x) for x in a) + "\n"); LOG.flush()
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
+# FreeCAD has already loaded the installed workbench; drop every module that came from it (or another
+# checkout) so this checkout's own modules are imported, not stale copies (e.g. an older cam_ops)
 for _m in [k for k in list(sys.modules) if k.split(".")[0] in ("commands", "machine", "freeshapeoko_path")]:
     del sys.modules[_m]
+for _k, _mod in list(sys.modules.items()):
+    _f = getattr(_mod, "__file__", None) or ""
+    if ("FreeShapeoko" in _f or "freeshapeoko" in _f) and not os.path.abspath(_f).startswith(ROOT + os.sep):
+        del sys.modules[_k]
 bad = []
 try:
     import FreeCAD as App, FreeCADGui as Gui
