@@ -1755,6 +1755,26 @@ class TestPostSettings(unittest.TestCase):
         self.assertIn("G0 X0 Y0", g2)
         self.assertFalse(re.search(r"^N\d+ ", g2, re.M))
 
+    def test_tiled_post(self):
+        import re
+        import post_settings as ps
+        import tiling
+        self._two_tool_job()           # square 20..80 in a 100 x 100 stock
+        paths = tiling.tile_job(self.job, 40.0, 5.0, os.path.join(self.test_dir, "big.nc"),
+                                dict(ps.DEFAULTS))
+        self.assertEqual([os.path.basename(p) for p in paths],
+                         ["big_tile1of3.nc", "big_tile2of3.nc", "big_tile3of3.nc"])
+        full = tiling.posted_gcode(self.job, dict(ps.DEFAULTS))
+        full_min_z = min(float(v) for v in re.findall(r"Z(-?\d+(?:\.\d+)?)", full))
+        for p in paths:
+            text = open(p).read()
+            ys = [float(v) for v in re.findall(r"Y(-?\d+(?:\.\d+)?)", text)]
+            self.assertTrue(ys and min(ys) >= -1e-4 and max(ys) <= 40.0 + 1e-4, p)
+            self.assertGreaterEqual(text.count("M6 T"), 2)
+            self.assertIn("G1", text)
+            zs = [float(v) for v in re.findall(r"Z(-?\d+(?:\.\d+)?)", text)]
+            self.assertGreaterEqual(min(zs), full_min_z - 1e-4)
+
 
 def run_tests():
     """Run all integration tests."""
@@ -1786,6 +1806,9 @@ def run_tests():
     suite.addTests(loader.loadTestsFromTestCase(TestContourOffset))
     suite.addTests(loader.loadTestsFromTestCase(TestAdvancedOps))
     suite.addTests(loader.loadTestsFromTestCase(TestPostSettings))
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import test_tiling
+    suite.addTests(loader.loadTestsFromModule(test_tiling))
     
     runner = unittest.TextTestRunner(verbosity=2)
     result = runner.run(suite)

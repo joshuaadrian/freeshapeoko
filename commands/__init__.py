@@ -20,6 +20,7 @@ try:
     import commands.vcarve_wizard
     import commands.advanced_wizards
     import commands.post_settings_dialog
+    import commands.tiled_post
     import commands.post_gcode
     import commands.simulate
     import commands.toolbar_visibility
@@ -81,6 +82,7 @@ def get_menu_commands():
         "FreeShapeoko_Simulate",
         "FreeShapeoko_PostGcode",
         "FreeShapeoko_PostSettings",
+        "FreeShapeoko_TiledPost",
         "Separator",
         "FreeShapeoko_ToggleToolbars",
         "Separator",

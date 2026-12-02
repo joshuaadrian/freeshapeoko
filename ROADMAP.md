@@ -359,7 +359,7 @@ The first release establishes the core infrastructure:
 
 #### Advanced CAM
 - [ ] 4th axis support (rotary)
-- [ ] Tiled machining (larger-than-bed projects)
+- [x] Tiled machining (larger-than-bed projects) ✅ (Tiled Post: splits posted G-code into Y bands with overlap, one file per tile, re-zero Y between tiles; X tiling and registration pins not done)
 - [ ] Vectric V-carve import/compatibility
 
 #### Integration

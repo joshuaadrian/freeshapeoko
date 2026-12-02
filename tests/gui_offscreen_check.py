@@ -10,7 +10,7 @@ vcarve: old-style Job (no view provider) -> save/reopen (Proxy becomes int) -> r
 works on every remaining op, prune drops a dangling op.
 
 wizards: 3D Rough / 3D Finish wizards on an undercut model (warning row, quality presets,
-scallop label, strategy combo) and the Post Settings dialog's sender presets.
+scallop label, strategy combo), the Post Settings dialog's sender presets and the Tiled Post dialog.
 """
 import os, sys, traceback
 LOG = open("/tmp/fsgui5.out", "w")
@@ -172,6 +172,11 @@ try:
         s2 = dlg.settings()
         P("POSTDLG carbide ->", s2)
         assert s2["tool_change"] == "m6" and s2["extension"] == ".nc"
+        from commands.tiled_post import TiledPostDialog
+        td = TiledPostDialog(job)
+        td.tile.setValue(td.um.mm_to_display(40.0))
+        P("TILEDLG", td.info.text(), td.values_mm())
+        assert td.info.text().startswith("3 tile(s)")
         exceptions = [l for l in open("/tmp/fsgui5.out") if "Traceback" in l or "Error" in l]
         P("WIZ exceptions:", exceptions or "none")
         P("WOK")
