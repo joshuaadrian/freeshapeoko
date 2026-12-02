@@ -57,6 +57,7 @@ class FreeShapeokoWorkbench(Gui.Workbench):
             self.appendMenu("FreeShapeoko", menu_commands)
             self.appendMenu(["FreeShapeoko", "Draw"], commands.get_draw_commands())
             self.appendMenu(["FreeShapeoko", "Edit"], commands.get_edit_commands())
+            self._log_missing_commands(commands.get_draw_commands() + commands.get_edit_commands())
             
             App.Console.PrintLog("FreeShapeoko workbench initialized successfully\n")
             
@@ -79,6 +80,19 @@ class FreeShapeokoWorkbench(Gui.Workbench):
             # Re-raise to prevent partial initialization
             raise
     
+    def _log_missing_commands(self, names):
+        """Report commands listed on a toolbar or menu that never registered."""
+        try:
+            registered = set(Gui.listCommands())
+        except Exception:
+            return
+        missing = [n for n in names if n and n != "Separator" and n not in registered]
+        if missing:
+            App.Console.PrintError(
+                "FreeShapeoko: these commands were added to the toolbar but are not "
+                "registered, so the buttons will not appear: %s\n" % ", ".join(missing)
+            )
+
     def _install_post_processor(self):
         """
         Install the FreeShapeoko post-processor into FreeCAD's macro directory.

@@ -950,4 +950,11 @@ EDIT_COMMANDS = [
 ]
 
 for _name, _cmd in DRAW_COMMANDS + EDIT_COMMANDS:
-    Gui.addCommand(_name, _cmd)
+    try:
+        Gui.addCommand(_name, _cmd)
+    except Exception as e:
+        import traceback
+        App.Console.PrintError(
+            "FreeShapeoko: failed to register command %s: %s\n%s"
+            % (_name, e, traceback.format_exc())
+        )
