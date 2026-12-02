@@ -49,6 +49,19 @@ class PostGcodeCommand:
             )
             return
 
+        # Apply the saved Post Settings (sender preset, formatting) to the job
+        try:
+            import sys
+            import freeshapeoko_path
+            if freeshapeoko_path.mod_path() not in sys.path:
+                sys.path.insert(0, freeshapeoko_path.mod_path())
+            import post_settings
+            self._post_settings = post_settings.load()
+            post_settings.apply_to_job(job, self._post_settings)
+        except Exception as e:
+            self._post_settings = None
+            App.Console.PrintLog(f"FreeShapeoko: post settings not applied: {e}\n")
+
         # Run preflight checks
         warnings = self._preflight_check(job)
         
@@ -208,11 +221,15 @@ class PostGcodeCommand:
                 f"{doc.Name}.nc"
             )
 
+        ext = (getattr(self, "_post_settings", None) or {}).get("extension", ".nc")
+        root, old_ext = os.path.splitext(default_file)
+        if old_ext.lower() in (".nc", ".gcode", ".tap", ""):
+            default_file = root + ext
         filepath, _ = QtGui.QFileDialog.getSaveFileName(
             None,
             "Save G-code",
             default_file,
-            "G-code Files (*.nc *.gcode *.tap);;All Files (*.*)"
+            f"G-code (*{ext});;G-code Files (*.nc *.gcode *.tap);;All Files (*.*)"
         )
 
         return filepath if filepath else None

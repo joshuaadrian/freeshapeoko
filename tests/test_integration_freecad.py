@@ -1626,6 +1626,81 @@ class TestAdvancedOps(unittest.TestCase):
         self.assertIn("G1", _post_gcode(self.job, self.test_dir))
 
 
+@unittest.skipUnless(FREECAD_AVAILABLE, "FreeCAD not available")
+class TestPostSettings(unittest.TestCase):
+    """Sender presets and formatting flags -> PostProcessorArgs -> posted G-code."""
+
+    setUp = TestAdvancedOps.setUp
+    tearDown = TestAdvancedOps.tearDown
+    _square_sketch = TestAdvancedOps._square_sketch
+
+    def _two_tool_job(self):
+        cam = self.cam
+        area = cam.face_feature(self.doc, cam.faces_from_objects([self._square_sketch()]))
+        cam.create_vcarve(self.job, area, cam.find_tool("301"), 2.0, name="V90")
+        cam.create_vcarve(self.job, area, cam.find_tool("302"), 2.0, name="V60")
+
+    def _post(self, settings):
+        import post_settings
+        from Path.Post.Processor import PostProcessorFactory
+        self.job.PostProcessor = "freeshapeoko_grbl"
+        self.job.PostProcessorOutputFile = os.path.join(self.test_dir, "out.nc")
+        post_settings.apply_to_job(self.job, settings)
+        data = PostProcessorFactory.get_post_processor(self.job, self.job.PostProcessor).export()
+        return "".join(g for _sp, g in data)
+
+    def test_presets_set_flags(self):
+        import post_settings as ps
+        cm = ps.build_args(ps.preset("carbide_motion"))
+        self.assertNotIn("--m6-as-pause", cm)
+        self.assertNotIn("--no-tool-change", cm)
+        self.assertIn("--metric", cm)
+        self.assertIn("--m6-as-pause", ps.build_args(ps.preset("ugs")))
+        self.assertIn("--m6-as-pause", ps.build_args(ps.preset("cncjs")))
+        self.assertEqual(ps.preset("gsender")["extension"], ".gcode")
+        self.assertEqual(ps.preset("carbide_motion")["extension"], ".nc")
+        imp = ps.build_args(dict(ps.DEFAULTS, safe_z_mm=25.4), imperial=True)
+        self.assertIn("--imperial", imp)
+        self.assertIn("--safe-z=1.0", imp)
+        self.job.PostProcessorOutputFile = os.path.join(self.test_dir, "a.nc")
+        ps.apply_to_job(self.job, ps.preset("gsender"))
+        self.assertTrue(self.job.PostProcessorOutputFile.endswith("a.gcode"))
+
+    def test_tool_change_modes(self):
+        import post_settings as ps
+        self._two_tool_job()
+        cm = self._post(ps.preset("carbide_motion"))
+        self.assertIn("M6 T", cm)
+        self.assertNotIn("BitSetter", cm)
+        ugs = self._post(ps.preset("ugs"))
+        self.assertNotIn("M6", ugs)
+        self.assertGreaterEqual(ugs.count("M0 ; Change to tool T"), 2)
+        bs = self._post(dict(ps.preset("carbide_motion"), tool_change="m6_bitsetter"))
+        self.assertIn("M0 ; Pause for BitSetter", bs)
+        none = self._post(dict(ps.preset("carbide_motion"), tool_change="none"))
+        self.assertNotIn("M6", none)
+
+    def test_formatting_flags(self):
+        import re
+        import post_settings as ps
+        self._two_tool_job()
+        g = self._post(dict(ps.DEFAULTS, line_numbers=True, comments=False, precision=2,
+                            return_home=False, header="ignored when comments are off"))
+        lines = [l for l in g.splitlines() if l.strip()]
+        self.assertTrue(lines)
+        self.assertTrue(all(re.match(r"^N\d+ ", l) for l in lines), lines[:5])
+        self.assertNotIn(";", g)
+        self.assertNotIn("(", g)
+        self.assertNotIn("G0 X0 Y0", g)
+        decimals = [len(m) for m in re.findall(r"[XYZ]-?\d+\.(\d+)", g)]
+        self.assertTrue(decimals and max(decimals) <= 2)
+        g2 = self._post(dict(ps.DEFAULTS, header="Walnut sign | 60 deg bit"))
+        self.assertIn("; Walnut sign", g2)
+        self.assertIn("; 60 deg bit", g2)
+        self.assertIn("G0 X0 Y0", g2)
+        self.assertFalse(re.search(r"^N\d+ ", g2, re.M))
+
+
 def run_tests():
     """Run all integration tests."""
     if not FREECAD_AVAILABLE:
@@ -1655,6 +1730,7 @@ def run_tests():
     suite.addTests(loader.loadTestsFromTestCase(TestFeedsSpeeds))
     suite.addTests(loader.loadTestsFromTestCase(TestContourOffset))
     suite.addTests(loader.loadTestsFromTestCase(TestAdvancedOps))
+    suite.addTests(loader.loadTestsFromTestCase(TestPostSettings))
     
     runner = unittest.TextTestRunner(verbosity=2)
     result = runner.run(suite)

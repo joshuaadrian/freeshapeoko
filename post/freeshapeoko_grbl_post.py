@@ -49,6 +49,10 @@ TOOLTIP_ARGS = """
 --no-line-numbers: Suppress line numbers
 --bitsetter: BitSetter-friendly M6 (adds M0 for user confirmation)
 --no-tool-change: Omit M6 commands (for machines without BitSetter)
+--m6-as-pause: Replace M6 with an M0 pause (senders/GRBL that reject M6: UGS, CNCjs, generic)
+--line-numbers: Prefix G-code lines with N numbers
+--header="text|more": Extra comment lines at the top ('|' separates lines)
+--no-return-home: Don't move to X0 Y0 at the end
 """
 
 # Default configuration
@@ -62,6 +66,9 @@ USE_COMMENTS = True
 USE_LINE_NUMBERS = False
 USE_BITSETTER = False  # BitSetter-friendly M6 with M0
 OMIT_TOOL_CHANGE = False  # Omit M6 for machines without tool changer
+M6_AS_PAUSE = False  # Emit M0 instead of M6 (UGS / CNCjs / plain GRBL)
+HEADER_LINES = []  # Extra header comment lines
+RETURN_HOME = True  # G0 X0 Y0 at the end
 
 # GRBL machine limits (Shapeoko typical)
 RAPID_SPEED = 5000  # mm/min typical GRBL rapid speed
@@ -76,7 +83,7 @@ def parse_arguments(args):
     """
     global UNITS, UNIT_SPEED_FORMAT, UNIT_FORMAT, PRECISION
     global SAFE_Z, SPINDLE_WAIT, USE_COMMENTS, USE_LINE_NUMBERS
-    global USE_BITSETTER, OMIT_TOOL_CHANGE
+    global USE_BITSETTER, OMIT_TOOL_CHANGE, M6_AS_PAUSE, HEADER_LINES, RETURN_HOME
 
     parser = argparse.ArgumentParser(prog="freeshapeoko_grbl", add_help=False)
     parser.add_argument("--precision", type=int, default=4)
@@ -88,8 +95,17 @@ def parse_arguments(args):
     parser.add_argument("--no-line-numbers", action="store_true", default=True)
     parser.add_argument("--bitsetter", action="store_true", default=False)
     parser.add_argument("--no-tool-change", action="store_true", default=False)
+    parser.add_argument("--m6-as-pause", action="store_true", default=False)
+    parser.add_argument("--line-numbers", action="store_true", default=False)
+    parser.add_argument("--header", type=str, default="")
+    parser.add_argument("--no-return-home", action="store_true", default=False)
 
-    opts = parser.parse_args(args.split())
+    import shlex
+    try:
+        tokens = shlex.split(args)
+    except ValueError:
+        tokens = args.split()
+    opts, _unknown = parser.parse_known_args(tokens)
 
     PRECISION = opts.precision
 
@@ -113,9 +129,12 @@ def parse_arguments(args):
 
     SPINDLE_WAIT = opts.spindle_wait
     USE_COMMENTS = not opts.no_comments
-    USE_LINE_NUMBERS = not opts.no_line_numbers
+    USE_LINE_NUMBERS = bool(opts.line_numbers)
     USE_BITSETTER = opts.bitsetter
     OMIT_TOOL_CHANGE = opts.no_tool_change
+    M6_AS_PAUSE = opts.m6_as_pause
+    HEADER_LINES = [h.strip() for h in opts.header.split("|") if h.strip()] if opts.header else []
+    RETURN_HOME = not opts.no_return_home
 
 
 def expand_canned_cycle(cmd_name, params, current_x, current_y, current_z, retract_mode="G98", r_plane=None):
@@ -295,6 +314,10 @@ def export(objectslist, filename, argstring):
     gcode.append("; such as Carbide Motion. Always verify safe operation")
     gcode.append("; before running on your machine.")
     gcode.append(";")
+    for h in HEADER_LINES:
+        gcode.append(f"; {h}")
+    if HEADER_LINES:
+        gcode.append(";")
 
     # Safe start sequence
     gcode.append("; Begin setup")
@@ -419,11 +442,12 @@ def export(objectslist, filename, argstring):
     gcode.append("; End of program")
     gcode.append("M5 ; Spindle off")
     gcode.append(f"G0 Z{format_coord(SAFE_Z)} ; Retract to safe Z")
-    gcode.append("G0 X0 Y0 ; Return to origin (optional, comment out if not desired)")
+    if RETURN_HOME:
+        gcode.append("G0 X0 Y0 ; Return to origin")
     gcode.append("M2 ; Program end")
     gcode.append("")
 
-    gcode_str = "\n".join(gcode)
+    gcode_str = "\n".join(finish_lines("\n".join(gcode).split("\n")))
 
     # FreeCAD 1.x WrapperPost passes "-" and expects the G-code string back;
     # older callers pass a real path and expect the file to be written.
@@ -432,6 +456,26 @@ def export(objectslist, filename, argstring):
             f.write(gcode_str)
 
     return gcode_str
+
+
+def finish_lines(lines):
+    """Apply --no-comments (strip ';' and '( )' comments, drop empty lines) and --line-numbers
+    (N10, N20, ... on every line that carries a command)."""
+    import re
+    out = []
+    n = 0
+    for line in lines:
+        if not USE_COMMENTS:
+            line = re.sub(r"\([^)]*\)", "", line)
+            line = line.split(";", 1)[0].rstrip()
+            if not line.strip():
+                continue
+        code = re.sub(r"\([^)]*\)", "", line).split(";", 1)[0].strip()
+        if USE_LINE_NUMBERS and code:
+            n += 10
+            line = f"N{n} {line}"
+        out.append(line)
+    return out
 
 
 def process_command(command, current_tool, spindle_on, current_tc=None):
@@ -551,6 +595,11 @@ def format_tool_change(params):
 
     if USE_COMMENTS:
         lines.append(f"; Manually change to tool T{tool_num} and resume")
+
+    if M6_AS_PAUSE:
+        # GRBL 1.1 rejects M6 (error:20) unless the sender intercepts it: pause instead
+        lines.append(f"M0 ; Change to tool T{tool_num}, then resume")
+        return "\n".join(lines)
 
     # M6 Tx - Carbide Motion will pause here for manual tool change
     # Format T as integer (not T1.0)

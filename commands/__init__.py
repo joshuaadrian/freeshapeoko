@@ -19,6 +19,7 @@ try:
     import commands.drilling_wizard
     import commands.vcarve_wizard
     import commands.advanced_wizards
+    import commands.post_settings_dialog
     import commands.post_gcode
     import commands.simulate
     import commands.toolbar_visibility
@@ -50,6 +51,7 @@ def get_toolbar_commands():
         "Separator",
         "FreeShapeoko_Simulate",
         "FreeShapeoko_PostGcode",
+        "FreeShapeoko_PostSettings",
         "Separator",
         "FreeShapeoko_MachineControl",
     ]
@@ -78,6 +80,7 @@ def get_menu_commands():
         "Separator",
         "FreeShapeoko_Simulate",
         "FreeShapeoko_PostGcode",
+        "FreeShapeoko_PostSettings",
         "Separator",
         "FreeShapeoko_ToggleToolbars",
         "Separator",

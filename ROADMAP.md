@@ -89,18 +89,18 @@ The first release establishes the core infrastructure:
   - Catch common errors (exceeding work envelope, invalid feeds)
   - Post and save G-code command with validation
   
-- [ ] **Multiple sender support**
+- [x] **Multiple sender support** ✅ (Post Settings presets: Carbide Motion, gSender, UGS, CNCjs, generic GRBL; not yet machine-tested on each)
   - Tested profiles for gSender, CNCjs, bCNC
   - Sender-specific optimizations
   - Configuration templates
   
-- [ ] **Advanced formatting options**
+- [ ] **Advanced formatting options** (partial ✅: header note, line numbers, comments on/off, decimals, return-home toggle)
   - Conditional code blocks (e.g., only for certain tools)
   - Custom header/footer templates
   - Machine-specific initialization sequences
 
 #### User Experience
-- [ ] **Post-processor configuration UI**
+- [x] **Post-processor configuration UI** ✅ (Post Settings dialog, saved in preferences, used by Post & Save)
   - GUI dialog for setting arguments (instead of text string)
   - Save/load preset configurations
   - Per-machine profiles
