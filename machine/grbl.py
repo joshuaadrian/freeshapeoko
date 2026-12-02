@@ -79,6 +79,12 @@ class Status:
     def __repr__(self):
         return "Status({} m={} w={})".format(self.state, self.mpos, self.wpos)
 
+    @property
+    def spindle_on(self):
+        """GRBL's spindle output (A:S clockwise / A:C counter-clockwise) - with a BitRunner this is
+        the router; with a manual router it is only what the G-code asked for."""
+        return "S" in (self.accessories or "") or "C" in (self.accessories or "")
+
 
 def _floats(s):
     return tuple(float(v) for v in s.split(","))
@@ -776,6 +782,16 @@ class GrblController:
         if self.job_active and not self.stream.waiting_for_user:
             raise RuntimeError("cannot zero while a job runs")
         self.send(zero_command(axes))
+
+    def spindle_off(self):
+        """M5 now when possible; during a feed hold use the spindle-stop override instead."""
+        if self.state == "Hold":
+            if self.status.spindle_on:
+                self.realtime(OV_SPINDLE_STOP)
+            return
+        if self.job_active and not self.stream.waiting_for_user:
+            raise RuntimeError("pause or stop the job first")
+        self.send("M5")
 
     def feed_hold(self):
         self.realtime(RT_HOLD)

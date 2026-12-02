@@ -108,6 +108,15 @@ class MachineSettingsDialog(QtGui.QDialog):
         self.override_check.setVisible(False)
         self.override_check.toggled.connect(self.on_override_changed)
         layout.addWidget(self.override_check)
+
+        acc_group = QtGui.QGroupBox("Accessories")
+        acc_layout = QtGui.QVBoxLayout()
+        self.bitsetter_check = QtGui.QCheckBox("BitSetter installed (tool length sensor)")
+        self.bitrunner_check = QtGui.QCheckBox("BitRunner installed (router switched by M3/M5)")
+        acc_layout.addWidget(self.bitsetter_check)
+        acc_layout.addWidget(self.bitrunner_check)
+        acc_group.setLayout(acc_layout)
+        layout.addWidget(acc_group)
         
         # Post-processor args
         post_group = QtGui.QGroupBox("Post-Processor Settings (Optional)")
@@ -261,6 +270,8 @@ class MachineSettingsDialog(QtGui.QDialog):
         
         self.post_args_edit.setText(profile.post_processor_args)
         self.notes_edit.setPlainText(profile.notes)
+        self.bitsetter_check.setChecked(bool(getattr(profile, "bitsetter", False)))
+        self.bitrunner_check.setChecked(bool(getattr(profile, "bitrunner", False)))
 
     def get_profile(self):
         """Create a MachineProfile from the current settings."""
@@ -294,6 +305,8 @@ class MachineSettingsDialog(QtGui.QDialog):
                 preset_id=preset_id,
                 post_processor_args=self.post_args_edit.text().strip(),
                 notes=self.notes_edit.toPlainText().strip(),
+                bitsetter=self.bitsetter_check.isChecked(),
+                bitrunner=self.bitrunner_check.isChecked(),
             )
         else:
             # Custom dimensions
@@ -305,6 +318,8 @@ class MachineSettingsDialog(QtGui.QDialog):
                 preset_id=None,
                 post_processor_args=self.post_args_edit.text().strip(),
                 notes=self.notes_edit.toPlainText().strip(),
+                bitsetter=self.bitsetter_check.isChecked(),
+                bitrunner=self.bitrunner_check.isChecked(),
             )
         
         return profile
@@ -482,6 +497,8 @@ class MachineProfilesManagerDialog(QtGui.QDialog):
             preset_id=profile.preset_id,
             post_processor_args=profile.post_processor_args,
             notes=profile.notes,
+            bitsetter=getattr(profile, "bitsetter", False),
+            bitrunner=getattr(profile, "bitrunner", False),
         )
         
         self.profile_manager.add_profile(new_profile)

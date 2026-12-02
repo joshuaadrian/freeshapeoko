@@ -52,6 +52,9 @@ TOOLTIP_ARGS = """
 --m6-as-pause: Replace M6 with an M0 pause (senders/GRBL that reject M6: UGS, CNCjs, generic)
 --line-numbers: Prefix G-code lines with N numbers
 --header="text|more": Extra comment lines at the top ('|' separates lines)
+--bitrunner: BitRunner installed - M3 S starts the router, M5 stops it, G4 dwell for spin-up
+--manual-router: no BitRunner - router-dial comments and M0 pauses to switch the router on/off
+--bitsetter-installed: BitSetter installed - keep M6 T# so the sender measures each bit
 --no-return-home: Don't move to X0 Y0 at the end
 """
 
@@ -69,6 +72,8 @@ OMIT_TOOL_CHANGE = False  # Omit M6 for machines without tool changer
 M6_AS_PAUSE = False  # Emit M0 instead of M6 (UGS / CNCjs / plain GRBL)
 HEADER_LINES = []  # Extra header comment lines
 RETURN_HOME = True  # G0 X0 Y0 at the end
+ROUTER_MODE = "legacy"  # "bitrunner" | "manual" | "legacy" (M3 S + dwell, no prompts)
+BITSETTER_INSTALLED = False  # tool changes stay M6 T# for the sender's BitSetter cycle
 
 # GRBL machine limits (Shapeoko typical)
 RAPID_SPEED = 5000  # mm/min typical GRBL rapid speed
@@ -84,6 +89,7 @@ def parse_arguments(args):
     global UNITS, UNIT_SPEED_FORMAT, UNIT_FORMAT, PRECISION
     global SAFE_Z, SPINDLE_WAIT, USE_COMMENTS, USE_LINE_NUMBERS
     global USE_BITSETTER, OMIT_TOOL_CHANGE, M6_AS_PAUSE, HEADER_LINES, RETURN_HOME
+    global ROUTER_MODE, BITSETTER_INSTALLED
 
     parser = argparse.ArgumentParser(prog="freeshapeoko_grbl", add_help=False)
     parser.add_argument("--precision", type=int, default=4)
@@ -99,6 +105,9 @@ def parse_arguments(args):
     parser.add_argument("--line-numbers", action="store_true", default=False)
     parser.add_argument("--header", type=str, default="")
     parser.add_argument("--no-return-home", action="store_true", default=False)
+    parser.add_argument("--bitrunner", action="store_true", default=False)
+    parser.add_argument("--manual-router", action="store_true", default=False)
+    parser.add_argument("--bitsetter-installed", action="store_true", default=False)
 
     import shlex
     try:
@@ -135,6 +144,8 @@ def parse_arguments(args):
     M6_AS_PAUSE = opts.m6_as_pause
     HEADER_LINES = [h.strip() for h in opts.header.split("|") if h.strip()] if opts.header else []
     RETURN_HOME = not opts.no_return_home
+    ROUTER_MODE = "bitrunner" if opts.bitrunner else ("manual" if opts.manual_router else "legacy")
+    BITSETTER_INSTALLED = bool(opts.bitsetter_installed)
 
 
 def expand_canned_cycle(cmd_name, params, current_x, current_y, current_z, retract_mode="G98", r_plane=None):
@@ -293,6 +304,8 @@ def export(objectslist, filename, argstring):
     current_tool = None
     current_tc = None  # Current tool controller
     spindle_on = False
+    router_on = False  # manual router: an "ON" prompt has been issued
+    tc_spindle_done = False  # the M6 handler already emitted the tool controller's M3 S
     
     # Track current position for canned cycle expansion
     current_x = 0.0
@@ -314,6 +327,14 @@ def export(objectslist, filename, argstring):
     gcode.append("; such as Carbide Motion. Always verify safe operation")
     gcode.append("; before running on your machine.")
     gcode.append(";")
+    if ROUTER_MODE != "legacy" or BITSETTER_INSTALLED:
+        acc = []
+        acc.append("BitSetter" if BITSETTER_INSTALLED else "no tool length sensor")
+        acc.append("BitRunner (router switched by M3/M5)" if ROUTER_MODE == "bitrunner"
+                   else ("manual router (pauses to switch it on/off)" if ROUTER_MODE == "manual"
+                         else "router control unchanged"))
+        gcode.append("; Accessories: " + ", ".join(acc))
+        gcode.append(";")
     for h in HEADER_LINES:
         gcode.append(f"; {h}")
     if HEADER_LINES:
@@ -342,6 +363,9 @@ def export(objectslist, filename, argstring):
         if hasattr(obj, "ToolController") and obj.ToolController:
             op_tc = obj.ToolController
             current_tc = op_tc
+        elif hasattr(obj, "SpindleSpeed") and hasattr(obj, "ToolNumber"):
+            # a tool controller in the job list: its own M6 must use its own speed
+            current_tc = obj
 
         if USE_COMMENTS:
             gcode.append(f"; Operation: {obj.Label}")
@@ -388,6 +412,12 @@ def export(objectslist, filename, argstring):
             if 'R' in command.Parameters and command.Name.startswith('G'):
                 r_plane = command.Parameters['R']
             
+            if command.Name in ("M3", "M4") and tc_spindle_done:
+                tc_spindle_done = False  # the TC's own M3 S, already emitted at its M6
+                spindle_on = True
+                continue
+            if command.Name not in ("M6",) and not command.Name.startswith("("):
+                tc_spindle_done = False
             cmd_string = process_command(command, current_tool, spindle_on, current_tc)
             
             # Update position tracking
@@ -411,20 +441,44 @@ def export(objectslist, filename, argstring):
                     elif current_tc:
                         spindle_speed = getattr(current_tc, "SpindleSpeed", 0)
                         if spindle_speed > 0:
+                            if ROUTER_MODE == "manual" and router_on and not M6_AS_PAUSE:
+                                # M6 senders show their own tool prompt; the router is the user's job
+                                idx = cmd_string.rfind("M6 T")
+                                cmd_string = (cmd_string[:idx] + "M0 ; Turn the router OFF for the "
+                                              "tool change, then resume\n" + cmd_string[idx:])
+                            elif ROUTER_MODE == "manual" and router_on and M6_AS_PAUSE:
+                                cmd_string = cmd_string.replace(", then resume",
+                                                                ", switch the router OFF first, then resume")
+                            if BITSETTER_INSTALLED and USE_COMMENTS:
+                                if M6_AS_PAUSE:
+                                    cmd_string += ("\n; BitSetter: this sender has no M6 cycle - "
+                                                   "measure the new bit and re-zero Z before resuming")
+                                else:
+                                    cmd_string += "\n; BitSetter: the sender measures this bit at M6"
                             gcode.append(cmd_string)
                             # Add M0 for BitSetter workflow
                             if USE_BITSETTER:
                                 gcode.append("M0 ; Pause for BitSetter tool length measurement")
                             # Emit M3 S after tool change with ToolController spindle speed
                             gcode.append(f"M3 S{int(spindle_speed)}")
-                            if USE_COMMENTS:
-                                dial_text = _router_dial_comment(current_tc, spindle_speed)
-                                if dial_text:
-                                    gcode.append(f"({dial_text})")
-                            if SPINDLE_WAIT > 0:
+                            dial_text = _router_dial_comment(current_tc, spindle_speed)
+                            if USE_COMMENTS and dial_text:
+                                gcode.append(f"({dial_text})")
+                            if ROUTER_MODE == "manual":
+                                hint = dial_text or f"{int(spindle_speed)} RPM"
+                                gcode.append(f"M0 ; Turn the router ON ({hint}), then resume")
+                                router_on = True
+                            elif SPINDLE_WAIT > 0:
                                 gcode.append(f"G4 P{SPINDLE_WAIT} ; Spindle startup dwell")
                             spindle_on = True
+                            tc_spindle_done = True
                             cmd_string = None  # Already appended
+                        elif obj is current_tc:
+                            # tool controller without a speed (old files): plain tool change,
+                            # as before; the router has to be started by hand
+                            if ROUTER_MODE == "manual":
+                                cmd_string += "\nM0 ; Turn the router ON, then resume"
+                                router_on = True
                         else:
                             raise ValueError(f"Tool controller '{current_tc.Label}' has zero spindle speed. Set SpindleSpeed before posting.")
 
@@ -442,6 +496,8 @@ def export(objectslist, filename, argstring):
     gcode.append("; End of program")
     gcode.append("M5 ; Spindle off")
     gcode.append(f"G0 Z{format_coord(SAFE_Z)} ; Retract to safe Z")
+    if ROUTER_MODE == "manual" and router_on:
+        gcode.append("M0 ; Job done - turn the router OFF, then resume")
     if RETURN_HOME:
         gcode.append("G0 X0 Y0 ; Return to origin")
     gcode.append("M2 ; Program end")

@@ -24,6 +24,11 @@ from machine import grbl, probing, gcode_check
 from machine import settings as msettings
 from machine.stream import JobStream
 
+try:
+    import accessories
+except Exception:  # pragma: no cover
+    accessories = None
+
 DOCK_NAME = "FreeShapeokoMachineControl"
 STATE_COLORS = {
     "Idle": "#2e7d32", "Run": "#1565c0", "Jog": "#1565c0", "Home": "#1565c0",
@@ -66,6 +71,7 @@ class MachinePanel(QtGui.QWidget):
         super().__init__(parent)
         self.ctl = controller or grbl.GrblController()
         self.cfg = msettings.load()
+        self.acc = accessories.load() if accessories else {"bitsetter": False, "bitrunner": False}
         try:
             from units_manager import get_units_manager
             self.inch = get_units_manager().get_units() == "imperial"
@@ -317,13 +323,18 @@ class MachinePanel(QtGui.QWidget):
 
         bs = QtGui.QGroupBox("BitSetter (tool length sensor)")
         bl = QtGui.QFormLayout(bs)
-        self.bs_enable = QtGui.QCheckBox("This machine has a BitSetter")
-        self.bs_enable.setChecked(bool(self.cfg.get("bitsetter_enabled")))
-        self.bs_enable.toggled.connect(self._save_cfg)
+        self.bs_enable = QtGui.QCheckBox("BitSetter installed")
+        self.bs_enable.setChecked(bool(self.acc.get("bitsetter")))
+        self.bs_enable.setToolTip("Saved in the active machine profile (also in Post Settings)")
+        self.bs_enable.toggled.connect(self._accessories_changed)
         bl.addRow(self.bs_enable)
         self.bs_loc = QtGui.QLabel("")
         bl.addRow("Location (machine):", self.bs_loc)
         row = QtGui.QHBoxLayout()
+        self.bs_default_btn = self._btn("Move near default", self._bitsetter_default,
+                                        "Raise Z and rapid to the front-right corner where the "
+                                        "BitSetter usually sits, as a starting point for jogging")
+        row.addWidget(self.bs_default_btn)
         self.bs_set_btn = self._btn("Use current position", self._bitsetter_set_here,
                                     "Jog the bit right above the BitSetter button, then click")
         self.bs_measure_btn = self._btn("Measure current bit", self._bitsetter_measure,
@@ -334,10 +345,30 @@ class MachinePanel(QtGui.QWidget):
         bl.addRow(row)
         self.bs_ref = QtGui.QLabel("Reference: not measured")
         bl.addRow(self.bs_ref)
-        self.bs_tc_here = QtGui.QCheckBox("Go to the BitSetter for tool changes")
-        self.bs_tc_here.setChecked(bool(self.cfg.get("toolchange_at_bitsetter", True)))
-        self.bs_tc_here.toggled.connect(self._save_cfg)
-        bl.addRow(self.bs_tc_here)
+        frow = QtGui.QHBoxLayout()
+        self.bs_fast = QtGui.QDoubleSpinBox()
+        self.bs_slow = QtGui.QDoubleSpinBox()
+        for sp, key, lo, hi in ((self.bs_fast, "bitsetter_fast_feed", 50.0, 1500.0),
+                                (self.bs_slow, "bitsetter_slow_feed", 5.0, 200.0)):
+            sp.setRange(self.to_disp(lo), self.to_disp(hi))
+            sp.setDecimals(1)
+            sp.setSuffix(" {}/min".format(self.ulabel))
+            sp.setValue(self.to_disp(float(self.cfg.get(key))))
+            sp.editingFinished.connect(self._save_cfg)
+        frow.addWidget(QtGui.QLabel("Probe fast"))
+        frow.addWidget(self.bs_fast)
+        frow.addWidget(QtGui.QLabel("slow"))
+        frow.addWidget(self.bs_slow)
+        bl.addRow(frow)
+        self.tc_pos = QtGui.QComboBox()
+        self.tc_pos.addItem("Front right, at the BitSetter (Carbide Motion style)", "bitsetter")
+        self.tc_pos.addItem("Front centre", "front")
+        self.tc_pos.addItem("Stay put (raise Z only)", "stay")
+        i = self.tc_pos.findData(self.cfg.get("toolchange_position", "bitsetter"))
+        self.tc_pos.setCurrentIndex(max(0, i))
+        self.tc_pos.setToolTip("Where the router parks for a bit change (needs a homed machine)")
+        self.tc_pos.currentIndexChanged.connect(self._save_cfg)
+        bl.addRow("Tool change at:", self.tc_pos)
         lay.addWidget(bs)
         self._update_bs_labels()
         lay.addStretch(1)
@@ -392,6 +423,21 @@ class MachinePanel(QtGui.QWidget):
         lay.addWidget(self.progress)
         self.progress_text = QtGui.QLabel("")
         lay.addWidget(self.progress_text)
+
+        rrow = QtGui.QHBoxLayout()
+        self.br_enable = QtGui.QCheckBox("BitRunner installed")
+        self.br_enable.setChecked(bool(self.acc.get("bitrunner")))
+        self.br_enable.setToolTip("Router switched by M3/M5. Saved in the active machine profile "
+                                  "(also in Post Settings); re-post files after changing it.")
+        self.br_enable.toggled.connect(self._accessories_changed)
+        rrow.addWidget(self.br_enable)
+        self.router_label = QtGui.QLabel("Router: --")
+        rrow.addWidget(self.router_label, 1)
+        self.router_off_btn = self._btn("Router off (M5)", self._router_off,
+                                        "Spindle/router output off now (spindle-stop override "
+                                        "while paused)")
+        rrow.addWidget(self.router_off_btn)
+        lay.addLayout(rrow)
 
         ov = QtGui.QGridLayout()
         self.ov_label = QtGui.QLabel("Overrides: feed 100%  rapid 100%  spindle 100%")
@@ -466,7 +512,9 @@ class MachinePanel(QtGui.QWidget):
         c["bore_travel"] = self.to_mm(self.bore_travel.value())
         c["probe_fast_feed"] = self.to_mm(self.probe_feed.value())
         c["bitsetter_enabled"] = self.bs_enable.isChecked()
-        c["toolchange_at_bitsetter"] = self.bs_tc_here.isChecked()
+        c["toolchange_position"] = self.tc_pos.currentData()
+        c["bitsetter_fast_feed"] = self.to_mm(self.bs_fast.value())
+        c["bitsetter_slow_feed"] = self.to_mm(self.bs_slow.value())
         c["show_job_lines"] = self.show_job_lines.isChecked()
         self.ctl.log_job_lines = c["show_job_lines"]
         msettings.save(c)
@@ -608,6 +656,7 @@ class MachinePanel(QtGui.QWidget):
             name, err = data
             self.log("{} failed: {}".format(name, err), "#c62828")
             self._after_macro = None
+            self._force_m5()
             if name not in ("Stop",):
                 self.warn_box(name, "{} failed:\n{}".format(name, err))
 
@@ -641,6 +690,12 @@ class MachinePanel(QtGui.QWidget):
             bits.append("Buffer: {} blocks / {} bytes free".format(*st.buffer))
         self.info_label.setText("  |  ".join(bits))
         self.probe_pin.setText("Probe: TOUCHING" if "P" in (st.pins or "") else "Probe: open")
+        if self.br_enable.isChecked():
+            self.router_label.setText("Router: {}".format(
+                "ON ({:.0f} RPM)".format(st.spindle) if st.spindle_on else "off"))
+        else:
+            self.router_label.setText("Router: manual switch (G-code asks for {})".format(
+                "ON" if st.spindle_on else "off"))
         if st.ov:
             self.ov_label.setText("Overrides: feed {}%  rapid {}%  spindle {}%".format(*st.ov))
         if c.job_active and c.stream:
@@ -671,6 +726,9 @@ class MachinePanel(QtGui.QWidget):
         probe_ok = conn and idle and (not busy or (waiting and not c.macro_running))
         self.probe_btn.setEnabled(probe_ok)
         self.bs_set_btn.setEnabled(conn and idle and c.homed and not c.job_active)
+        self.bs_default_btn.setEnabled(conn and idle and c.homed and not busy)
+        self.router_off_btn.setEnabled(conn and c.status.spindle_on and
+                                       (not c.job_active or waiting or st == "Hold"))
         self.bs_measure_btn.setEnabled(probe_ok and c.homed and self.bs_enable.isChecked()
                                        and self.cfg.get("bitsetter_x") is not None)
         has_job = self.job_lines is not None
@@ -678,7 +736,8 @@ class MachinePanel(QtGui.QWidget):
         self.check_btn.setEnabled(conn and idle and not busy and has_job)
         self.hold_btn.setEnabled(conn and st in ("Run", "Jog"))
         self.resume_btn.setEnabled(conn and st == "Hold" and not waiting)
-        self.stop_btn.setEnabled(conn and (c.job_active or st in ("Run", "Hold", "Jog")))
+        self.stop_btn.setEnabled(conn and (c.job_active or st in ("Run", "Hold", "Jog")
+                                           or c.status.spindle_on))
         self.banner_continue.setEnabled(conn and not c.macro_running)
         self.send_btn.setEnabled(conn and not c.job_active)
         self.cmd.setEnabled(conn and not c.job_active)
@@ -853,6 +912,53 @@ class MachinePanel(QtGui.QWidget):
             self.bs_ref.setText("Reference: machine Z {} {} (measured {})".format(
                 self.fmt_pos(self.bitsetter_ref), self.ulabel,
                 time.strftime("%H:%M", time.localtime(self.bitsetter_ref_time))))
+
+    def _accessories_changed(self, *a):
+        self.acc = {"bitsetter": self.bs_enable.isChecked(), "bitrunner": self.br_enable.isChecked()}
+        if accessories:
+            accessories.save(**self.acc)
+        self._save_cfg()
+        self.log("Accessories: {} (re-post G-code to apply)".format(
+            accessories.describe(self.acc) if accessories else self.acc))
+
+    def _router_off(self):
+        self._guard(self.ctl.spindle_off)
+
+    def _force_m5(self):
+        """After an abort: make sure the spindle output is off (no-op if a job still streams)."""
+        c = self.ctl
+        try:
+            if c.connected and not (c.job_active and not c.stream.waiting_for_user):
+                if c.state == "Hold":
+                    c.spindle_off()
+                elif c.state in ("Idle", "Check"):
+                    c.send("M5")
+        except Exception as e:
+            self.log("Could not send M5: {}".format(e), "#c62828")
+
+    def _bitsetter_default(self):
+        travel = self.ctl.travel()
+        if not travel:
+            wa, _ = self._work_area()
+            travel = wa
+        if not travel:
+            self.warn_box("BitSetter", "Machine travel unknown ($130/$131).")
+            return
+        x, y = probing.default_bitsetter_xy(travel[0], travel[1])
+        if QtGui.QMessageBox.question(
+                self, "BitSetter", "Raise Z and rapid to machine X {} Y {} {} (front-right)? Then jog "
+                "so the bit is centred over the BitSetter button and click 'Use current "
+                "position'.".format(self.fmt_pos(x), self.fmt_pos(y), self.ulabel)) != QtGui.QMessageBox.Yes:
+            return
+
+        def gen():
+            mz = self.ctl.status.mpos[2] if self.ctl.status.mpos else None
+            for line in probing.raise_z_lines(True, -5.0, mz):
+                yield grbl.Cmd(line)
+            yield grbl.Cmd("G53G0X{}Y{}".format(grbl.fmt(x, 3), grbl.fmt(y, 3)))
+            yield grbl.Sync()
+            return "near the BitSetter - jog over the button"
+        self._macro(gen(), "Move to BitSetter")
 
     def _bitsetter_set_here(self):
         st = self.ctl.status
@@ -1060,6 +1166,9 @@ class MachinePanel(QtGui.QWidget):
     def _stop(self):
         self._hide_banner()
         self._checking = False
+        if not self.ctl.job_active and self.ctl.state == "Idle":
+            self._force_m5()          # nothing moving: just make sure the router output is off
+            return
         self._guard(self.ctl.stop_job)
         self.log("Stopping: feed hold, reset, spindle off, raise Z", "#c62828")
 
@@ -1069,9 +1178,13 @@ class MachinePanel(QtGui.QWidget):
         self.tabs.setCurrentIndex(2)
         if info.get("kind") == "tool_change":
             tool = info.get("tool")
-            change_xy = None
-            if self.bs_enable.isChecked() and self.bs_tc_here.isChecked():
-                change_xy = (self.cfg.get("bitsetter_x"), self.cfg.get("bitsetter_y"))
+            travel = self.ctl.travel()
+            if not travel:
+                wa, _ = self._work_area()
+                travel = wa
+            change_xy = probing.tool_change_xy(
+                self.tc_pos.currentData(),
+                (self.cfg.get("bitsetter_x"), self.cfg.get("bitsetter_y")), travel)
 
             def after(back):
                 self._back_xy = back
@@ -1092,6 +1205,8 @@ class MachinePanel(QtGui.QWidget):
             txt = "<b>Tool change: put in T{}</b>".format(t if t is not None else "?")
             if info.get("comment"):
                 txt += "<br>{}".format(html.escape(info["comment"]))
+            txt += ("<br>The router output is off (M5)." if self.br_enable.isChecked()
+                    else "<br>Switch the router OFF before touching the bit.")
             if self.bs_enable.isChecked() and self.bitsetter_ref is not None:
                 txt += ("<br>Router off, swap the bit, then Continue: the new bit is measured on "
                         "the BitSetter and Z is adjusted.")

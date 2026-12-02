@@ -27,7 +27,9 @@ DEFAULTS = {
     "bitsetter_y": None,
     "bitsetter_safe_z": BITSETTER["safe_z"],
     "bitsetter_travel": BITSETTER["travel"],
-    "toolchange_at_bitsetter": True,
+    "bitsetter_fast_feed": BITSETTER["fast_feed"],
+    "bitsetter_slow_feed": BITSETTER["slow_feed"],
+    "toolchange_position": "bitsetter",     # bitsetter | front | stay
     "last_file": "",
     "show_job_lines": False,
 }
@@ -86,4 +88,6 @@ def set_last_file(fname):
 def bitsetter_params(cfg):
     return {"x": cfg.get("bitsetter_x"), "y": cfg.get("bitsetter_y"),
             "safe_z": cfg.get("bitsetter_safe_z", BITSETTER["safe_z"]),
-            "travel": cfg.get("bitsetter_travel", BITSETTER["travel"])}
+            "travel": cfg.get("bitsetter_travel", BITSETTER["travel"]),
+            "fast_feed": cfg.get("bitsetter_fast_feed", BITSETTER["fast_feed"]),
+            "slow_feed": cfg.get("bitsetter_slow_feed", BITSETTER["slow_feed"])}

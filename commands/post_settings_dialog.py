@@ -12,6 +12,7 @@ if freeshapeoko_path.mod_path() not in sys.path:
     sys.path.insert(0, freeshapeoko_path.mod_path())
 
 import post_settings
+import accessories
 from units_manager import get_units_manager
 
 
@@ -66,6 +67,35 @@ class PostSettingsDialog(QtGui.QDialog):
         self.header.setToolTip("Extra comment lines at the top of the file; use | for a new line")
         form.addRow("Header note:", self.header)
 
+        acc_box = QtGui.QGroupBox("Machine accessories (active machine profile)")
+        af = QtGui.QFormLayout(acc_box)
+        acc = accessories.load()
+        self.bitsetter = QtGui.QCheckBox("BitSetter installed (tool length sensor)")
+        self.bitsetter.setChecked(acc["bitsetter"])
+        self.bitsetter.setToolTip("Tool changes stay M6 T# so Carbide Motion, gSender or Shapeoko "
+                                  "Control measure each new bit and adjust Z")
+        af.addRow(self.bitsetter)
+        self.bitrunner = QtGui.QCheckBox("BitRunner installed (router switched by the controller)")
+        self.bitrunner.setChecked(acc["bitrunner"])
+        self.bitrunner.setToolTip("On: M3 starts the router, M5 stops it, with a spin-up dwell. "
+                                  "Off: the file pauses (M0) to ask you to switch the router on/off "
+                                  "and notes the dial setting.")
+        af.addRow(self.bitrunner)
+        self.dwell = QtGui.QDoubleSpinBox()
+        self.dwell.setRange(0.0, 30.0)
+        self.dwell.setDecimals(1)
+        self.dwell.setSuffix(" s")
+        self.dwell.setToolTip("Pause after M3 so the router reaches speed before cutting (G4 P)")
+        af.addRow("Router spin-up dwell:", self.dwell)
+        self.acc_warn = QtGui.QLabel("")
+        self.acc_warn.setWordWrap(True)
+        self.acc_warn.setStyleSheet("color: #c62828;")
+        af.addRow(self.acc_warn)
+        lay.addWidget(acc_box)
+        self.bitsetter.toggled.connect(self._update_acc)
+        self.bitrunner.toggled.connect(self._update_acc)
+        self.tool_change.currentIndexChanged.connect(self._update_acc)
+
         bb = QtGui.QDialogButtonBox(QtGui.QDialogButtonBox.Save | QtGui.QDialogButtonBox.Cancel)
         bb.accepted.connect(self.accept)
         bb.rejected.connect(self.reject)
@@ -73,6 +103,14 @@ class PostSettingsDialog(QtGui.QDialog):
 
         self.set_settings(settings)
         self.sender.currentIndexChanged.connect(self._sender_changed)
+        self._update_acc()
+
+    def accessories(self):
+        return {"bitsetter": self.bitsetter.isChecked(), "bitrunner": self.bitrunner.isChecked()}
+
+    def _update_acc(self, *a):
+        self.dwell.setEnabled(self.bitrunner.isChecked())
+        self.acc_warn.setText(post_settings.bitsetter_warning(self.settings(), self.accessories()))
 
     def _select(self, combo, value):
         i = combo.findData(value)
@@ -90,6 +128,7 @@ class PostSettingsDialog(QtGui.QDialog):
         self.comments.setChecked(bool(s["comments"]))
         self.return_home.setChecked(bool(s["return_home"]))
         self.header.setText(s["header"])
+        self.dwell.setValue(float(s.get("spindle_dwell_s", 3.0)))
         self.note.setText(post_settings.SENDERS.get(s["sender"], {}).get("note", ""))
         self._loading = False
 
@@ -108,6 +147,7 @@ class PostSettingsDialog(QtGui.QDialog):
             "comments": self.comments.isChecked(),
             "return_home": self.return_home.isChecked(),
             "header": self.header.text(),
+            "spindle_dwell_s": self.dwell.value(),
         })
 
 
@@ -136,6 +176,7 @@ class PostSettingsCommand:
             return
         s = d.settings()
         post_settings.save(s)
+        accessories.save(**d.accessories())
         job = _active_job()
         if job is not None:
             args = post_settings.apply_to_job(job, s)

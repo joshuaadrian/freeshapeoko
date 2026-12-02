@@ -102,6 +102,17 @@ try:
     spin(5, lambda: not panel.ctl.macro_running and not panel.ctl.job_active)
     spin(1.5)
     P("after stop: state", panel.ctl.state, "fake spindle", fake.spindle_on)
+    # router (spindle output) state + Router off button; accessory boxes reflect the profile
+    P("accessories: bitsetter", panel.bs_enable.isChecked(), "bitrunner", panel.br_enable.isChecked(),
+      "tool change at:", panel.tc_pos.currentData())
+    panel.ctl.send("M3S12000", wait=True)
+    spin(1, lambda: panel.ctl.status.spindle_on)
+    panel._tick()
+    P("router label (on):", panel.router_label.text(), "| off button enabled:", panel.router_off_btn.isEnabled())
+    panel._router_off()
+    spin(1, lambda: not panel.ctl.status.spindle_on)
+    panel._tick()
+    P("router label (off):", panel.router_label.text(), "| last line:", fake.lines_received[-1])
     P("overflow:", fake.overflow, "max rx used:", fake.max_rx_used)
     P("console tail:", panel.console.toPlainText().splitlines()[-6:])
     panel.ctl.disconnect()

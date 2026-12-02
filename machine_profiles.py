@@ -185,6 +185,8 @@ class MachineProfile:
         preset_id=None,
         post_processor_args="",
         notes="",
+        bitsetter=False,
+        bitrunner=False,
     ):
         self.name = name
         self.work_area_x = float(work_area_x)
@@ -193,6 +195,8 @@ class MachineProfile:
         self.preset_id = preset_id
         self.post_processor_args = post_processor_args
         self.notes = notes
+        self.bitsetter = bool(bitsetter)   # BitSetter tool length sensor installed
+        self.bitrunner = bool(bitrunner)   # BitRunner router relay installed
 
         # Load preset data if available
         self.preset_data = None
@@ -209,6 +213,8 @@ class MachineProfile:
             "preset_id": self.preset_id,
             "post_processor_args": self.post_processor_args,
             "notes": self.notes,
+            "bitsetter": self.bitsetter,
+            "bitrunner": self.bitrunner,
         }
 
     @classmethod
@@ -222,6 +228,8 @@ class MachineProfile:
             preset_id=data.get("preset_id"),
             post_processor_args=data.get("post_processor_args", ""),
             notes=data.get("notes", ""),
+            bitsetter=data.get("bitsetter", False),
+            bitrunner=data.get("bitrunner", False),
         )
 
     @classmethod

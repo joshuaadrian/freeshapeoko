@@ -40,6 +40,17 @@ BITZERO_V2 = {
     "retract": 10.0,              # mm lift when done
 }
 
+BITSETTER_LOCATION_NOTES = """Carbide does not publish fixed BitSetter coordinates: the BitSetter is bolted at the front-right of
+the bed and its X/Y is saved after jogging over the button (Carbide Motion setup wizard: "Move to
+Default Position", jog to the centre, "Save BitSetter Configuration" -
+https://guides.carbide3d.com/start-here/setup-machine/ ; Shapeoko 4 XXL assembly guide 10.7:
+rapid to the front-right (SE) corner, then jog over the trigger -
+https://guides.carbide3d.com/files/pdf/shapeoko4_xxl_assembly_guide_v1-1.pdf). Values users
+report: X -2.5 Y -850 (forum capture of Carbide Motion's BitSetter moves) and X 0 Y -1216
+(Shapeoko 5 Pro, https://community.carbide3d.com/t/setting-bitsetter-location-via-json/74349).
+FreeShapeoko only pre-positions near the front-right corner (default_bitsetter_xy) and never
+probes until the location has been confirmed with "Use current position"."""
+
 BITSETTER = {
     "x": None,                    # machine coordinates of the BitSetter button (set in panel)
     "y": None,
@@ -153,6 +164,27 @@ def bitsetter_measure(params=None, status=None, homed=True):
     yield Cmd("G53G0Z{}".format(fmt(p["safe_z"], 3)))
     yield Sync()
     return prb[2]
+
+
+def default_bitsetter_xy(travel_x, travel_y):
+    """Pre-position near the front-right corner (machine coords, Shapeoko homes back-right = 0,0),
+    10 mm in from X0 and 15 mm in from the front. Only a starting point for jogging."""
+    return (-10.0, -float(travel_y) + 15.0)
+
+
+def front_center_xy(travel_x, travel_y):
+    """Front-centre tool change position (machine coords), 15 mm in from the front."""
+    return (-float(travel_x) / 2.0, -float(travel_y) + 15.0)
+
+
+def tool_change_xy(mode, bitsetter_xy=None, travel=None):
+    """Where the router parks for a bit swap: 'bitsetter' (front-right, next to the BitSetter, as
+    Carbide Motion does), 'front' (front centre) or 'stay' (just raise Z). None = stay."""
+    if mode == "bitsetter" and bitsetter_xy and bitsetter_xy[0] is not None:
+        return tuple(bitsetter_xy)
+    if mode == "front" and travel and travel[0] and travel[1]:
+        return front_center_xy(travel[0], travel[1])
+    return None
 
 
 def tool_change_go(params=None, homed=True, change_xy=None):

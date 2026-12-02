@@ -548,6 +548,20 @@ class NewProjectDialog(QtGui.QDialog):
             machine_info.setWordWrap(True)
             machine_info.setStyleSheet("QLabel { color: #666; font-size: 10px; }")
             layout.addWidget(machine_info)
+            import accessories
+            acc = accessories.load()
+            acc_row = QtGui.QHBoxLayout()
+            self.bitsetter_check = QtGui.QCheckBox("BitSetter installed")
+            self.bitsetter_check.setChecked(acc["bitsetter"])
+            self.bitsetter_check.setToolTip("Tool changes measure each bit on the BitSetter (M6 T#)")
+            self.bitrunner_check = QtGui.QCheckBox("BitRunner installed")
+            self.bitrunner_check.setChecked(acc["bitrunner"])
+            self.bitrunner_check.setToolTip("Router switched on/off by M3/M5; otherwise the G-code "
+                                            "pauses to ask you")
+            acc_row.addWidget(self.bitsetter_check)
+            acc_row.addWidget(self.bitrunner_check)
+            acc_row.addStretch(1)
+            layout.addLayout(acc_row)
 
         # Buttons
         button_box = QtGui.QDialogButtonBox(
@@ -686,6 +700,9 @@ class NewProjectDialog(QtGui.QDialog):
         
         # Save as last used
         self.profile_manager.save_last_stock_dimensions(dims)
+        if hasattr(self, "bitsetter_check"):
+            import accessories
+            accessories.save(self.bitsetter_check.isChecked(), self.bitrunner_check.isChecked())
         
         return dims
 

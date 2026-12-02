@@ -104,6 +104,10 @@ class FakeGrbl:
                         self.state, self.substate = "Idle", None
             elif c == b"\x18":
                 self._reset()
+            elif c == b"\x9e":
+                with self.lock:
+                    if self.state == "Hold":
+                        self.spindle_on = False
             elif c == b"\x85":
                 with self.lock:
                     if self.state == "Jog":
@@ -168,6 +172,8 @@ class FakeGrbl:
                 parts.append("Ov:%d,%d,%d" % tuple(self.ov))
             if self.probe_pin:
                 parts.append("Pn:P")
+            if self.spindle_on:
+                parts.append("A:S")
             self.reports += 1
         self.emit("<" + "|".join(parts) + ">")
 

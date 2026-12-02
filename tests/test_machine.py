@@ -464,6 +464,86 @@ class TestSerialPty(unittest.TestCase):
             fake.stop()
 
 
+class TestAccessoriesControl(unittest.TestCase):
+    """BitSetter workflow end to end and BitRunner (spindle output) handling, fake GRBL only."""
+
+    def setUp(self):
+        self.fake, self.c = make(homing=True)
+        self.assertEqual(self.c.send("$H", wait=True), "ok")
+        wait_for(lambda: self.c.state == "Idle")
+
+    def tearDown(self):
+        self.c.disconnect()
+        self.fake.stop()
+
+    def test_positions(self):
+        self.assertEqual(probing.default_bitsetter_xy(838, 838), (-10.0, -823.0))
+        self.assertEqual(probing.front_center_xy(838, 432), (-419.0, -417.0))
+        self.assertEqual(probing.tool_change_xy("bitsetter", (-3, -820), (838, 838)), (-3, -820))
+        self.assertIsNone(probing.tool_change_xy("bitsetter", (None, None), (838, 838)))
+        self.assertEqual(probing.tool_change_xy("front", None, (838, 838)), (-419.0, -823.0))
+        self.assertIsNone(probing.tool_change_xy("stay", (-3, -820), (838, 838)))
+        self.assertIsNone(probing.tool_change_xy("front", None, None))
+
+    def test_spindle_state_and_off(self):
+        c = self.c
+        c.send("M3S18000", wait=True)
+        self.assertTrue(wait_for(lambda: c.status.spindle_on))
+        c.spindle_off()
+        self.assertTrue(wait_for(lambda: not c.status.spindle_on))
+        self.assertEqual(self.fake.lines_received[-1], "M5")
+        # during a feed hold the spindle-stop override (0x9E) is used, not a G-code line
+        c.send("M3S18000", wait=True)
+        self.fake.motion_time = 0.5
+        c.send("G0X-300")
+        self.assertTrue(wait_for(lambda: c.state == "Run", 2))
+        c.feed_hold()
+        self.assertTrue(wait_for(lambda: c.state == "Hold", 2))
+        n = len(self.fake.lines_received)
+        c.spindle_off()
+        self.assertTrue(wait_for(lambda: not self.fake.spindle_on))
+        self.assertEqual(len(self.fake.lines_received), n)
+
+    def test_full_bitsetter_job(self):
+        """Measure the first bit, run a job with M6 T2: park at the BitSetter, prompt, measure
+        the new (2 mm longer) bit, shift work Z, return, restore modal state, finish."""
+        c, fake = self.c, self.fake
+        params = {"x": -3.0, "y": -820.0, "fast_feed": 600.0, "slow_feed": 40.0}
+        fake.mpos = [-400.0, -400.0, -30.0]
+        fake.set_wco([-400.0, -400.0, -80.0])
+        fake.probe_z = -90.0
+        ref = c.execute_steps(probing.bitsetter_measure(params, c.status, c.homed))
+        self.assertAlmostEqual(ref, -90.0, places=3)
+        self.assertTrue(any(l.startswith("G38.2") and l.endswith("F600") for l in fake.lines_received))
+        self.assertTrue(any(l.startswith("G38.2") and l.endswith("F40") for l in fake.lines_received))
+        c.send("G53G0X-400Y-400", wait=True)
+        lines = ["G90 G21", "M3 S18000", "G4 P3", "G1 Z-1 F300", "G1 X10 F1200", "M5",
+                 "G0 Z10", "M6 T2", "M3 S16000", "G4 P3", "G1 Z-1 F300", "G1 X0", "M5", "M2"]
+        while not c.events.empty():
+            c.events.get()
+        job = JobStream(lines)
+        c.start_job(job)
+        ev = drain(c, until="pause_request", timeout=5)
+        self.assertEqual(ev[-1][1]["tool"], 2)
+        self.assertFalse(fake.spindle_on)                       # M5 ran before the M6
+        back = c.execute_steps(probing.tool_change_go(
+            params, c.homed, probing.tool_change_xy("bitsetter", (params["x"], params["y"]))))
+        self.assertEqual(fake.mpos[:2], [-3.0, -820.0])        # parked at the BitSetter
+        fake.probe_z = -88.0                                     # new bit is 2 mm longer
+        wco_before = fake.wco[2]
+        new_ref = c.execute_steps(probing.tool_change_finish(
+            params, c.status, c.homed, ref, back, ev[-1][1]["restore"], True))
+        self.assertAlmostEqual(new_ref, -88.0, places=3)
+        self.assertAlmostEqual(fake.wco[2], wco_before + 2.0, places=3)
+        self.assertAlmostEqual(fake.mpos[0], -390.0, places=3)  # back over the work (X10)
+        c.resume_job()
+        ev = drain(c, until="job_done", timeout=5)
+        self.assertEqual(ev[-1][0], "job_done")
+        self.assertIn("M3S16000", fake.lines_received)
+        self.assertEqual(fake.lines_received[-1], "M2")
+        self.assertFalse(any("M6" in l for l in fake.lines_received))
+
+
 def run_tests():
     suite = unittest.defaultTestLoader.loadTestsFromModule(sys.modules[__name__])
     r = unittest.TextTestRunner(verbosity=2).run(suite)

@@ -304,6 +304,13 @@ a real Shapeoko.
   - Tool offset management (per-session BitSetter reference)
   - Tool touch-off wizard (re-zero Z with the probe during the tool-change pause)
 
+- [x] **Machine accessories (per machine profile; Post Settings, New Project, Manage Profiles, Shapeoko Control)**
+  - [x] BitSetter installed: post keeps M6 T# for the Carbide Motion / gSender BitSetter cycle; Shapeoko Control measures the first bit before the run, parks at the BitSetter (or front centre / in place) at each M6, re-measures and shifts work Z by the length difference
+  - [x] BitSetter location (confirmed by jogging, "Move near default" pre-positions front-right) and fast/slow probe feeds configurable
+  - [x] BitRunner installed: M3 S + spin-up dwell (G4 P, default 3 s) after each tool change, M5 before each change and at the end; panel shows router state, "Router off (M5)", M5 forced on stop/abort
+  - [x] No BitRunner: router-dial comment + M0 prompts to switch the router on/off by hand
+  - [ ] Verified on a real BitSetter / BitRunner
+
 #### Job Running
 - [x] **G-code execution**
   - Load job from FreeCAD Path (last Post & Save file, or open any .nc/.gcode)
