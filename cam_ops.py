@@ -147,8 +147,41 @@ def set_depths(op, start, final, stepdown=None):
         op.StepDown = stepdown
 
 
+def _single_base(op):
+    """The one object a dressup wraps (op.Base), or None. A Profile's Base is a list of (object, subs)."""
+    base = getattr(op, "Base", None)
+    if base is None or isinstance(base, (list, tuple)):
+        return None
+    return base if hasattr(base, "Path") else None
+
+
+def tool_controller_of(op):
+    """The op's ToolController; for a dressup (Tag, Dogbone, Array ...) that of the operation it wraps."""
+    for _ in range(8):
+        tc = getattr(op, "ToolController", None)
+        if tc is not None:
+            return tc
+        op = _single_base(op)
+        if op is None:
+            return None
+    return None
+
+
+def shadowed_ops(ops):
+    """Operations that another operation in *ops* wraps as a dressup. The dressup posts and simulates the
+    cut; its base must not be posted or counted again."""
+    names = set()
+    for op in ops:
+        base = _single_base(op)
+        while base is not None:
+            names.add(base.Name)
+            base = _single_base(base)
+    return {op.Name for op in ops if op.Name in names}
+
+
 def operation_is_usable(op):
-    """False if *op* was removed from the document, has no Name, or has no tool controller.
+    """False if *op* was removed from the document, has no Name, or has no tool controller (a dressup uses the
+    tool controller of the operation it wraps).
 
     SimulatorGL.SimPlay calls PathDressup.toolController(op) -> baseOp, which does
     ``"Dressup" in path.Name`` and TypeErrors when Name is None."""
@@ -161,7 +194,7 @@ def operation_is_usable(op):
         doc = op.Document
         if doc is None or doc.getObject(name) is not op:
             return False
-        tc = getattr(op, "ToolController", None)
+        tc = tool_controller_of(op)
         if tc is None:
             return False
         _ = tc.Name

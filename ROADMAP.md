@@ -179,6 +179,7 @@ The first release establishes the core infrastructure:
 - [x] **Flat-bottom V-carve** (flat endmill floor + smooth V-bit contour wall passes)
 - [x] **Add Text** (ShapeString on the stock top for V-carve / pocket)
 - [x] **Contour Offset field** (Profile OffsetExtra, unit-aware)
+- [x] **Dressups (Tags, Dogbone ...) in jobs** ✅ (a dressup uses its base operation's tool controller, so it is no longer pruned; the wrapped base op is posted / simulated / checked once, via the dressup)
 - [x] **Simulate** (docked Carbide Create Pro-style Simulate panel: material-removal preview on a wood-coloured stock, per-toolpath show/hide + step highlighting, play / step / scrub, estimated run time per toolpath and in total; the FreeCAD CAM simulator is one button away). Verified headless and offscreen (Coin scene graph, controller, panel logic); real-window rendering, playback smoothness and estimate accuracy against a real run are not verified
 - [x] **Router dial hint** in every wizard and in posted G-code
 - [x] **Draw + Edit toolbars** (Carbide Create "Design" tab style: Rectangle with corner types and 9 anchors, Circle, Ellipse, Polygon, Star, Polyline, Arc as constrained Sketcher sketches at Z=0; side panel with exact unit-aware values, live 3D preview, click-drag / click-click placement in Top view; Sketch + Edit Shape; Move, Rotate, Mirror, Align, Offset, Array, Join, Boolean. Headless tests plus an offscreen GUI check incl. synthetic Coin mouse events; real-mouse use, navigation-style interaction and Group are not verified/done)

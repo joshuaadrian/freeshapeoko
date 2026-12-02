@@ -188,6 +188,25 @@ def _job_label(objectslist):
     return ""
 
 
+def _dressup_base(obj):
+    """The single operation a dressup wraps (a Profile's Base is a list of (object, subs): not a dressup)."""
+    base = getattr(obj, "Base", None)
+    if base is None or isinstance(base, (list, tuple)) or not hasattr(base, "Path"):
+        return None
+    return base
+
+
+def _tool_controller(obj):
+    for _ in range(8):
+        tc = getattr(obj, "ToolController", None)
+        if tc:
+            return tc
+        obj = _dressup_base(obj)
+        if obj is None:
+            return None
+    return None
+
+
 def _job_material(objectslist):
     for o in objectslist:
         try:
@@ -517,15 +536,24 @@ def export(objectslist, filename, argstring):
     gcode.append(f"G0 Z{format_coord(SAFE_Z)}")
     gcode.append("")
 
+    # An operation wrapped by a dressup (Tags, Dogbone ...) is cut by the dressup, never twice
+    shadowed = set()
+    for o in objectslist:
+        b = _dressup_base(o)
+        while b is not None:
+            shadowed.add(b.Name)
+            b = _dressup_base(b)
+
     # Process all path objects
     for obj in objectslist:
         if not hasattr(obj, "Path"):
             continue
+        if obj.Name in shadowed:
+            continue
 
-        # Get tool controller for this operation
-        op_tc = None
-        if hasattr(obj, "ToolController") and obj.ToolController:
-            op_tc = obj.ToolController
+        # Get tool controller for this operation (a dressup uses its base operation's)
+        op_tc = _tool_controller(obj)
+        if op_tc:
             current_tc = op_tc
         elif hasattr(obj, "SpindleSpeed") and hasattr(obj, "ToolNumber"):
             # a tool controller in the job list: its own M6 must use its own speed

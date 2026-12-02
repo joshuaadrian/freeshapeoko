@@ -603,10 +603,12 @@ def from_job(job, cell=1.0, rapid_mm_min=None, max_cells=160_000):
     safe = 10.0
     toolpaths = []
     pos = (0.0, 0.0, safe)
-    for op in job.Operations.Group:
-        if not cam_ops.operation_is_usable(op) or len(op.Path.Commands) == 0:
+    group = list(job.Operations.Group)
+    shadowed = cam_ops.shadowed_ops([o for o in group if cam_ops.operation_is_usable(o)])
+    for op in group:
+        if not cam_ops.operation_is_usable(op) or len(op.Path.Commands) == 0 or op.Name in shadowed:
             continue
-        tc = getattr(op, "ToolController", None)
+        tc = cam_ops.tool_controller_of(op)
         bit = _bit_from_tc(tc)
         moves, pos = moves_from_commands(op.Path.Commands, pos, default_feed=_feed_of(tc))
         moves = split_moves(moves, 4.0)

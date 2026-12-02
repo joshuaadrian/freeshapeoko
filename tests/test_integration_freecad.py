@@ -2200,6 +2200,40 @@ class TestSimulationFromJob(unittest.TestCase):
         # switched off -> nothing
         self.assertEqual(collisions.job_issues(self.job, collisions.Settings(enabled=False)), [])
 
+    def test_dressups_are_kept_simulated_and_posted_once(self):
+        """A Tag dressup has no ToolController of its own: it must not be pruned, its base op must not be cut twice."""
+        import simulation as sim
+        import collisions
+        import Path.Dressup.Tags as Tags
+        cam = self.cam
+        prof, _ = cam.create_profile(self.job, [self._square_sketch(30, 70)], cam.find_tool("201"), 6.0,
+                                     side="Outside", name="Cutout")
+        pocket, _ = cam.create_pocket(self.job, [self._square_sketch(40, 60)], cam.find_tool("102"), 2.0, name="Pocket")
+        self.doc.recompute()
+        d = Tags.Create(prof, "Tabs")
+        self.doc.recompute()
+        self.assertIsNone(getattr(d, "ToolController", None))
+        self.assertIs(cam.tool_controller_of(d), prof.ToolController)
+        self.assertTrue(cam.operation_is_usable(d))
+        self.assertEqual(cam.shadowed_ops(list(self.job.Operations.Group)), {"Cutout"})
+        before = [o.Name for o in self.job.Operations.Group]
+        self.assertEqual(cam.prune_invalid_operations(self.job), 0)
+        self.assertEqual([o.Name for o in self.job.Operations.Group], before)
+        s = sim.from_job(self.job, cell=0.5)
+        self.assertEqual(sorted(t.label for t in s.toolpaths), ["Pocket", "Tabs"])           # base op not counted twice
+        tabs = [t for t in s.toolpaths if t.label == "Tabs"][0]
+        self.assertEqual(tabs.tool_number, prof.ToolController.ToolNumber)
+        self.assertAlmostEqual(tabs.bit.radius, 3.175, places=2)
+        self.assertEqual(collisions.job_issues(self.job, collisions.Settings()), [])
+        g = _post_gcode(self.job, self.test_dir)
+        ops = [l for l in g.splitlines() if l.startswith("; Operation") and "TC:" not in l and "Fixture" not in l]
+        self.assertEqual(sorted(ops), ["; Operation: Pocket", "; Operation: Tabs"])
+        self.assertEqual(g.count("M6 T"), 2)                                              # one tool change per bit
+        # without the dressup the base op posts as usual
+        self.doc.removeObject(d.Name)
+        g2 = _post_gcode(self.job, self.test_dir)
+        self.assertIn("; Operation: Cutout", g2)
+
     def test_ignores_unusable_ops_and_empty_job(self):
         import simulation as sim
         s = sim.from_job(self.job)
