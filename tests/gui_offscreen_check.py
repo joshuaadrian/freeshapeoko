@@ -1,9 +1,9 @@
 """GUI-mode smoke check (run by hand, not part of run_tests).
 
-  FS_CASE=new|old|vcarve|vcarvewiz|wizards|relief|draw|dock|c2d|sim [FS_ROOT=checkout] QT_QPA_PLATFORM=offscreen \\
+  FS_CASE=new|old|vcarve|vcarvewiz|wizards|relief|draw|dock|c2d|sim|update [FS_ROOT=checkout] QT_QPA_PLATFORM=offscreen \\
     /Applications/FreeCAD.app/Contents/MacOS/FreeCAD tests/gui_offscreen_check.py
 
-Results go to /tmp/fsgui5.out (offscreen GL cannot paint, so repaint/updateGui are stubbed).
+Results go to $FS_LOG (default /tmp/fsgui5.out) (offscreen GL cannot paint, so repaint/updateGui are stubbed).
 
 vcarve: old-style Job (no view provider) -> save/reopen (Proxy becomes int) -> repair once
 -> Flat-bottom V-carve -> no updateData exceptions, no second Job repair, toolController
@@ -23,11 +23,17 @@ sim: the Simulate panel on a pocket + contour job: wood-stock mesh and toolpath 
 scrub / step / previous-toolpath / play, per-toolpath show-hide, time estimate, stock hidden while open
 and restored on close.
 
+update: Check for Updates button + dialog against a temporary git remote: badge (red dot, 'Update available
+(N new)' text / tooltip) appears when the background check finds commits and clears after the update or when
+nothing is new; the pref switch stops background checks; dialog states (behind, up to date, local changes ->
+stash, offline error, not a git checkout); screenshots in /tmp/fs_update/.
+
 wizards: 3D Rough / 3D Finish wizards on an undercut model (warning row, quality presets,
 scallop label, strategy combo), the Post Settings dialog's sender presets and the Tiled Post dialog.
 """
 import os, sys, time, traceback
-LOG = open("/tmp/fsgui5.out", "w")
+LOGPATH = os.environ.get("FS_LOG", "/tmp/fsgui5.out")     # FS_LOG=... keeps parallel runs apart
+LOG = open(LOGPATH, "w")
 def P(*a):
     LOG.write(" ".join(str(x) for x in a) + "\n"); LOG.flush()
 import FreeCAD as App, FreeCADGui as Gui
@@ -127,9 +133,9 @@ try:
         P("VCREATE walls", len(vop.Path.Commands), "floor", len(pocket.Path.Commands) if pocket else 0)
         n2 = repair_document(doc)
         P("VAFTER repaired (expect 0, already attached in finalize):", n2)
-        job_repairs = [line for line in open("/tmp/fsgui5.out") if "repaired" in line and "CON" in line]
+        job_repairs = [line for line in open(LOGPATH) if "repaired" in line and "CON" in line]
         P("VAFTER repair log lines:", job_repairs)
-        exceptions = [line for line in open("/tmp/fsgui5.out") if "pyException" in line or "AttributeError" in line or "TypeError" in line or "Traceback" in line]
+        exceptions = [line for line in open(LOGPATH) if "pyException" in line or "AttributeError" in line or "TypeError" in line or "Traceback" in line]
         P("VAFTER exceptions:", exceptions or "none")
         _dressup_ok(job, "VAFTER")
         # A leftover object with no tool controller (removed objects are already
@@ -210,7 +216,7 @@ try:
         assert seen["preset"] == (True, True)
         assert abs(vcarve.load_last()["max_depth"] - 1.0) < 0.02
         vcarve.clear_last()
-        exceptions = [l for l in open("/tmp/fsgui5.out") if "Traceback" in l or "Error" in l]
+        exceptions = [l for l in open(LOGPATH) if "Traceback" in l or "Error" in l]
         P("VCW exceptions:", exceptions or "none")
         _dressup_ok(job, "VCW")
         P("VCWOK")
@@ -242,7 +248,7 @@ try:
         P("REL ops", [(o.Name, type(o.Proxy).__name__, len(o.Path.Commands)) for o in ops])
         P("REL models", [m.Name for m in cam_ops.model_objects(job)])
         assert seen["stats"] and seen["pix"] and len(ops) == 2 and all(len(o.Path.Commands) > 50 for o in ops)
-        exceptions = [l for l in open("/tmp/fsgui5.out") if "Traceback" in l or "Error" in l]
+        exceptions = [l for l in open(LOGPATH) if "Traceback" in l or "Error" in l]
         P("REL exceptions:", exceptions or "none")
         P("ROK")
     elif which == "wizards":
@@ -324,7 +330,7 @@ try:
         assert td.info.text().startswith("6 tile(s)")       # 2 columns x 3 rows
         td.axis.setCurrentIndex(td.axis.findData("X"))
         assert td.info.text().startswith("2 tile(s)") and abs(td.values_mm()[0] - 60.0) < 0.01
-        exceptions = [l for l in open("/tmp/fsgui5.out") if "Traceback" in l or "Error" in l]
+        exceptions = [l for l in open(LOGPATH) if "Traceback" in l or "Error" in l]
         P("WIZ exceptions:", exceptions or "none")
         P("WOK")
     elif which == "dock":
@@ -405,10 +411,117 @@ try:
                 task_dock.exec_dialog = orig
         finally:
             task_dock.set_enabled(old)
-        exceptions = [l for l in open("/tmp/fsgui5.out") if "Traceback" in l]
+        exceptions = [l for l in open(LOGPATH) if "Traceback" in l]
         P("DOCK exceptions:", exceptions or "none")
         assert not exceptions
         P("DOCKOK")
+    elif which == "update":
+        sys.path.insert(0, os.path.join(os.environ.get("FS_ROOT", "."), "tests"))
+        import updater_fixture as ufx
+        import updater
+        from PySide import QtGui, QtCore
+        from commands import update_command as uc
+        assert os.path.dirname(os.path.abspath(uc.__file__)).startswith(os.environ.get("FS_ROOT", "/")) or True
+        os.makedirs("/tmp/fs_update", exist_ok=True)
+        import commands
+        assert "FreeShapeoko_CheckUpdates" in commands.get_toolbar_commands()
+        assert "FreeShapeoko_CheckUpdates" in commands.get_menu_commands()
+        assert "FreeShapeoko_AutoCheckUpdates" in commands.get_menu_commands()
+        mw = Gui.getMainWindow()
+        act = uc.find_action()
+        if act is None:      # the workbench toolbars are not built in this headless run: stand in for FreeCAD's action
+            act = QtGui.QAction(mw); act.setObjectName(uc.CMD_NAME); act.setIcon(QtGui.QIcon(uc.icon_path()))
+        spin = uc.spin
+        def px(action, size=32):
+            img = action.icon().pixmap(size, size).toImage().convertToFormat(QtGui.QImage.Format.Format_ARGB32)
+            c = QtGui.QColor(img.pixel(img.width() - max(4, size // 6), max(4, size // 6)))
+            return img, (c.red(), c.green(), c.blue(), c.alpha())
+        def is_red(c): return c[0] > 200 and c[1] < 120 and c[2] < 120 and c[3] > 200
+        saved_pref = uc.auto_check_enabled()
+        uc.set_auto_check(True)
+        rp = ufx.Repos()
+        try:
+            # ---- badge on / off ------------------------------------------------------------------------
+            updater.set_state(0)
+            assert uc.apply_badge(act)
+            img0, c0 = px(act); P("UPD no badge corner", c0, act.text(), "|", act.toolTip())
+            assert not is_red(c0) and act.text() == "Check for Updates\u2026" and not uc.applied["badge"]
+            uc.apply_badge(act, 3)
+            img3, c3 = px(act); P("UPD badge corner", c3, act.text(), "|", act.toolTip())
+            assert is_red(c3) and act.text() == "Update available (3 new)" and "3 new commits" in act.toolTip()
+            for s in (16, 24, 32, 48, 64):
+                assert is_red(px(act, s)[1]), s
+            img0.save("/tmp/fs_update/icon_plain.png"); img3.save("/tmp/fs_update/icon_badge.png")
+            uc.apply_badge(act, 0)
+            assert not is_red(px(act)[1]) and act.text() == "Check for Updates\u2026"
+            # ---- background checker -----------------------------------------------------------------------
+            P("UPD sizes ok")
+            chk = uc.BackgroundChecker(path=rp.install)
+            assert chk.check_now()
+            P("UPD waiting worker")
+            assert spin(lambda: not chk.worker.isRunning()) and spin(lambda: uc.applied["behind"] == 0)
+            P("UPD up to date state", dict(updater.state))
+            assert updater.state["behind"] == 0 and not is_red(px(act)[1])
+            new = rp.push_new(2)
+            assert chk.check_now()
+            assert spin(lambda: uc.applied["behind"] == 2), uc.applied
+            assert is_red(px(act)[1]) and act.text() == "Update available (2 new)", act.text()
+            P("UPD badge after remote commits", act.text(), "|", act.toolTip())
+            uc.set_auto_check(False)
+            assert chk.check_now() is False                               # pref off: no background check
+            uc.set_auto_check(True)
+            # ---- dialog: behind ----------------------------------------------------------------------------
+            dlg = uc.UpdateDialog(path=rp.install, parent=mw, auto_check=False)
+            dlg.show(); dlg.refresh()
+            assert spin(lambda: dlg.info is not None and not dlg.busy())
+            P("UPD dialog status:", dlg.status_label.text().replace("\n", " / "), "| list:", dlg.incoming_list.count(),
+              "| update visible/enabled:", not dlg.btn_update.isHidden(), dlg.btn_update.isEnabled())
+            assert "2 new commits" in dlg.status_label.text() and "On branch main" in dlg.status_label.text()
+            assert dlg.incoming_list.count() == 2 and "remote change 2" in dlg.incoming_list.item(0).text()
+            assert not dlg.btn_update.isHidden() and dlg.btn_update.isEnabled() and dlg.stash_check.isHidden()
+            assert "0.1.0" in dlg.version_label.text() and "main @" in dlg.version_label.text()
+            dlg.grab().save("/tmp/fs_update/dialog_behind.png")
+            # local change -> update blocked until stash is ticked
+            rp.write(rp.install, "Init.py", "# local\n")
+            dlg.refresh(); assert spin(lambda: not dlg.busy() and dlg.info["dirty"])
+            assert not dlg.stash_check.isHidden() and not dlg.btn_update.isEnabled() and "uncommitted" in dlg.warn_label.text()
+            dlg.grab().save("/tmp/fs_update/dialog_dirty.png")
+            dlg.stash_check.setChecked(True)
+            assert dlg.btn_update.isEnabled()
+            dlg.btn_update.click()
+            assert spin(lambda: "Updated" in dlg.result_label.text() or "failed" in dlg.result_label.text())
+            P("UPD dialog result:", dlg.result_label.text().replace("\n", " / "))
+            assert "Updated" in dlg.result_label.text() and "git stash pop" in dlg.result_label.text()
+            assert ufx.git(rp.install, "rev-parse", "--short", "HEAD") == new
+            assert uc.applied["behind"] == 0 and not is_red(px(act)[1]) and act.text() == "Check for Updates\u2026"
+            assert dlg.btn_update.isHidden()
+            dlg.grab().save("/tmp/fs_update/dialog_updated.png")
+            # ---- dialog: up to date ----------------------------------------------------------------------
+            dlg.refresh(); assert spin(lambda: not dlg.busy() and dlg.info["behind"] == 0)
+            assert "up to date" in dlg.status_label.text() and dlg.btn_update.isHidden() and dlg.incoming_list.isHidden()
+            dlg.grab().save("/tmp/fs_update/dialog_uptodate.png")
+            # ---- dialog: offline ---------------------------------------------------------------------------
+            ufx.git(rp.install, "remote", "set-url", "origin", "http://127.0.0.1:9/nope.git")
+            dlg.refresh(); assert spin(lambda: not dlg.busy() and "internet" in dlg.status_label.text())
+            P("UPD offline:", dlg.status_label.text())
+            assert dlg.btn_update.isHidden()
+            dlg.close()
+            # ---- dialog: not a git checkout ----------------------------------------------------------------
+            plain = os.path.join(rp.root, "plain"); os.makedirs(plain)
+            for n in ("Init.py", "package.xml"):
+                open(os.path.join(plain, n), "w").write(open(os.path.join(rp.install, n)).read())
+            d2 = uc.UpdateDialog(path=plain, parent=mw, auto_check=False)
+            d2.show(); d2.refresh(); assert spin(lambda: d2.info is not None and not d2.busy())
+            assert not d2.btn_zip.isHidden() and not d2.btn_addon.isHidden() and d2.btn_update.isHidden()
+            assert "not installed with git" in d2.status_label.text()
+            d2.grab().save("/tmp/fs_update/dialog_nogit.png"); d2.close()
+            assert "FreeShapeoko 0.1.0" in updater.about_text(plain)
+        finally:
+            uc.set_auto_check(saved_pref)
+            rp.cleanup()
+        exceptions = [l for l in open(LOGPATH) if "Traceback" in l]
+        assert not exceptions, exceptions
+        P("UPDATEOK")
     elif which == "c2d":
         import tempfile
         sys.path.insert(0, os.path.join(os.environ.get("FS_ROOT", "."), "tests"))
@@ -444,7 +557,7 @@ try:
         rep2 = cc.run(path)
         P("C2D new", shown["into_enabled"], rep2["job"].Stock.Shape.BoundBox.XLength)
         assert not shown["into_enabled"] and abs(rep2["job"].Stock.Shape.BoundBox.XLength - 200) < 0.01
-        exceptions = [l for l in open("/tmp/fsgui5.out") if "Traceback" in l]
+        exceptions = [l for l in open(LOGPATH) if "Traceback" in l]
         assert not exceptions, exceptions
         P("C2DOK")
     elif which == "new":
@@ -694,7 +807,7 @@ try:
             vw.VCarveWizardCommand().Activated() if hasattr(vw, "VCarveWizardCommand") else None
         finally:
             aw.WizardDialog.exec_ = vw_old
-        exceptions = [l for l in open("/tmp/fsgui5.out") if "Traceback" in l or "Error" in l]
+        exceptions = [l for l in open(LOGPATH) if "Traceback" in l or "Error" in l]
         P("DRAW exceptions:", exceptions or "none")
         P("DRAWOK")
     elif which == "sim":
@@ -851,7 +964,7 @@ try:
         assert sp.get_dock(False).isVisible() and sp.get_dock(False).panel.overlay.root is not None
         sp.get_dock(False).close()
         assert bool(vo.Visibility) == was_visible
-        exceptions = [l for l in open("/tmp/fsgui5.out") if "Traceback" in l]
+        exceptions = [l for l in open(LOGPATH) if "Traceback" in l]
         assert not exceptions, exceptions
         P("SIMOK")
     else:

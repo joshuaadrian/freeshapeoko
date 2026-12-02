@@ -12,7 +12,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 GENERIC = "FreeShapeoko.svg"      # workbench icon / fallback: only the workbench itself may use it
 # Menu-only checkable toggle with no icon by design (text + check mark in the FreeShapeoko menu)
-TEXT_ONLY = {"FreeShapeoko_WizardsInTaskPanel"}
+TEXT_ONLY = {"FreeShapeoko_WizardsInTaskPanel", "FreeShapeoko_AutoCheckUpdates", "FreeShapeoko_About"}
 
 
 def _collect():
@@ -83,7 +83,8 @@ class CommandIcons(unittest.TestCase):
                 "FreeShapeoko_FlatVCarve": "FlatVCarve.svg", "FreeShapeoko_AddText": "AddText.svg",
                 "FreeShapeoko_Relief": "Relief.svg", "FreeShapeoko_PostGcode": "PostGcode.svg",
                 "FreeShapeoko_PostSettings": "PostSettings.svg", "FreeShapeoko_TiledPost": "TiledPost.svg",
-                "FreeShapeoko_ToggleToolbars": "ToggleToolbars.svg"}
+                "FreeShapeoko_ToggleToolbars": "ToggleToolbars.svg",
+                "FreeShapeoko_CheckUpdates": "CheckUpdates.svg", "FreeShapeoko_ImportC2D": "ImportC2D.svg"}
         for n, f in want.items():
             self.assertEqual(os.path.basename(self.pixmap(n)), f, n)
 

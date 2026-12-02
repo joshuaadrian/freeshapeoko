@@ -29,6 +29,7 @@ try:
     import commands.post_gcode
     import commands.simulate
     import commands.toolbar_visibility
+    import commands.update_command
 except Exception as e:
     import FreeCAD as App
     App.Console.PrintError(f"Failed to import FreeShapeoko commands: {e}\n")
@@ -94,6 +95,8 @@ def get_toolbar_commands():
         "FreeShapeoko_PostSettings",
         "Separator",
         "FreeShapeoko_MachineControl",
+        "Separator",
+        "FreeShapeoko_CheckUpdates",
     ]
 
 
@@ -129,4 +132,8 @@ def get_menu_commands():
         "FreeShapeoko_WizardsInTaskPanel",
         "Separator",
         "FreeShapeoko_MachineControl",
+        "Separator",
+        "FreeShapeoko_CheckUpdates",
+        "FreeShapeoko_AutoCheckUpdates",
+        "FreeShapeoko_About",
     ]

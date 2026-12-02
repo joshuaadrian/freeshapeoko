@@ -48,7 +48,7 @@ class C2DImportDialog(QtGui.QDialog):
 
 class ImportC2DCommand:
     def GetResources(self):
-        return {"Pixmap": freeshapeoko_path.resource_path("Resources", "icons", "FreeShapeoko.svg"),
+        return {"Pixmap": freeshapeoko_path.resource_path("Resources", "icons", "ImportC2D.svg"),
                 "MenuText": "Import Carbide Create (.c2d)...",
                 "ToolTip": "Import a Carbide Create project: stock size, vectors and contour, pocket and "
                            "V-carve toolpaths"}

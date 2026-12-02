@@ -191,6 +191,13 @@ class FreeShapeokoWorkbench(Gui.Workbench):
         except Exception as e:
             App.Console.PrintLog(f"Could not apply toolbar visibility: {e}\n")
         
+        # Quiet update check (badge on the Check for Updates button only; never a popup)
+        try:
+            from commands.update_command import start_background_checks
+            start_background_checks()
+        except Exception as e:
+            App.Console.PrintLog(f"Could not start the update check: {e}\n")
+
         # Set up workbench persistence if enabled
         try:
             from preferences_manager import get_preferences_manager

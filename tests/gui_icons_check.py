@@ -30,7 +30,7 @@ try:
     for lst in (commands.get_toolbar_commands(), commands.get_menu_commands(),
                 commands.get_draw_commands(), commands.get_edit_commands()):
         for n in lst:
-            if n != "Separator" and n not in names and n != "FreeShapeoko_WizardsInTaskPanel":
+            if n != "Separator" and n not in names and n not in ("FreeShapeoko_WizardsInTaskPanel", "FreeShapeoko_AutoCheckUpdates", "FreeShapeoko_About"):
                 names.append(n)
     sizes = (16, 24, 32, 64)
     sheet = QtGui.QPixmap(len(sizes) * 80 + 260, len(names) * 72 + 8)
