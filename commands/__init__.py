@@ -16,6 +16,7 @@ try:
     import commands.machine_panel
     import commands.machine_settings
     import commands.import_artwork
+    import commands.c2d_command
     import commands.contour_wizard
     import commands.pocket_wizard
     import commands.drilling_wizard
@@ -75,6 +76,7 @@ def get_toolbar_commands():
         "FreeShapeoko_NewJob",
         "Separator",
         "FreeShapeoko_ImportArtwork",
+        "FreeShapeoko_ImportC2D",
         "FreeShapeoko_Contour",
         "FreeShapeoko_Pocket",
         "FreeShapeoko_Adaptive",
@@ -105,6 +107,7 @@ def get_menu_commands():
         "FreeShapeoko_ManageProfiles",
         "Separator",
         "FreeShapeoko_ImportArtwork",
+        "FreeShapeoko_ImportC2D",
         "FreeShapeoko_Contour",
         "FreeShapeoko_Pocket",
         "FreeShapeoko_Adaptive",

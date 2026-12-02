@@ -413,6 +413,29 @@ def create_pocket(job, source_objs, tool, depth_mm, stepdown_mm=None, stepover_p
     return finalize(job, op), rec
 
 
+def create_profile(job, source_objs, tool, depth_mm, side="Outside", stepdown_mm=None,
+                   name="Profile", feed=None, plunge=None, start_depth_mm=0.0):
+    """2D Profile (contour) of closed sketches, faces or wires. side: Outside, Inside or On (on the line,
+    no tool compensation)."""
+    import Path.Op.Profile as PathProfile
+    faces = faces_from_objects(source_objs)
+    if not faces:
+        raise RuntimeError("Select closed shapes to profile")
+    area = face_feature(job.Document, faces, name + "Area")
+    if area is None:
+        raise RuntimeError("No profileable faces found")
+    rec = rec_for(job, tool, {"feed_mm_min": feed, "plunge_mm_min": plunge})
+    tc = get_or_create_tc(job, tool, rec)
+    op = new_op(PathProfile.Create, name, job, tc)
+    op.Base = face_base(area)
+    op.Side = "Inside" if side == "Inside" else "Outside"
+    if "UseComp" in op.PropertiesList:
+        op.UseComp = side != "On"
+    set_depths(op, -abs(start_depth_mm) if start_depth_mm else 0.0, -abs(depth_mm),
+               stepdown_mm or rec["depth_per_pass_mm"])
+    return finalize(job, op), rec
+
+
 def flat_bottom_inset(max_depth_mm, vbit):
     """How far the V-bit wall is inset from the outline at the flat floor."""
     angle = float(vbit.get("geometry", {}).get("angle", 90))

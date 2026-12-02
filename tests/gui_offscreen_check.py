@@ -405,6 +405,44 @@ try:
         P("DOCK exceptions:", exceptions or "none")
         assert not exceptions
         P("DOCKOK")
+    elif which == "c2d":
+        import tempfile
+        sys.path.insert(0, os.path.join(os.environ.get("FS_ROOT", "."), "tests"))
+        import c2d_fixture as fx
+        from PySide import QtGui
+        from commands import c2d_command as cc
+        from commands.new_project import NewProjectCommand
+        P("C2D import types:", [t for t in App.getImportType() if "c2d" in t.lower() or "carbide" in t.lower()])
+        path = os.path.join(tempfile.mkdtemp(), "t.c2d"); fx.write_json(path, fx.project())
+        doc = App.newDocument("GuiC"); App.setActiveDocument("GuiC")
+        job = NewProjectCommand()._create_job_with_stock(doc, {"length": 200, "width": 150, "height": 12.7})
+        shown = {}
+        orig_exec = cc.C2DImportDialog.exec_
+        def fake_exec(self):
+            shown["into_enabled"] = self.into_job.isEnabled()
+            shown["into_checked"] = self.into_job.isChecked()
+            shown["summary"] = self.findChild(QtGui.QPlainTextEdit).toPlainText()
+            return 1
+        cc.C2DImportDialog.exec_ = fake_exec
+        Gui.SendMsgToActiveView = lambda *a, **k: P("C2D ViewFit stubbed", a)     # offscreen GL cannot fit a view
+        QtGui.QMessageBox.information = staticmethod(lambda *a, **k: shown.setdefault("msg", a[2]))
+        import threading
+        threading.Timer(90, lambda: (P("C2D TIMEOUT"), os._exit(1))).start()
+        P("C2D running")
+        rep = cc.run(path)
+        P("C2D run", shown, [(o.Label, len(o.Path.Commands)) for o in rep["ops"]])
+        assert shown["into_enabled"] and shown["into_checked"] and "3 vector(s)" in shown["summary"]
+        assert len(rep["vectors"]) == 3 and len(rep["ops"]) == 3 and "Imported 3 vector(s) and 3 operation(s)" in shown["msg"]
+        assert rep["job"] is job
+        # no job -> "add to current job" disabled, new project path
+        App.closeDocument("GuiC")
+        shown.clear()
+        rep2 = cc.run(path)
+        P("C2D new", shown["into_enabled"], rep2["job"].Stock.Shape.BoundBox.XLength)
+        assert not shown["into_enabled"] and abs(rep2["job"].Stock.Shape.BoundBox.XLength - 200) < 0.01
+        exceptions = [l for l in open("/tmp/fsgui5.out") if "Traceback" in l]
+        assert not exceptions, exceptions
+        P("C2DOK")
     elif which == "new":
         import Part, cam_ops
         from commands.new_project import NewProjectCommand

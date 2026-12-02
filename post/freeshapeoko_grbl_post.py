@@ -199,14 +199,11 @@ def _tool_ctx(base, tc, tool_number):
 
 
 def _speed_mm(v):
-    """Tool controller feeds are quantities in mm/s; the post prints mm/min."""
+    """Tool controller feed as the number the post prints after F (FreeShapeoko stores mm/min in it)."""
     try:
-        return float(v.getValueAs("mm/min"))
+        return float(getattr(v, "Value", v))
     except Exception:
-        try:
-            return float(v)
-        except Exception:
-            return 0.0
+        return 0.0
 
 
 def _block_lines(text, ctx, label):

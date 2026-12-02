@@ -23,6 +23,7 @@ import shutil
 
 # Add parent directory to path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 try:
     import FreeCAD as App
@@ -2003,6 +2004,107 @@ class TestRelief(unittest.TestCase):
 
 
 @unittest.skipUnless(FREECAD_AVAILABLE, "FreeCAD not available")
+class TestC2DImport(unittest.TestCase):
+    """Carbide Create project import: vectors, stock and contour / pocket / V-carve toolpaths."""
+
+    setUp = TestAdvancedOps.setUp
+    tearDown = TestAdvancedOps.tearDown
+
+    def _file(self, data=None, sqlite=False):
+        import c2d_fixture as fx
+        p = os.path.join(self.test_dir, "p_sqlite.c2d" if sqlite else "p.c2d")
+        (fx.write_sqlite if sqlite else fx.write_json)(p, data or fx.project())
+        return p
+
+    def test_import_into_job(self):
+        import c2d_import
+        rep = c2d_import.import_c2d(self._file(), doc=self.doc, job=self.job)
+        self.assertEqual(len(rep["vectors"]), 3)
+        self.assertEqual(rep["warnings"], [])
+        r = rep["vectors"][0].Shape.BoundBox
+        self.assertEqual([round(v, 3) for v in (r.XMin, r.YMin, r.XMax, r.YMax)], [20, 20, 120, 100])
+        circ = rep["vectors"][1].Shape
+        self.assertTrue(circ.isClosed())
+        self.assertAlmostEqual(circ.BoundBox.XLength, 20.0, delta=0.05)
+        self.assertEqual(r.ZMin, 0.0)
+        self.assertEqual([o.Label for o in rep["ops"]], ["Hole", "Outside", "Pocket_C2"])
+        hole, outside, pocket = rep["ops"]
+        self.assertEqual((hole.Side, outside.Side), ("Inside", "Outside"))
+        self.assertAlmostEqual(hole.FinalDepth.Value, -12.7, places=3)
+        self.assertAlmostEqual(pocket.FinalDepth.Value, -4.0, places=3)
+        self.assertAlmostEqual(hole.StepDown.Value, 1.5, places=3)
+        for op in rep["ops"]:
+            self.assertGreater(len(op.Path.Commands), 10, op.Label)
+        self.assertAlmostEqual(hole.ToolController.HorizFeed.Value, 1800, delta=0.5)    # FreeShapeoko: mm/min
+        self.assertAlmostEqual(hole.ToolController.VertFeed.Value, 300, delta=0.5)
+        self.assertEqual(pocket.ToolController.ToolNumber, 2)            # a different bit gets its own controller
+        # the inside cut stays inside the 20 mm circle, the outside cut stays outside the rectangle
+        pts = [(c.Parameters.get("X"), c.Parameters.get("Y")) for c in hole.Path.Commands
+               if c.Name == "G1" and "X" in c.Parameters and "Y" in c.Parameters]
+        self.assertTrue(pts and all(((x - 60) ** 2 + (y - 60) ** 2) ** 0.5 < 10.0 + 1e-3 for x, y in pts))
+        opts = [(c.Parameters.get("X"), c.Parameters.get("Y")) for c in outside.Path.Commands
+                if c.Name == "G1" and "X" in c.Parameters and "Y" in c.Parameters]
+        def dist(x, y):
+            return (max(20 - x, 0, x - 120) ** 2 + max(20 - y, 0, y - 100) ** 2) ** 0.5
+        self.assertTrue(opts and all(dist(x, y) > 3.0 for x, y in opts))        # 6.35 mm bit: radius 3.175
+
+    def test_new_job_from_file_stock_and_sqlite(self):
+        import c2d_import
+        for sqlite in (False, True):
+            rep = c2d_import.import_c2d(self._file(sqlite=sqlite), new_job=True)
+            try:
+                bb = rep["job"].Stock.Shape.BoundBox
+                self.assertEqual([round(v, 2) for v in (bb.XLength, bb.YLength, bb.ZLength)], [200.0, 150.0, 12.7])
+                self.assertEqual((round(bb.XMin, 3), round(bb.YMin, 3), round(bb.ZMax, 3)), (0.0, 0.0, 0.0))
+                self.assertEqual(len(rep["vectors"]), 3)
+                self.assertEqual(len(rep["ops"]), 3, rep["warnings"])
+                self.assertEqual(rep["format"], "sqlite" if sqlite else "json")
+            finally:
+                App.closeDocument(rep["doc"].Name)
+
+    def test_unsupported_and_open_shapes_reported(self):
+        import c2d_import
+        import c2d_fixture as fx
+        data = fx.project(
+            [fx.rect("{r1}", 10, 10, 50, 50), fx.open_line("{l1}", 0, 0, 30, 0)],
+            [fx.toolpath("Cut", ["{r1}", "{l1}"], offset=1, tool=9999),
+             fx.toolpath("Drill it", ["{r1}"], kind="drill"),
+             fx.toolpath("Off", ["{r1}"], enabled=False),
+             fx.toolpath("Nowhere", ["{missing}"])])
+        data["TOOLPATH_GROUP_OBJECTS"][0]["TOOLPATH_OBJECTS"][0]["elements"][0]["tab_u"] = [0.2]
+        data["TEXT_OBJECTS"] = [{"text": "hi"}]
+        rep = c2d_import.import_c2d(self._file(data), doc=self.doc, job=self.job)
+        text = " | ".join(rep["warnings"])
+        self.assertEqual([o.Label for o in rep["ops"]], ["Cut"])
+        for needle in ("1 open shape(s) skipped", "tool #9999 is not in the library", "tabs are not imported",
+                       "drill toolpaths are not imported", "disabled in Carbide Create", "were not found",
+                       "1 text object(s)"):
+            self.assertIn(needle, text)
+        none = c2d_import.import_c2d(self._file(data), doc=self.doc, job=self.job, make_toolpaths=False)
+        self.assertEqual((len(none["vectors"]), none["ops"]), (2, []))
+
+    def test_vcarve_toolpath(self):
+        import c2d_import
+        import c2d_fixture as fx
+        data = fx.project([fx.rect("{r1}", 20, 20, 80, 60)],
+                          [fx.toolpath("Letters", ["{r1}"], kind="vcarve", depth=2.0, tool=301)])
+        rep = c2d_import.import_c2d(self._file(data), doc=self.doc, job=self.job)
+        self.assertGreaterEqual(len(rep["ops"]), 1, rep["warnings"])
+        self.assertTrue(all(len(o.Path.Commands) > 5 for o in rep["ops"]))
+        zmin = min(c.Parameters["Z"] for o in rep["ops"] for c in o.Path.Commands
+                   if c.Name == "G1" and "Z" in c.Parameters)
+        self.assertGreaterEqual(zmin, -2.0 - 1e-3)
+
+    def test_open_hook_creates_document(self):
+        import c2d_import
+        doc = c2d_import.open(self._file())
+        try:
+            self.assertEqual(len([o for o in doc.Objects if o.Name.startswith("C2DVector")]), 3)
+        finally:
+            App.closeDocument(doc.Name)
+
+
+@unittest.skipUnless(FREECAD_AVAILABLE, "FreeCAD not available")
 class TestPostSettings(unittest.TestCase):
     """Sender presets and formatting flags -> PostProcessorArgs -> posted G-code."""
 
@@ -2085,7 +2187,7 @@ class TestPostSettings(unittest.TestCase):
         self.assertNotIn("Custom", plain)
         s = dict(base, header="Job {job} on {date}",
                  startup="G54\nG40 | G49", footer="M9 ; vac off",
-                 tool_blocks=[{"match": "*", "before": "(next: T{tool} {tool_name})", "after": "(rpm {rpm} dia {tool_dia}{units})"},
+                 tool_blocks=[{"match": "*", "before": "(next: T{tool} {tool_name})", "after": "(rpm {rpm} dia {tool_dia}{units} feed {feed} plunge {plunge})"},
                               {"match": "999", "before": "G4 P99", "after": ""}])
         g = self._post(s)
         lines = g.splitlines()
@@ -2106,7 +2208,10 @@ class TestPostSettings(unittest.TestCase):
             m3 = [k for k in range(j, len(lines)) if lines[k].startswith("M3 S")][0]
             self.assertLess(m3, min(after))                           # "after" is once the bit is running
         self.assertNotIn("G4 P99", g)                                  # rule for tool 999 never fires
-        self.assertRegex(g, r"\(rpm \d+ dia [\d.]+mm\)")
+        self.assertRegex(g, r"\(rpm \d+ dia [\d.]+mm feed [\d.]+ plunge [\d.]+\)")
+        self.assertNotIn("feed {feed}", g)
+        tc = self.job.Tools.Group[0]
+        self.assertIn("feed %d plunge" % round(tc.HorizFeed.Value), g)
         end = [l for l in lines if l.strip()][-4:]
         self.assertEqual(end[-1], "M2 ; Program end")
         self.assertLess(lines.index("; Footer"), lines.index("M2 ; Program end"))
