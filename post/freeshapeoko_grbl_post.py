@@ -496,20 +496,35 @@ def _router_dial_comment(tc, rpm):
 def export(objectslist, filename, argstring):
     """Post *objectslist* (see _export). A rotary job lifts Safe Z by the radius while posting when Z0 is the
     rotation axis; the module state is restored afterwards."""
-    global SAFE_Z, ROTARY, ROTARY_LETTER
+    global SAFE_Z, ROTARY, ROTARY_LETTER, UNITS, UNIT_FORMAT, UNIT_SPEED_FORMAT
     if argstring:
         parse_arguments(argstring)
     base_safe = SAFE_Z
+    base_units = (UNITS, UNIT_FORMAT, UNIT_SPEED_FORMAT)
     try:
         rs = _rotary.get_job(_rotary.job_of(objectslist)) if _rotary is not None else None
         ROTARY = rs if rs and rs["enabled"] else None
         if ROTARY:
             ROTARY_LETTER = _rotary.letter(ROTARY)
             SAFE_Z = base_safe + _rotary.z_offset(ROTARY)
+            # Rotary jobs always post in mm: under G20 controllers scale some axis words by 25.4 (a Y-port
+            # rotary's degrees on stock GRBL, A on some 4-axis builds) and mix inch feeds with degrees.
+            _IMPERIAL_REQUESTED[0] = UNITS == "G20"
+            UNITS, UNIT_FORMAT, UNIT_SPEED_FORMAT = "G21", "mm", "mm/min"
         return _export(objectslist, filename, None)
     finally:
         SAFE_Z = base_safe
+        UNITS, UNIT_FORMAT, UNIT_SPEED_FORMAT = base_units
+        _IMPERIAL_REQUESTED[0] = False
         ROTARY = None
+
+
+_IMPERIAL_REQUESTED = [False]
+
+
+def base_units_imperial():
+    """True when the job asked for inches but a rotary post switched to mm."""
+    return _IMPERIAL_REQUESTED[0]
 
 
 def _export(objectslist, filename, argstring):
@@ -586,6 +601,8 @@ def _export(objectslist, filename, argstring):
     gcode.append("G17 ; XY plane")
     if ROTARY:
         gcode.append("; " + _rotary.describe(ROTARY))
+        if base_units_imperial():
+            gcode.append("; Rotary jobs are posted in millimetres (G21) so angle words are never unit-converted")
     rot_pos = (0.0, 0.0, SAFE_Z - (_rotary.z_offset(ROTARY) if ROTARY else 0.0))   # flat-job position
     gcode.append("G94 ; Feed rate per minute")
     gcode.append("")

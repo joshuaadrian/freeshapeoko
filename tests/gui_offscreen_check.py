@@ -1043,6 +1043,7 @@ try:
         if not a_lines:
             P("ROT g:", g[:1500])
         assert a_lines and "; Rotary:" in g
+        assert "G21" in g and "G20" not in g          # inch preferences: rotary still posts in mm
         import collisions
         assert collisions.check_gcode(g.splitlines(), job) == []
         rotary.set_job(job, dict(s, output="port"))

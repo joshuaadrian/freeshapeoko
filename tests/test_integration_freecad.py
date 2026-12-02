@@ -2496,6 +2496,21 @@ class TestPostSettings(unittest.TestCase):
         self.assertAlmostEqual(min(zs), 25.0 - 2.0, places=3)                          # Z0 on the rotation axis
         self.assertAlmostEqual(max(zs), 25.0 + 10.0, places=3)                         # safe Z lifted by the radius
         self.assertIn("G0 X0 A0 ; Return to origin", g)
+        # an inch job still posts a rotary in mm (degrees and feeds must not be unit-converted)
+        from Path.Post.Processor import PostProcessorFactory
+        self.job.PostProcessorArgs = ps.build_args(dict(ps.DEFAULTS), imperial=True)
+        gi = "".join(x for _s, x in PostProcessorFactory.get_post_processor(self.job, "freeshapeoko_grbl").export())
+        self.assertIn("G21", gi)
+        self.assertNotIn("G20", gi)
+        self.assertIn("posted in millimetres", gi)
+        mi = [l for l in gi.splitlines() if re.match(r"G[01]\b", l)]
+        self.assertEqual(len(mi), len(moves))
+        self.assertEqual([re.sub(r"F[\d.]+", "", l) for l in mi], [re.sub(r"F[\d.]+", "", l) for l in moves])
+        # and the next flat inch job is in inches again
+        rotary.set_job(self.job, dict(rs, enabled=False))
+        gflat = "".join(x for _s, x in PostProcessorFactory.get_post_processor(self.job, "freeshapeoko_grbl").export())
+        self.assertIn("G20", gflat)
+        rotary.set_job(self.job, rs)
         # the rotary on the Y motor port: degrees written as Y
         rotary.set_job(self.job, dict(rs, output="port", zero="surface"))
         gp = self._post(dict(ps.DEFAULTS))
