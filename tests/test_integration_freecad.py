@@ -2105,6 +2105,76 @@ class TestC2DImport(unittest.TestCase):
 
 
 @unittest.skipUnless(FREECAD_AVAILABLE, "FreeCAD not available")
+class TestSimulationFromJob(unittest.TestCase):
+    """Material-removal simulation of a real job: toolpaths, bits, cut depths, run-time estimate."""
+
+    setUp = TestAdvancedOps.setUp
+    tearDown = TestAdvancedOps.tearDown
+    _square_sketch = TestAdvancedOps._square_sketch
+
+    def _job_with_ops(self):
+        cam = self.cam
+        sk = self._square_sketch(30, 70)
+        t201, t102 = cam.find_tool("201"), cam.find_tool("102")
+        pocket, _ = cam.create_pocket(self.job, [sk], t201, 4.0, name="Pocket")
+        prof, _ = cam.create_profile(self.job, [sk], t102, 6.0, side="Outside", name="Cutout")
+        self.doc.recompute()
+        return pocket, prof
+
+    def test_from_job(self):
+        import simulation as sim
+        pocket, prof = self._job_with_ops()
+        s = sim.from_job(self.job, cell=0.5)
+        self.assertEqual([t.label for t in s.toolpaths], ["Pocket", "Cutout"])
+        self.assertEqual([t.enabled for t in s.toolpaths], [True, True])
+        self.assertNotEqual(s.toolpaths[0].tool_number, s.toolpaths[1].tool_number)
+        self.assertAlmostEqual(s.toolpaths[0].bit.radius, 3.175, places=2)
+        self.assertLess(s.toolpaths[1].bit.radius, s.toolpaths[0].bit.radius)
+        self.assertEqual((s.base.top, s.base.bottom), (0.0, -20.0))
+        self.assertTrue(all(len(t.moves) > 20 for t in s.toolpaths))
+        self.assertTrue(all(m.length() <= 4.0 + 1e-6 for t in s.toolpaths for m in t.moves if not m.rapid))
+        end = s.state(s.total_steps())
+        self.assertAlmostEqual(end.z_at(50, 50), -4.0, places=2)               # pocket floor
+        self.assertEqual(end.z_at(50, 50.0), end.z_at(40, 60))
+        self.assertLess(end.z_at(28.2, 50), -5.9)                             # contour groove beside the square
+        self.assertEqual(end.z_at(5, 5), 0.0)                                  # untouched
+        self.assertGreater(end.volume_removed(), 38 * 38 * 4 * 0.9)
+        # the pocket alone only reaches -4
+        s.set_enabled({"Pocket"})
+        self.assertGreaterEqual(s.state(s.total_steps()).z.min(), -4.0 - 1e-6)
+        s.set_enabled({"Pocket", "Cutout"})
+
+    def test_estimate_matches_feed_lengths(self):
+        import simulation as sim
+        pocket, prof = self._job_with_ops()
+        s = sim.from_job(self.job)
+        s.tool_change_s, s.spinup_s = 30.0, 3.0
+        times = s.times()
+        self.assertEqual(len(times), 2)
+        cut_s = 0.0
+        for t in s.toolpaths:
+            cut_s += sum(m.length() / m.feed * 60 for m in t.moves if not m.rapid)
+        self.assertGreater(times[0][1] + times[1][1], cut_s)                    # + rapids + change + spin-up
+        self.assertLess(times[0][1] + times[1][1], cut_s * 1.5 + 120)
+        self.assertAlmostEqual(s.total_seconds(), times[0][1] + times[1][1], places=6)
+        self.assertGreater(times[1][1], s.toolpaths[1].seconds(s.rapid) + 30)   # 102 follows 201: bit change
+        # feeds really are the tool controllers' (mm/min numbers): the cut moves carry them
+        feeds = {round(m.feed, 1) for m in s.toolpaths[0].moves if not m.rapid}
+        tc = pocket.ToolController
+        self.assertTrue({round(tc.HorizFeed.Value, 1), round(tc.VertFeed.Value, 1)} & feeds, (feeds, tc.HorizFeed.Value))
+
+    def test_ignores_unusable_ops_and_empty_job(self):
+        import simulation as sim
+        s = sim.from_job(self.job)
+        self.assertEqual((s.toolpaths, s.total_steps(), s.total_seconds()), ([], 0, 0.0))
+        ctrl = sim.SimController(s)
+        self.assertEqual(ctrl.total_steps, 0)
+        ctrl.playing = True
+        self.assertFalse(ctrl.advance_time(0.1))
+        self.assertFalse(ctrl.playing)
+
+
+@unittest.skipUnless(FREECAD_AVAILABLE, "FreeCAD not available")
 class TestPostSettings(unittest.TestCase):
     """Sender presets and formatting flags -> PostProcessorArgs -> posted G-code."""
 
@@ -2499,9 +2569,12 @@ def run_tests():
     suite.addTests(loader.loadTestsFromTestCase(TestRelief))
     suite.addTests(loader.loadTestsFromTestCase(TestVCarveWizard))
     suite.addTests(loader.loadTestsFromTestCase(TestPostSettings))
+    suite.addTests(loader.loadTestsFromTestCase(TestSimulationFromJob))
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import test_tiling
     suite.addTests(loader.loadTestsFromModule(test_tiling))
+    import test_simulation
+    suite.addTests(loader.loadTestsFromModule(test_simulation))
     
     runner = unittest.TextTestRunner(verbosity=2)
     result = runner.run(suite)

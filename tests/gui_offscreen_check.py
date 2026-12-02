@@ -1,6 +1,6 @@
 """GUI-mode smoke check (run by hand, not part of run_tests).
 
-  FS_CASE=new|old|vcarve|vcarvewiz|wizards|relief|draw|dock [FS_ROOT=checkout] QT_QPA_PLATFORM=offscreen \\
+  FS_CASE=new|old|vcarve|vcarvewiz|wizards|relief|draw|dock|c2d|sim [FS_ROOT=checkout] QT_QPA_PLATFORM=offscreen \\
     /Applications/FreeCAD.app/Contents/MacOS/FreeCAD tests/gui_offscreen_check.py
 
 Results go to /tmp/fsgui5.out (offscreen GL cannot paint, so repaint/updateGui are stubbed).
@@ -19,10 +19,14 @@ anchors, corner types, inches, preview, Create, selection); simulated mouse gest
 click-click, polyline, arc, Esc); Move/Rotate/Align/Mirror/Offset/Array/Boolean/Join dialogs; Sketch and
 Edit Shape open Sketcher; screen->plane maths and the preview node against the real view.
 
+sim: the Simulate panel on a pocket + contour job: wood-stock mesh and toolpath lines in the Coin scene,
+scrub / step / previous-toolpath / play, per-toolpath show-hide, time estimate, stock hidden while open
+and restored on close.
+
 wizards: 3D Rough / 3D Finish wizards on an undercut model (warning row, quality presets,
 scallop label, strategy combo), the Post Settings dialog's sender presets and the Tiled Post dialog.
 """
-import os, sys, traceback
+import os, sys, time, traceback
 LOG = open("/tmp/fsgui5.out", "w")
 def P(*a):
     LOG.write(" ".join(str(x) for x in a) + "\n"); LOG.flush()
@@ -693,6 +697,118 @@ try:
         exceptions = [l for l in open("/tmp/fsgui5.out") if "Traceback" in l or "Error" in l]
         P("DRAW exceptions:", exceptions or "none")
         P("DRAWOK")
+    elif which == "sim":
+        import cam_ops
+        from commands.new_project import NewProjectCommand
+        import commands.simulate_panel as sp
+        import commands.simulate as simcmd
+        import simulation as simmod
+        import Part
+        doc = App.newDocument("GuiSim"); App.setActiveDocument("GuiSim")
+        job = NewProjectCommand()._create_job_with_stock(doc, {"length": 120, "width": 100, "height": 12.7})
+        sk = doc.addObject("Sketcher::SketchObject", "Sq")
+        pts = [App.Vector(30, 30, 0), App.Vector(90, 30, 0), App.Vector(90, 70, 0), App.Vector(30, 70, 0)]
+        for i in range(4):
+            sk.addGeometry(Part.LineSegment(pts[i], pts[(i + 1) % 4]))
+        doc.recompute()
+        pocket, _ = cam_ops.create_pocket(job, [sk], cam_ops.find_tool("201"), 3.0, name="Pocket")
+        prof, _ = cam_ops.create_profile(job, [sk], cam_ops.find_tool("102"), 5.0, side="Outside", name="Cutout")
+        doc.recompute()
+        vo = job.Stock.ViewObject
+        was_visible = bool(vo.Visibility)
+        import threading
+        threading.Timer(120, lambda: (P("SIM TIMEOUT"), os._exit(1))).start()
+        P("SIM command active:", simcmd.SimulateCommand().IsActive())
+        panel = sp.open_panel()
+        c = panel.ctrl
+        ov = panel.overlay
+        P("SIM overlay attached:", ov.root is not None, "stats", ov.stats, "toolpaths",
+          [(t.label, len(t.moves)) for t in c.sim.toolpaths])
+        assert ov.root is not None and c.total_steps > 50
+        assert vo.Visibility is False, "stock should be hidden while the simulation draws its own"
+        assert panel.tree.topLevelItemCount() == 2
+        P("SIM header:", panel.header.text().replace("\n", " "))
+        P("SIM total:", panel.total_label.text(), "| rows:", [panel.tree.topLevelItem(i).text(2) for i in range(2)])
+        assert "Estimated run time" in panel.total_label.text()
+        # Coin scene graph: stock mesh + lines are really there
+        from pivy import coin
+        bb = coin.SoGetBoundingBoxAction(coin.SbViewportRegion())
+        bb.apply(ov.root)
+        box = bb.getBoundingBox()
+        mn, mx = box.getMin().getValue(), box.getMax().getValue()
+        P("SIM scene bbox:", [round(v, 1) for v in mn], [round(v, 1) for v in mx])
+        assert abs(mx[0] - mn[0] - 120) < 6 and abs(mx[1] - mn[1] - 100) < 6 and mx[2] < 40, (mn, mx)   # no parked-away bit
+        assert ov.stock_faces.coordIndex.getNum() == 4 * ov.stats["triangles"]
+        assert ov.stock_mat.diffuseColor.getNum() == ov.stats["vertices"]
+        assert len(ov.line_nodes) == 2
+        # scrub, step, jump
+        panel._to_end()
+        bb2 = coin.SoGetBoundingBoxAction(coin.SbViewportRegion())
+        bb2.apply(ov.root)
+        b2 = bb2.getBoundingBox()
+        P("SIM bbox with bit shown:", [round(v, 1) for v in b2.getMin().getValue()], [round(v, 1) for v in b2.getMax().getValue()],
+          "bit switch", ov.bit_switch.whichChild.getValue())
+        assert b2.getMax().getValue()[2] < 40 and b2.getMax().getValue()[0] > 100
+        panel._to_start()
+        panel._to_end()
+        P("SIM end:", panel.time_label.text(), "|", panel.step_label.text().replace("\n", " | "))
+        end_vol = c.live.volume_removed()
+        assert c.step == c.total_steps and end_vol > 60 * 40 * 3 * 0.9
+        panel._prev_toolpath()
+        P("SIM prev toolpath ->", c.step, panel.step_label.text().replace("\n", " | "))
+        assert c.step == c.sim.starts()[1]
+        panel._step(-1); panel._step(1)
+        assert c.step == c.sim.starts()[1]
+        bold = [panel.tree.topLevelItem(i).font(0).bold() for i in range(2)]
+        P("SIM highlighted rows:", bold)
+        assert bold == [False, True] or bold == [True, False]
+        panel._to_start()
+        assert c.step == 0 and c.live.volume_removed() == 0
+        # play with the timer driver (no nested event loop: call the tick directly)
+        panel.speed.setCurrentIndex(simmod.SimController.SPEEDS.index(1000))
+        panel._toggle_play()
+        assert c.playing
+        n = 0
+        while c.playing and n < 5000:
+            panel._last_tick = time.monotonic() - 0.04
+            panel._tick()
+            n += 1
+        P("SIM playback ticks:", n, "step", c.step, "of", c.total_steps)
+        assert c.step == c.total_steps and not c.playing and abs(c.live.volume_removed() - end_vol) < 1e-3
+        # hide the pocket: the time and the picture follow
+        total_before = c.total_seconds()
+        panel.tree.topLevelItem(0).setCheckState(0, QtWidgets.QtCore.Qt.Unchecked) if False else None
+        from PySide import QtCore as _QC
+        panel.tree.topLevelItem(0).setCheckState(0, _QC.Qt.Unchecked)
+        P("SIM pocket hidden:", panel.total_label.text(), "| steps", c.total_steps, "| min z", float(c.live.z.min()))
+        assert c.total_seconds() < total_before and len(ov.line_nodes) == 1 and c.live.z.min() <= -4.9
+        panel._set_all(False)
+        assert c.total_steps == 0 and "0 toolpath" in panel.total_label.text()
+        panel._set_all(True)
+        assert c.total_steps > 0
+        # estimate settings
+        panel.change.setValue(120.0); panel._on_estimate_settings()
+        assert c.sim.tool_change_s == 120.0 and c.total_seconds() > total_before
+        # resolution + rebuild keep the checked state
+        panel.tree.topLevelItem(1).setCheckState(0, _QC.Qt.Unchecked)
+        panel.resolution.setCurrentIndex(0)
+        P("SIM after resolution change:", [t.enabled for t in panel.ctrl.sim.toolpaths], panel.ctrl.sim.base.cell)
+        assert [t.enabled for t in panel.ctrl.sim.toolpaths] == [True, False] and panel.ctrl.sim.base.cell == 2.0
+        panel._set_all(True)
+        # the old toolpath-line / FreeCAD simulator hand-off is still wired (not launched here)
+        assert callable(simcmd.launch_freecad_simulator)
+        # toggle command closes the panel and restores the stock
+        simcmd.SimulateCommand().Activated()
+        dock = sp.get_dock(False)
+        P("SIM dock visible after toggle:", dock.isVisible(), "stock visible:", vo.Visibility)
+        assert not dock.isVisible() and bool(vo.Visibility) == was_visible and panel.overlay.root is None
+        simcmd.SimulateCommand().Activated()
+        assert sp.get_dock(False).isVisible() and sp.get_dock(False).panel.overlay.root is not None
+        sp.get_dock(False).close()
+        assert bool(vo.Visibility) == was_visible
+        exceptions = [l for l in open("/tmp/fsgui5.out") if "Traceback" in l]
+        assert not exceptions, exceptions
+        P("SIMOK")
     else:
         doc = App.openDocument("/tmp/fs_gui2_old.FCStd")
         job = [o for o in doc.Objects if hasattr(o, "Operations") and hasattr(o, "Stock")][0]

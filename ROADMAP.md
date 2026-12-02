@@ -179,7 +179,7 @@ The first release establishes the core infrastructure:
 - [x] **Flat-bottom V-carve** (flat endmill floor + smooth V-bit contour wall passes)
 - [x] **Add Text** (ShapeString on the stock top for V-carve / pocket)
 - [x] **Contour Offset field** (Profile OffsetExtra, unit-aware)
-- [x] **Simulate** (FreeCAD CAM simulator, stock colored by material)
+- [x] **Simulate** (docked Carbide Create Pro-style Simulate panel: material-removal preview on a wood-coloured stock, per-toolpath show/hide + step highlighting, play / step / scrub, estimated run time per toolpath and in total; the FreeCAD CAM simulator is one button away). Verified headless and offscreen (Coin scene graph, controller, panel logic); real-window rendering, playback smoothness and estimate accuracy against a real run are not verified
 - [x] **Router dial hint** in every wizard and in posted G-code
 - [x] **Draw + Edit toolbars** (Carbide Create "Design" tab style: Rectangle with corner types and 9 anchors, Circle, Ellipse, Polygon, Star, Polyline, Arc as constrained Sketcher sketches at Z=0; side panel with exact unit-aware values, live 3D preview, click-drag / click-click placement in Top view; Sketch + Edit Shape; Move, Rotate, Mirror, Align, Offset, Array, Join, Boolean. Headless tests plus an offscreen GUI check incl. synthetic Coin mouse events; real-mouse use, navigation-style interaction and Group are not verified/done)
 - [x] **3D Relief wizard** (closed shapes → dome / taper / flat / ramp solid in the stock, Add / Subtract / Merge, preview, optional 3D Rough + Finish)
@@ -366,7 +366,7 @@ a real Shapeoko.
 ### Ideas for Future Development
 
 #### Simulation and Verification
-- [ ] Material removal simulation
+- [x] Material removal simulation ✅ (`simulation.py`: numpy height-map stamped with flat / ball / V-bit profiles along every feed move, in run order; undercuts, tool deflection and machine acceleration are not modelled)
 - [ ] Collision detection
 - [ ] Real-time feed rate optimization
 
