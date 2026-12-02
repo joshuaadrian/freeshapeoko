@@ -35,6 +35,7 @@ try:
     import commands.rotary_setup
     import commands.two_sided_tools
     import commands.dogbone_tool
+    import commands.setup_sheet_tool
     import commands.workflow_panel
     import commands.share_settings
     import commands.tool_wear_dialog
@@ -129,6 +130,7 @@ def get_toolbar_commands():
         "FreeShapeoko_FlipSide",
         "FreeShapeoko_Simulate",
         "FreeShapeoko_PostGcode",
+        "FreeShapeoko_SetupSheet",
         "FreeShapeoko_PostSettings",
         "Separator",
         "FreeShapeoko_MachineControl",
@@ -175,6 +177,7 @@ def get_menu_commands():
         "FreeShapeoko_FlipSide",
         "FreeShapeoko_Simulate",
         "FreeShapeoko_PostGcode",
+        "FreeShapeoko_SetupSheet",
         "FreeShapeoko_PostSettings",
         "FreeShapeoko_TiledPost",
         "Separator",

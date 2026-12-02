@@ -140,6 +140,21 @@ def run(P, LOGPATH):
     assert dop in job.Operations.Group, "undo restores the plain pocket"
     P("CC2 dogbone OK")
 
+    # ---- Setup sheet
+    _cmd_icon_ok("FreeShapeoko_SetupSheet", P)
+    import tempfile
+    import commands.setup_sheet_tool as sst
+    tmpd = tempfile.mkdtemp(prefix="fs_sheet_")
+    res = sst.SetupSheetCommand().run(job, os.path.join(tmpd, "sheet"), open_after=False)
+    assert res is not None and res[0].endswith(".html"), res
+    htm = open(res[0], encoding="utf-8").read()
+    assert "Setup sheet: " in htm and "BigPocket" in htm and "Bit changes" in htm
+    resp = sst.SetupSheetCommand().run(job, os.path.join(tmpd, "sheet.pdf"), open_after=False)
+    assert resp is not None and os.path.getsize(resp[0]) > 1000, resp
+    assert open(resp[0], "rb").read(5) == b"%PDF-"
+    P("CC2 setup sheet:", len(res[1]["ops"]), "ops", len(res[1]["changes"]), "bits", os.path.getsize(resp[0]), "pdf bytes")
+    P("CC2 setup sheet OK")
+
     aw.WizardDialog.exec_ = orig_exec
     exceptions = [l for l in open(LOGPATH) if "Traceback" in l]
     assert not exceptions, exceptions
