@@ -1801,6 +1801,47 @@ class TestAdvancedOps(unittest.TestCase):
         self.assertIn("G1", _post_gcode(self.job, self.test_dir))
 
 
+    def _chamfer_xy(self, op):
+        import re as _re
+        pts = [(float(m.group(1)), float(m.group(2))) for l in op.Gcode
+               for m in [_re.match(r"G1 X(-?[\d.]+) Y(-?[\d.]+)", l)] if m]
+        zs = [float(l.split("Z")[1].split()[0]) for l in op.Gcode if l.startswith("G1 Z")]
+        return pts, zs
+
+    def test_chamfer_outside_inside_passes(self):
+        import simulation as sim
+        cam = self.cam
+        vbit = cam.find_tool("301")                     # 90 deg, 0.25 mm tip
+        op, used = cam.create_chamfer(self.job, [self._square_sketch(30, 70)], vbit, 2.0, "Outside")
+        self.doc.recompute()
+        pts, zs = self._chamfer_xy(op)
+        top = self.job.Stock.Shape.BoundBox.ZMax
+        self.assertAlmostEqual(used, 2.0, places=3)
+        self.assertAlmostEqual(min(x for x, _ in pts), 29.875, places=2)   # tip flat just outside the edge
+        self.assertAlmostEqual(max(x for x, _ in pts), 70.125, places=2)
+        self.assertEqual([round(top - z, 3) for z in zs], [2.0])          # 2 mm wide on a 90 deg bit
+        inside, _ = cam.create_chamfer(self.job, [self._square_sketch(30, 70)], vbit, 2.5, "Inside",
+                                       stepdown_mm=1.0, name="ChamferIn")
+        self.doc.recompute()
+        pts, zs = self._chamfer_xy(inside)
+        self.assertAlmostEqual(min(x for x, _ in pts), 30.125, places=2)
+        self.assertEqual([round(top - z, 3) for z in zs], [0.833, 1.667, 2.5])
+        # too wide for the cone: clamped to what it reaches
+        _op, used = cam.create_chamfer(self.job, [self._square_sketch(30, 70)], vbit, 10.0, name="Wide")
+        self.assertAlmostEqual(used, 3.175 - 0.125, places=2)
+        # chamfer mill, simulated and posted like any op
+        mill, _ = cam.create_chamfer(self.job, [self._square_sketch(10, 90)], cam.find_tool("601"), 1.0,
+                                     name="Mill")
+        self.doc.recompute()
+        self.assertIn("Chamfer", mill.ToolController.Tool.Label + mill.ToolController.Label)
+        labels = [tp.label for tp in sim.from_job(self.job, corner=None, load=None).toolpaths]
+        for name in ("Chamfer", "ChamferIn", "Mill"):
+            self.assertIn(name, labels)
+        with self.assertRaises(RuntimeError):
+            cam.create_chamfer(self.job, [], vbit, 1.0)
+
+
+
 @unittest.skipUnless(FREECAD_AVAILABLE, "FreeCAD not available")
 class TestRelief(unittest.TestCase):
     """3D Relief: dome / taper / flat / ramp height fields -> solid in the stock -> 3D ops."""

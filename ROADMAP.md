@@ -141,6 +141,7 @@ The first release establishes the core infrastructure:
   - Respect max depth constraints
 
 - [x] **Carbide Create Pro-style V-Carve wizard** ✅ (one dialog; `vcarve.py` + `commands/vcarve_wizard.py`)
+- [x] **Chamfer toolpath** ✅ (Carbide Create Pro's Chamfer: FreeShapeoko ▸ Chamfer... bevels the top edge of closed shapes with a V-bit or chamfer mill - width on the top surface, outside (part edge) or inside (hole / pocket edge), stepdown; the tip is set off the edge by its tip radius, depth = width / tan(half angle), widths the cone cannot reach are reduced with a warning; a Custom op, so Simulate / post / checks treat it like any toolpath)
   - V-bit picker from the Carbide library with angle, tip and V reach; feeds prefilled from material + router with dial hint; inch/mm fields
   - Closed shapes (sketches, text, SVG paths, faces; holes/islands across separate SVG paths) V-carved, open lines engraved
   - Start depth, optional Max depth with "Clear flat areas" (end-mill floor + capped V-carve detail + smooth V-bit wall passes); Flat-bottom V-Carve opens this wizard preset

@@ -42,6 +42,9 @@ preferences are not touched).
 wear: Tool Wear dialog - icon + menu, record a G-code file, life limit -> warning row, reset, forget; a job
 finishing in Shapeoko Control records wear (temp log file, your real log is not touched).
 
+ccpro: Carbide Create Pro parity commands - icons + toolbar/menu; Chamfer wizard (V-bit, width, inside/outside)
+builds a Custom op that simulates.
+
 update: Check for Updates button + dialog against a temporary git remote: badge (red dot, 'Update available
 (N new)' text / tooltip) appears when the background check finds commits and clears after the update or when
 nothing is new; the pref switch stops background checks; dialog states (behind, up to date, local changes ->
@@ -117,6 +120,9 @@ def _old_style_job():
         doc.removeObject(tc.Name)
     feeds_speeds.set_job_choice(job, "hardwood", "carbide_compact_router")
     return doc, job
+
+CCPRO_COMMANDS = ["FreeShapeoko_Chamfer"]
+
 
 def _make_old_fixture(path):
     """A saved file like the add-on's pre-view-provider releases wrote: an old-style Job with a pocket whose
@@ -1129,6 +1135,40 @@ try:
         exceptions = [l for l in open(LOGPATH) if "Traceback" in l]
         assert not exceptions, exceptions
         P("WEAROK")
+    elif which == "ccpro":
+        import Part, cam_ops
+        import commands
+        import simulation as sim
+        from PySide import QtGui
+        from commands.new_project import NewProjectCommand
+        import commands.advanced_wizards as aw
+        doc = App.newDocument("CCP"); App.setActiveDocument("CCP")
+        job = NewProjectCommand()._create_job_with_stock(doc, {"length": 120, "width": 100, "height": 20})
+        sq = doc.addObject("Part::Feature", "Sq")
+        sq.Shape = Part.Face(Part.makePolygon([App.Vector(30, 30, 0), App.Vector(70, 30, 0),
+                                               App.Vector(70, 70, 0), App.Vector(30, 70, 0),
+                                               App.Vector(30, 30, 0)]))
+        doc.recompute()
+        for name in CCPRO_COMMANDS:
+            assert name in commands.get_menu_commands() and name in commands.get_toolbar_commands(), name
+            res = Gui.Command.get(name).getInfo()
+            P("CCP cmd", name, res.get("pixmap"))
+            assert res.get("pixmap") and not QtGui.QIcon(res["pixmap"]).isNull(), res
+        def fake_exec(self):
+            self.fields["width"][1].setValue(self.um.mm_to_display(1.5))
+            c = self.fields["side"][1]
+            c.setCurrentIndex(c.findData("Inside"))
+            return 1
+        aw.WizardDialog.exec_ = fake_exec
+        aw.ChamferCommand().run(job, [sq])
+        doc.recompute()
+        ch = [o for o in job.Operations.Group if o.Name.startswith("Chamfer")]
+        P("CCP chamfer:", [(o.Name, o.Comment, len(o.Path.Commands)) for o in ch])
+        assert ch and "inside" in ch[0].Comment and "1.50 mm" in ch[0].Comment and len(ch[0].Path.Commands) > 4
+        assert any(tp.label == ch[0].Label for tp in sim.from_job(job, corner=None, load=None).toolpaths)
+        exceptions = [l for l in open(LOGPATH) if "Traceback" in l]
+        assert not exceptions, exceptions
+        P("CCPOK")
     elif which == "workflow":
         import Part
         import cam_ops

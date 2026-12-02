@@ -654,6 +654,76 @@ def create_flat_bottom_vcarve(job, source_objs, vbit, flat_tool, max_depth_mm, s
     return vop, pocket, area
 
 
+def chamfer_gcode(faces, vbit, width_mm, side, stepdown_mm, top_z, clearance_z, safe_z, hfeed, vfeed):
+    """Chamfer the top edges of closed shapes with a V-bit or chamfer mill (Carbide Create Pro's Chamfer
+    toolpath). The bit's tip rides the outline (moved off it by the tip radius so the flat tip only touches
+    the edge) at depth width / tan(half angle), so the cone leaves a 45 deg (90 deg bit) bevel *width* wide
+    on the part. side "Outside": the shape is the part (an outside-profiled sign, a box lid): the tip runs
+    just outside the outline and inside holes. side "Inside": the shape is a hole or pocket: the tip runs
+    just inside it. Deeper chamfers step down. Returns (gcode_lines, pass_depths, width_used)."""
+    tan_a, tip_r, reach = vbit_limits(vbit)
+    depth = width_mm / max(tan_a, 1e-3)
+    if depth > reach:
+        App.Console.PrintWarning("FreeShapeoko: this bit's cone only reaches {:.2f} mm deep; chamfer width "
+                                 "reduced from {:.2f} to {:.2f} mm\n".format(reach, width_mm, reach * tan_a))
+        depth = reach
+    n = max(1, int(math.ceil(depth / max(stepdown_mm or depth, 0.05) - 1e-9)))
+    depths = [depth * (k + 1) / n for k in range(n)]
+    off = tip_r if side == "Outside" else -tip_r
+    loops = []
+    for f in faces:
+        try:
+            g = f.makeOffset2D(off, join=0) if abs(off) > 1e-6 else f
+        except Exception:
+            continue
+        for of in g.Faces:
+            for w in of.Wires:
+                pts = _loop_points(w)
+                if len(pts) < 4:
+                    continue
+                ccw = _signed_area(pts) > 0
+                outer = w.isSame(of.OuterWire)
+                # climb with a clockwise spindle: material to the right of travel
+                want_ccw = (not outer) if side == "Outside" else outer
+                loops.append(pts if ccw == want_ccw else pts[::-1])
+    lines = []
+    approach = top_z + 1.0
+    for pts in loops:
+        lines.append("G0 Z{:.4f}".format(clearance_z if not lines else safe_z))
+        lines.append("G0 X{:.4f} Y{:.4f}".format(*pts[0]))
+        lines.append("G0 Z{:.4f}".format(approach))
+        for d in depths:
+            lines.append("G1 Z{:.4f} F{:.4f}".format(top_z - d, vfeed))
+            for x, y in pts[1:]:
+                lines.append("G1 X{:.4f} Y{:.4f} F{:.4f}".format(x, y, hfeed))
+        lines.append("G0 Z{:.4f}".format(safe_z))
+    return lines, depths, depth * tan_a
+
+
+def create_chamfer(job, source_objs, vbit, width_mm, side="Outside", stepdown_mm=None, name="Chamfer",
+                   feed=None, plunge=None):
+    """Chamfer toolpath (Custom op) along the selected closed shapes. Returns (op, width_used)."""
+    import Path.Op.Custom as PathCustom
+    faces = faces_from_objects(source_objs)
+    if not faces:
+        raise RuntimeError("Select closed sketches, faces or text to chamfer")
+    if side not in ("Outside", "Inside"):
+        raise ValueError("side must be Outside or Inside")
+    rec = rec_for(job, vbit, {"feed_mm_min": feed, "plunge_mm_min": plunge})
+    tc = get_or_create_tc(job, vbit, rec)
+    top_z = job.Stock.Shape.BoundBox.ZMax
+    lines, depths, used = chamfer_gcode(faces, vbit, width_mm, side, stepdown_mm, top_z, top_z + 5.0,
+                                        top_z + 3.0, tc.HorizFeed.Value, tc.VertFeed.Value)
+    if not lines:
+        raise RuntimeError("Nothing to chamfer in the selection")
+    op = new_op(PathCustom.Create, name, job, tc)
+    op.Source = "Text"
+    op.Gcode = lines
+    op.Comment = "Chamfer {:.2f} mm wide ({}), passes at {}".format(
+        used, side.lower(), ", ".join("{:.2f}".format(d) for d in depths))
+    return finalize(job, op), used
+
+
 FONT_CANDIDATES = [
     "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
     "/System/Library/Fonts/Supplemental/Arial.ttf",

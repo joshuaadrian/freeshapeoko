@@ -436,6 +436,33 @@ class FlatVCarveCommand(_Base):
         run_wizard(job, sel, preset={"use_max_depth": True, "clear_flats": True})
 
 
+class ChamferCommand(_Base):
+    menu = "Chamfer..."
+    tip = "Bevel the top edges of the selected shapes with a V-bit or chamfer mill (like Carbide Create Pro's " \
+          "Chamfer toolpath)"
+    icon = "Chamfer.svg"
+
+    def run(self, job, sel):
+        d = WizardDialog(self.menu, "Bevels the top edge of the selected closed shapes. Outside: the shape is the "
+                         "part (cut it out afterwards or before); Inside: the shape is a hole or pocket.", job)
+        d.add_tool("bit", "Bit:", ("VBit", "Chamfer"), "301", primary=True)
+        d.add_len("width", "Chamfer width:", 2.0, "Width of the bevel on the top surface", minimum=0.05)
+        d.add_combo("side", "Edge:", [("Outside of shape (part edge)", "Outside"),
+                                       ("Inside of shape (hole / pocket edge)", "Inside")])
+        d.add_len("stepdown", "Stepdown:", 3.0, "Deeper chamfers are cut in passes", minimum=0.0)
+        d.add_feeds()
+        d.finish()
+        if not d.exec_():
+            return
+        try:
+            feed, plunge = d.feeds()
+            op, used = cam_ops.create_chamfer(job, sel, d.tool("bit"), d.v("width"), d.v("side"),
+                                              d.v("stepdown") or None, feed=feed, plunge=plunge)
+            _done([op])
+        except Exception as e:
+            _error("Chamfer", e)
+
+
 class AddTextCommand(_Base):
     menu = "Add Text..."
     tip = "Add text on the stock top for V-carving or pocketing"
@@ -694,5 +721,6 @@ class Finish3DCommand(_Base):
 Gui.addCommand("FreeShapeoko_Adaptive", AdaptiveCommand())
 Gui.addCommand("FreeShapeoko_FlatVCarve", FlatVCarveCommand())
 Gui.addCommand("FreeShapeoko_AddText", AddTextCommand())
+Gui.addCommand("FreeShapeoko_Chamfer", ChamferCommand())
 Gui.addCommand("FreeShapeoko_3DRoughWizard", Rough3DCommand())
 Gui.addCommand("FreeShapeoko_3DFinishWizard", Finish3DCommand())
