@@ -327,6 +327,7 @@ class Simulation:
         self.tool_change_s = tool_change_s
         self.spinup_s = spinup_s
         self.base = HeightMap(bounds[0], bounds[1], bounds[2], bounds[3], top, bottom, cell, max_cells)
+        self.wrap = None        # Wrap for a rotary job's cylinder view
         self._checkpoints = {}
 
     # -- selection ------------------------------------------------------------------
@@ -595,6 +596,60 @@ def grain_for_material(material_id):
 # From a FreeCAD job
 # --------------------------------------------------------------------------------------
 
+class Wrap:
+    """Maps the flat (unrolled) stock of a rotary job onto its cylinder for display: the wrapped coordinate
+    becomes the angle round the rotation axis and the depth below the stock top the radius. The cylinder
+    sits over the flat stock (same length, centred on it, top at Z0)."""
+
+    def __init__(self, settings, bounds):
+        import rotary
+        s = rotary.normalized(settings)
+        self.settings = s
+        self.axis = s["axis"]
+        self.R = s["diameter"] / 2.0
+        self.C = math.pi * s["diameter"]
+        xmin, ymin, xmax, ymax = bounds
+        self.start = ymin if self.axis == "X" else xmin
+        self.centre = self.start + self.C / 2.0
+        self.zc = -self.R
+
+    def angle(self, p):
+        v = p[1] if self.axis == "X" else p[0]
+        return (v - self.start) / self.C * 2.0 * math.pi
+
+    def points(self, pts):
+        a = np.asarray(pts, dtype=float).reshape(-1, 3)
+        w = a[:, 1] if self.axis == "X" else a[:, 0]
+        th = (w - self.start) / self.C * 2.0 * np.pi
+        r = np.maximum(self.R + a[:, 2], 0.0)
+        out = a.copy()
+        side = self.centre + r * np.sin(th)
+        if self.axis == "X":
+            out[:, 1] = side
+        else:
+            out[:, 0] = side
+        out[:, 2] = self.zc + r * np.cos(th)
+        return out
+
+    def point(self, p):
+        return tuple(float(v) for v in self.points([p])[0])
+
+    def bit_rotation(self, p):
+        """(axis, angle) turning +Z into the outward radial direction at *p*."""
+        th = self.angle(p)
+        return ((1.0, 0.0, 0.0), -th) if self.axis == "X" else ((0.0, 1.0, 0.0), th)
+
+
+def wrap_for_job(job, bounds):
+    """Wrap for a rotary job (None for a flat one)."""
+    try:
+        import rotary
+        rs = rotary.get_job(job)
+        return Wrap(rs, bounds) if rs["enabled"] else None
+    except Exception:
+        return None
+
+
 def corner_settings():
     """Adaptive corner feed settings from Post Settings (None when off or unavailable)."""
     try:
@@ -632,9 +687,11 @@ def from_job(job, cell=1.0, rapid_mm_min=None, max_cells=160_000, corner="settin
         toolpaths.append(Toolpath(op.Label, bit, moves, getattr(tc, "Label", ""),
                                   int(getattr(tc, "ToolNumber", 0) or 0), source=op))
     rapid, change, spin = load_settings()
-    return Simulation(toolpaths, (bb.XMin, bb.YMin, bb.XMax, bb.YMax), top=bb.ZMax, bottom=bb.ZMin,
-                      cell=cell, rapid_mm_min=rapid_mm_min or rapid, tool_change_s=change, spinup_s=spin,
-                      max_cells=max_cells)
+    out = Simulation(toolpaths, (bb.XMin, bb.YMin, bb.XMax, bb.YMax), top=bb.ZMax, bottom=bb.ZMin,
+                     cell=cell, rapid_mm_min=rapid_mm_min or rapid, tool_change_s=change, spinup_s=spin,
+                     max_cells=max_cells)
+    out.wrap = wrap_for_job(job, (bb.XMin, bb.YMin, bb.XMax, bb.YMax))
+    return out
 
 
 def _feed_of(tc):

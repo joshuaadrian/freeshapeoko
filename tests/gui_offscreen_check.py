@@ -1046,6 +1046,30 @@ try:
         assert "G21" in g and "G20" not in g          # inch preferences: rotary still posts in mm
         import collisions
         assert collisions.check_gcode(g.splitlines(), job) == []
+        # Simulate draws the rotary job wrapped round its cylinder (toggle back to the flat layout)
+        import commands.simulate_panel as sp
+        from pivy import coin
+        panel = sp.open_panel()
+        def scene_box():
+            bba = coin.SoGetBoundingBoxAction(coin.SbViewportRegion())
+            bba.apply(panel.overlay.root)
+            b = bba.getBoundingBox()
+            return [round(v, 1) for v in b.getMin().getValue()], [round(v, 1) for v in b.getMax().getValue()]
+        P("ROT sim wrap:", panel.ctrl.sim.wrap is not None, "checkbox visible:", panel.wrap_view.isVisible(),
+          "hidden?", panel.wrap_view.isHidden())
+        assert panel.ctrl.sim.wrap is not None and not panel.wrap_view.isHidden() and panel.overlay.wrap is not None
+        panel._to_end()
+        mn, mx = scene_box()
+        P("ROT wrapped scene:", mn, mx)
+        # a 50 mm cylinder (toolpath clearance moves reach a little further out)
+        assert 49 < mx[1] - mn[1] < 62 and -62 < mn[2] < -49 and mx[2] < 6.0, (mn, mx)
+        panel.wrap_view.setChecked(False)
+        mn2, mx2 = scene_box()
+        P("ROT flat scene:", mn2, mx2)
+        assert abs((mx2[1] - mn2[1]) - 157.1) < 4 and mn2[2] > -26, (mn2, mx2)
+        panel.wrap_view.setChecked(True)
+        assert panel.overlay.wrap is not None
+        sp.get_dock(False).close()
         rotary.set_job(job, dict(s, output="port"))
         g2 = "".join(x for _s, x in PostProcessorFactory.get_post_processor(job, job.PostProcessor).export())
         assert not [l for l in g2.splitlines() if re.match(r"G1 .*\bA-?\d", l)] and "; Rotary:" in g2

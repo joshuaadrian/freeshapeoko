@@ -51,6 +51,13 @@ class SimOverlay:
         self._stock_shape = None
         self.line_nodes = []         # [(toolpath, SoMaterial, SoDrawStyle, colour)]
         self.stats = {}
+        self.wrap = None             # simulation.Wrap: draw a rotary job on its cylinder
+
+    def _w(self, pts):
+        """Points as drawn: wrapped onto the cylinder for a rotary job."""
+        if self.wrap is None:
+            return pts
+        return [tuple(float(v) for v in p) for p in self.wrap.points(pts)]
 
     def _coin(self):
         from pivy import coin
@@ -122,6 +129,8 @@ class SimOverlay:
         bit = coin.SoSeparator()
         self.bit_xf = coin.SoTranslation()
         bit.addChild(self.bit_xf)
+        self.bit_wrap = coin.SoRotation()          # points the bit at the rotation axis (rotary view)
+        bit.addChild(self.bit_wrap)
         bmat = coin.SoMaterial()
         bmat.diffuseColor.setValue(0.9, 0.1, 0.6)
         bmat.transparency.setValue(0.2)
@@ -176,7 +185,7 @@ class SimOverlay:
             mat.emissiveColor.setValue(*col)
             style = coin.SoDrawStyle()
             style.lineWidth.setValue(1)
-            pts = [p for poly in polys for p in poly]
+            pts = self._w([p for poly in polys for p in poly])
             coords = coin.SoCoordinate3()
             coords.point.setValues(0, len(pts), pts)
             ls = coin.SoLineSet()
@@ -195,7 +204,7 @@ class SimOverlay:
             style.linePattern.setValue(0xF0F0)
             polys = [p for tp in toolpaths for p in _polylines(tp.moves, rapid=True)]
             if polys:
-                pts = [p for poly in polys for p in poly]
+                pts = self._w([p for poly in polys for p in poly])
                 coords = coin.SoCoordinate3()
                 coords.point.setValues(0, len(pts), pts)
                 ls = coin.SoLineSet()
@@ -218,7 +227,7 @@ class SimOverlay:
 
     def set_markers(self, points):
         if points:
-            self.mark_coords.point.setValues(0, len(points), [tuple(float(v) for v in p) for p in points])
+            self.mark_coords.point.setValues(0, len(points), self._w([tuple(float(v) for v in p) for p in points]))
         self.mark_points.numPoints.setValue(len(points))
 
     # -- move + bit ----------------------------------------------------------------------------
@@ -226,7 +235,7 @@ class SimOverlay:
         if move is None:
             self.move_line.numVertices.setValue(0)
             return
-        self.move_coords.point.setValues(0, 2, [move.p0, move.p1])
+        self.move_coords.point.setValues(0, 2, self._w([move.p0, move.p1]))
         self.move_line.numVertices.setValue(2)
 
     def set_bit(self, pos, bit):
@@ -238,7 +247,14 @@ class SimOverlay:
         h = max(r * 3, 8.0)
         self.bit_cone.bottomRadius.setValue(r)
         self.bit_cone.height.setValue(h)
-        self.bit_xf.translation.setValue(pos[0], pos[1], pos[2] + h / 2)
+        if self.wrap is not None:
+            c = self.wrap.point((pos[0], pos[1], pos[2] + h / 2))
+            axis, ang = self.wrap.bit_rotation(pos)
+            self.bit_xf.translation.setValue(*c)
+            self.bit_wrap.rotation.setValue(coin.SbVec3f(*axis), ang)
+        else:
+            self.bit_xf.translation.setValue(pos[0], pos[1], pos[2] + h / 2)
+            self.bit_wrap.rotation.setValue(coin.SbVec3f(0, 0, 1), 0.0)
         self.bit_switch.whichChild = coin.SO_SWITCH_ALL
 
     def detach(self):
@@ -395,9 +411,16 @@ class SimulatePanel(QtGui.QWidget):
         self.show_bit = QtGui.QCheckBox("Bit")
         self.show_bit.setChecked(True)
         self.show_bit.toggled.connect(self._refresh_view)
+        self.wrap_view = QtGui.QCheckBox("Wrapped (rotary cylinder)")
+        self.wrap_view.setChecked(True)
+        self.wrap_view.setToolTip("Rotary job: show the stock and toolpaths wrapped round the cylinder; "
+                                  "off shows the flat (unrolled) layout the toolpaths are made on")
+        self.wrap_view.setVisible(False)
+        self.wrap_view.toggled.connect(self._on_wrap_view)
         form.addRow(self.show_lines)
         form.addRow(self.show_rapids)
         form.addRow(self.show_bit)
+        form.addRow(self.wrap_view)
         self.resolution = QtGui.QComboBox()
         for name, cell in RESOLUTIONS:
             self.resolution.addItem(name, cell)
@@ -511,10 +534,20 @@ class SimulatePanel(QtGui.QWidget):
         if not self.overlay.attach():
             self.header.setText(self.header.text() + "<br><i>No 3D view to draw in.</i>")
         self._hide_job_stock(True)
+        self.wrap_view.setVisible(sim.wrap is not None)
+        self.overlay.wrap = sim.wrap if self.wrap_view.isChecked() else None
         self._rebuild_lines()
         self._run_checks()
         self._sync_all(full=True)
         return True
+
+    def _on_wrap_view(self, on):
+        if self.ctrl is None:
+            return
+        self.overlay.wrap = self.ctrl.sim.wrap if on else None
+        self._rebuild_lines()
+        self._run_checks()
+        self._sync_all(full=True)
 
     def _fill_tree(self):
         self._updating = True
@@ -647,6 +680,8 @@ class SimulatePanel(QtGui.QWidget):
             return
         colors = simmod.shade(c.live, self.shading[0], grain_strength=self.shading[1])
         verts, tris, cols = simmod.mesh(c.live, colors)
+        if ov.wrap is not None:
+            verts = ov.wrap.points(verts).astype("float32")
         if full or ov._stock_shape != (len(verts), len(tris)):
             ov.set_stock(verts, tris, cols)
         else:

@@ -260,5 +260,37 @@ class TestSimulation(unittest.TestCase):
         self.assertEqual((c.step, c.live.volume_removed()), (0, 0.0))
 
 
+class TestWrap(unittest.TestCase):
+    def test_flat_stock_onto_cylinder(self):
+        import simulation as sim
+        c = math.pi * 40
+        w = sim.Wrap({"enabled": True, "diameter": 40, "length": 100}, (0, 0, 100, c))
+        top = w.point((10, 0, 0))
+        self.assertEqual([round(v, 6) for v in top], [10.0, round(c / 2, 6), 0.0])     # seam on top, Z0
+        quarter = w.point((10, c / 4, 0))
+        self.assertEqual([round(v, 6) for v in quarter], [10.0, round(c / 2 + 20, 6), -20.0])
+        half = w.point((10, c / 2, -5))                                                    # 5 mm deep, underneath
+        self.assertEqual([round(v, 6) for v in half], [10.0, round(c / 2, 6), -20.0 - 15.0])
+        axis = w.point((50, 7, -20))                                                       # full radius: the axis
+        self.assertEqual([round(v, 6) for v in axis], [50.0, round(c / 2, 6), -20.0])
+        self.assertEqual(w.bit_rotation((0, c / 4, 0)), ((1.0, 0.0, 0.0), -math.pi / 2))
+        wy = sim.Wrap({"enabled": True, "diameter": 40, "length": 100, "axis": "Y"}, (0, 0, c, 100))
+        p = wy.point((c / 4, 30, 0))
+        self.assertEqual([round(v, 6) for v in p], [round(c / 2 + 20, 6), 30.0, -20.0])
+
+    def test_wrapped_mesh_is_a_cylinder(self):
+        import numpy as np
+        import simulation as sim
+        c = math.pi * 40
+        h = sim.HeightMap(0, 0, 100, c, top=0.0, bottom=-20.0, cell=2.0)
+        w = sim.Wrap({"enabled": True, "diameter": 40, "length": 100}, (0, 0, 100, c))
+        verts, tris, cols = sim.mesh(h, np.zeros(h.z.shape + (3,)))
+        v = w.points(verts)
+        r = np.hypot(v[:, 1] - c / 2, v[:, 2] + 20)
+        self.assertAlmostEqual(float(r.max()), 20.0, places=6)
+        self.assertAlmostEqual(float(r.min()), 0.0, places=6)          # end discs close at the axis
+        self.assertLess(float(v[:, 2].max()), 1e-9)
+
+
 if __name__ == "__main__":
     unittest.main()
