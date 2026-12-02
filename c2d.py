@@ -257,6 +257,40 @@ def subpath_polyline(sp, steps=16):
     return pts
 
 
+def point_at_fraction(pts, f):
+    """Point a fraction *f* (0-1) of the way along the polyline *pts* by length, wrapping around for f outside 0-1."""
+    f = f % 1.0 if (f < 0 or f > 1) else f
+    seg = [math.dist(a, b) for a, b in zip(pts, pts[1:])]
+    total = sum(seg)
+    if total <= 0:
+        return pts[0]
+    t = f * total
+    for a, b, n in zip(pts, pts[1:], seg):
+        if t <= n:
+            k = 0.0 if n <= 0 else t / n
+            return (a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k)
+        t -= n
+    return pts[-1]
+
+
+def tab_points(vec, element, steps=24):
+    """XY of each tab Carbide Create put on one shape of a contour toolpath: ``tab_u`` is the fraction of the
+    sub-path's length from its start point (``tab_index`` picks the sub-path). Checked on a real file, where the
+    tabs of 21 copies of an outline land at the same relative spots (bottom and top centre). [(x, y), ...]"""
+    out = []
+    us = element.get("tab_u") or []
+    idx = element.get("tab_index") or []
+    subs = vec["subpaths"]
+    seen = set()
+    for k, u in enumerate(us):
+        i = int(idx[k]) if k < len(idx) else 0
+        if not 0 <= i < len(subs) or (i, round(float(u), 6)) in seen:    # a repeated entry is one tab
+            continue
+        seen.add((i, round(float(u), 6)))
+        out.append(point_at_fraction(subpath_polyline(subs[i], steps), float(u)))
+    return out
+
+
 def polygon_area(pts):
     return 0.5 * sum(pts[i][0] * pts[(i + 1) % len(pts)][1] - pts[(i + 1) % len(pts)][0] * pts[i][1]
                      for i in range(len(pts)))
@@ -341,6 +375,9 @@ def toolpath_info(tp):
         "plunge": float(sp.get("plungerate", 0) or 0),
         "rpm": float(sp.get("rpm", 0) or 0),
         "tabs": any(e.get("tab_u") for e in tp.get("elements", [])),
+        "tab_width": float(tp.get("tab_width", 0) or 0),
+        "tab_height": float(tp.get("tab_height", 0) or 0),
+        "elements": {e.get("uuid"): e for e in tp.get("elements", []) if e.get("uuid")},
         "element_ids": [e.get("uuid") for e in tp.get("elements", []) if e.get("uuid")],
     }
 

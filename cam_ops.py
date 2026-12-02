@@ -427,6 +427,72 @@ def create_vcarve(job, area_feat, vbit, max_depth_mm, name="VCarve", feed=None, 
     return finalize(job, op), rec
 
 
+def final_pass_polylines(op):
+    """XY polylines of the lowest pass of a contour operation (what holding tabs have to sit on)."""
+    import simulation
+    moves, _ = simulation.moves_from_commands(op.Path.Commands, (0.0, 0.0, 100.0))
+    cuts = [m for m in moves if not m.rapid]
+    if not cuts:
+        return [], 0.0
+    zmin = min(min(m.p0[2], m.p1[2]) for m in cuts)
+    lines, cur = [], None
+    for m in cuts:
+        if abs(m.p0[2] - zmin) > 1e-4 or abs(m.p1[2] - zmin) > 1e-4:
+            cur = None
+            continue
+        if cur is not None and math.dist(cur[-1], m.p0[:2]) < 1e-6:
+            cur.append(m.p1[:2])
+        else:
+            cur = [m.p0[:2], m.p1[:2]]
+            lines.append(cur)
+    return lines, zmin
+
+
+def nearest_on_polylines(lines, pt):
+    """Closest point to *pt* on any of the polylines, and its distance."""
+    best, bd = None, float("inf")
+    for line in lines:
+        for a, b in zip(line, line[1:]):
+            dx, dy = b[0] - a[0], b[1] - a[1]
+            n = dx * dx + dy * dy
+            t = 0.0 if n <= 0 else max(0.0, min(1.0, ((pt[0] - a[0]) * dx + (pt[1] - a[1]) * dy) / n))
+            q = (a[0] + dx * t, a[1] + dy * t)
+            d = math.dist(q, pt)
+            if d < bd:
+                best, bd = q, d
+    return best, bd
+
+
+def add_tabs(job, op, points, width_mm, height_mm, name=None, remove_base=True):
+    """Holding tabs on a Profile *op*: a Tag dressup with a rectangular tab (width x height above the cut bottom) at
+    each of *points* (XY on or beside the shape; each is moved to the nearest spot on the lowest pass). The
+    wrapped op leaves the Job's list (the dressup cuts it), as in Carbide Create the tabs are part of the contour.
+    Returns (dressup, report) with report = {"placed": n, "requested": n, "unplaced": [..]}."""
+    import Path.Dressup.Tags as Tags
+    lines, zmin = final_pass_polylines(op)
+    d = Tags.Create(op, name or (op.Label + "_Tabs"))
+    if d is None:
+        raise RuntimeError("could not add tabs to {}".format(op.Label))
+    z0 = d.Positions[0].z if len(d.Positions) else zmin
+    placed = []
+    for p in points:
+        q, dist = nearest_on_polylines(lines, p)
+        if q is not None:
+            placed.append(App.Vector(q[0], q[1], z0))
+    d.Width = "{} mm".format(width_mm)
+    d.Height = "{} mm".format(height_mm)
+    d.Angle = 90
+    d.Radius = "0 mm"
+    d.Positions = placed
+    d.Disabled = []
+    job.Document.recompute()
+    unplaced = [i for i in list(d.Disabled)]
+    if remove_base:
+        job.Operations.Group = [o for o in job.Operations.Group if o is not op]
+        job.Document.recompute()
+    return d, {"placed": len(placed) - len(unplaced), "requested": len(points), "unplaced": unplaced}
+
+
 def create_pocket(job, source_objs, tool, depth_mm, stepdown_mm=None, stepover_pct=None,
                   name="Pocket", feed=None, plunge=None):
     """2D PocketShape of closed sketches, faces or text (ShapeString)."""

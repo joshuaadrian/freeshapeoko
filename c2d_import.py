@@ -3,7 +3,7 @@
 Vectors become one Part::Feature each (lines and cubic Beziers, Z = 0, millimetres, origin lower-left of the
 stock like Carbide Create). Contour, pocket and V-carve toolpaths become FreeShapeoko operations on the
 shapes they used, with the file's tool (matched by Carbide 3D part number), depths, stepdown and feeds.
-Not imported: tabs, drill / engrave / other toolpath types, text objects (their outlines are not stored
+Not imported: drill / engrave / other toolpath types, text objects (their outlines are not stored
 as vectors), and anything the file has only as G-code. Everything skipped is listed in the report.
 
 This module also provides ``open`` and ``insert`` so FreeCAD can use it as an import type.
@@ -166,8 +166,6 @@ def _make_ops(job, tp, by_id, warnings):
         return []
     if note:
         warnings.append("{}: {}".format(name, note))
-    if info["tabs"]:
-        warnings.append("{}: tabs are not imported - add them to the cutout before running".format(name))
     depth = info["end_depth"]
     if depth <= 0:
         warnings.append("{}: zero depth, skipped".format(name))
@@ -179,6 +177,8 @@ def _make_ops(job, tp, by_id, warnings):
                                            stepdown_mm=info["stepdown"] or None, name=_safe(name),
                                            feed=feeds["feed"], plunge=feeds["plunge"],
                                            start_depth_mm=info["start_depth"])
+            if info["tabs"] and kind == "contour":
+                return [_add_tabs(job, op, info, closed, by_id, name, warnings)]
             return [op]
         if kind == "pocket":
             pct = 100.0 * info["stepover"] / tool["geometry"]["diameter"] if info["stepover"] else None
@@ -195,6 +195,28 @@ def _make_ops(job, tp, by_id, warnings):
     except Exception as e:
         warnings.append("{}: could not create the operation ({})".format(name, e))
         return []
+
+
+def _add_tabs(job, op, info, closed, by_id, name, warnings):
+    """Holding tabs from the file (tab_u along each shape, tab_width / tab_height) as a Tag dressup on *op*."""
+    pts = []
+    for uuid, el in info["elements"].items():
+        hit = by_id.get(uuid)
+        if hit is None or hit[0] not in closed:
+            continue
+        pts.extend(c2d.tab_points(hit[1], el))
+    if not pts:
+        return op
+    width, height = info["tab_width"] or 6.0, info["tab_height"] or 3.0
+    try:
+        dressup, rep = cam_ops.add_tabs(job, op, pts, width, height)
+    except Exception as e:
+        warnings.append("{}: tabs could not be added ({}); add them with Path > Dressup > Tag".format(name, e))
+        return op
+    if rep["unplaced"]:
+        warnings.append("{}: {} of {} tab(s) did not land on the toolpath and are disabled".format(
+            name, len(rep["unplaced"]), rep["requested"]))
+    return dressup
 
 
 def _safe(name):

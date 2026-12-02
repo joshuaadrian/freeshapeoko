@@ -2075,13 +2075,47 @@ class TestC2DImport(unittest.TestCase):
         data["TEXT_OBJECTS"] = [{"text": "hi"}]
         rep = c2d_import.import_c2d(self._file(data), doc=self.doc, job=self.job)
         text = " | ".join(rep["warnings"])
-        self.assertEqual([o.Label for o in rep["ops"]], ["Cut"])
-        for needle in ("1 open shape(s) skipped", "tool #9999 is not in the library", "tabs are not imported",
+        self.assertEqual([o.Label for o in rep["ops"]], ["Cut_Tabs"])      # its tab became a Tag dressup
+        self.assertNotIn("tabs are not imported", text)
+        for needle in ("1 open shape(s) skipped", "tool #9999 is not in the library",
                        "drill toolpaths are not imported", "disabled in Carbide Create", "were not found",
                        "1 text object(s)"):
             self.assertIn(needle, text)
         none = c2d_import.import_c2d(self._file(data), doc=self.doc, job=self.job, make_toolpaths=False)
         self.assertEqual((len(none["vectors"]), none["ops"]), (2, []))
+
+    def test_tabs_become_a_tag_dressup(self):
+        import c2d_import
+        import c2d_fixture as fx
+        import simulation
+        data = fx.project([fx.rect("{r1}", 20, 20, 120, 100)],
+                          [fx.toolpath("Outside", ["{r1}"], offset=1, depth=6.0)])
+        # tab_u is the fraction of the sub-path length from its start: 100 mm bottom edge, 80 mm right edge
+        data["TOOLPATH_GROUP_OBJECTS"][0]["TOOLPATH_OBJECTS"][0]["elements"][0].update(
+            {"tab_index": [0, 0], "tab_u": [50.0 / 360.0, 225.0 / 360.0]})   # (70, 20) and (75, 100)
+        rep = c2d_import.import_c2d(self._file(data), doc=self.doc, job=self.job)
+        self.assertEqual([o.Label for o in rep["ops"]], ["Outside_Tabs"], rep["warnings"])
+        self.assertEqual(rep["warnings"], [])
+        tags = rep["ops"][0]
+        self.assertEqual((round(tags.Width.Value, 3), round(tags.Height.Value, 3)), (12.0, 3.0))
+        self.assertEqual(len(tags.Positions), 2)
+        self.assertEqual(list(tags.Disabled), [])
+        self.assertEqual([o.Label for o in self.job.Operations.Group], ["Outside_Tabs"])   # the base op left the list
+        pts = sorted((round(p.x, 1), round(p.y, 1)) for p in tags.Positions)
+        self.assertEqual(pts, [(70.0, 16.8), (75.0, 103.2)])      # moved onto the path, one bit radius outside
+        # the path really has a raised section at each tab: the final pass is -6, the tab top is -3
+        zs = [c.Parameters["Z"] for c in tags.Path.Commands if c.Name in ("G0", "G1") and "Z" in c.Parameters]
+        self.assertAlmostEqual(min(zs), -6.0, places=3)
+        self.assertTrue(any(abs(z + 3.0) < 1e-3 for z in zs))
+        s = simulation.from_job(self.job)
+        self.assertEqual([t.label for t in s.toolpaths], ["Outside_Tabs"])
+        # in the simulated stock the groove is full depth away from the tab and 3 mm shallower on it
+        h = s.state(s.total_steps())
+        ring = 3.175
+        self.assertLess(h.z_at(45.0, 20.0 - ring), -5.5)       # bottom edge, away from the tab: full depth
+        self.assertGreater(h.z_at(70.0, 20.0 - ring), -3.5)    # on the tab: left 3 mm high
+        self.assertLess(h.z_at(45.0, 100.0 + ring), -5.5)
+        self.assertGreater(h.z_at(75.0, 100.0 + ring), -3.5)
 
     def test_vcarve_toolpath(self):
         import c2d_import

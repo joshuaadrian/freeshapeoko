@@ -106,6 +106,19 @@ class TestC2D(unittest.TestCase):
         self.assertEqual(i["end_depth"], 5.0)
         self.assertTrue(i["tabs"])
 
+    def test_tab_points_follow_arc_length(self):
+        v = c2d.vectors(fx.project([fx.rect("{r1}", 20, 20, 120, 100)]))[0]
+        el = {"tab_index": [0, 0, 0, 0], "tab_u": [0.0, 100.0 / 360.0, 0.5, 0.75]}
+        pts = [(round(x, 3), round(y, 3)) for x, y in c2d.tab_points(v, el)]
+        # start (20,20), then 100 mm right, 80 up, 100 left, 80 down
+        self.assertEqual(pts, [(20.0, 20.0), (120.0, 20.0), (120.0, 100.0), (30.0, 100.0)])
+        # a missing tab_index means the first sub-path, a bad one is skipped
+        self.assertEqual(len(c2d.tab_points(v, {"tab_u": [0.2, 0.4]})), 2)
+        self.assertEqual(c2d.tab_points(v, {"tab_index": [5], "tab_u": [0.2]}), [])
+        self.assertEqual(len(c2d.tab_points(v, {"tab_index": [0, 0], "tab_u": [0.2, 0.2]})), 1)   # a duplicate entry
+        info = c2d.toolpath_info(fx.toolpath("t", ["{r1}"]))
+        self.assertEqual((info["tab_width"], info["tab_height"]), (12.0, 3.0))
+
     def test_sqlite_layout(self):
         p = os.path.join(self.dir, "v7.c2d")
         fx.write_sqlite(p, fx.project())

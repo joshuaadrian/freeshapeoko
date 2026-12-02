@@ -382,7 +382,7 @@ a real Shapeoko.
 - [ ] Vectric V-carve import/compatibility
 
 #### Integration
-- [x] Carbide Create file import ✅ (File ▸ Import Carbide Create (.c2d)... and File ▸ Open: `c2d.py` reads V6 JSON files - checked against real files - and V7 SQLite files - best-effort, not verified against a real V7 file; imports stock size, every vector as lines + cubic Béziers, and contour (inside/outside/on), pocket and V-carve toolpaths as operations with the file's bit (by Carbide 3D part number, nearest bit otherwise), depths, stepdown and feeds. Not imported: tabs, drilling/engraving toolpaths, text objects, G-code-only data; all listed in the import report)
+- [x] Carbide Create file import ✅ (File ▸ Import Carbide Create (.c2d)... and File ▸ Open: `c2d.py` reads V6 JSON files - checked against real files - and V7 SQLite files - best-effort, not verified against a real V7 file; imports stock size, every vector as lines + cubic Béziers, and contour (inside/outside/on), pocket and V-carve toolpaths as operations with the file's bit (by Carbide 3D part number, nearest bit otherwise), depths, stepdown and feeds. Contour tabs come in as a Tag dressup (width and height from the file, each tab at its `tab_u` arc-length position on the shape - checked against a real file where 21 copies of an outline get tabs at the same relative spots - then moved onto the final-depth path; the wrapped op leaves the job's list; a tab that does not land is reported). Not imported: drilling/engraving toolpaths, text objects, G-code-only data; all listed in the import report)
 - [x] DXF/SVG import with auto-setup ✅ (Import SVG/DXF wizard)
 - [ ] Integration with other FreeCAD workbenches
 
