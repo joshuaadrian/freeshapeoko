@@ -36,9 +36,11 @@ class NestCommand:
         self.run(job, sel)
 
     def dialog(self, job, parts):
-        d = WizardDialog(self.menu, "Packs {} part(s) onto the stock by their outline boxes, biggest first. "
+        d = WizardDialog(self.menu, "Packs {} part(s) onto the stock, biggest first. True shape lets parts sit in "
+                         "each other's notches and holes; Bounding box packs their outline boxes. "
                          "Toolpaths follow parts that only move; re-make the toolpaths of parts that get "
                          "turned.".format(len(parts)), job)
+        d.add_combo("mode", "Nest by:", [("True shape (outline)", "shape"), ("Bounding box", "box")])
         d.add_len("spacing", "Gap between parts:", 6.35, "At least the bit diameter for cut-out profiles",
                   minimum=0.0)
         d.add_len("margin", "Margin from the stock edge:", 6.35, minimum=0.0)
@@ -57,7 +59,8 @@ class NestCommand:
             return None
         try:
             box = job.Stock.Shape.BoundBox
-            plan, unplaced = nesting.plan(parts, box, d.v("spacing"), d.v("margin"), d.v("rotation"))
+            plan, unplaced = nesting.plan(parts, box, d.v("spacing"), d.v("margin"), d.v("rotation"),
+                                          mode=d.v("mode"))
             rotated = nesting.apply(job.Document, plan, "Nest parts")
             if unplaced:
                 QtGui.QMessageBox.warning(None, self.menu, "{} part(s) did not fit and were left where they were: "

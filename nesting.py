@@ -1,13 +1,18 @@
 """Nesting: pack the selected flat parts onto the stock with a gap between them and a margin round the
 edge, trying each part at several rotations.
 
-Each part is packed by its tight bounding box at the rotation that fits best (MaxRects, best short side
-fit, biggest parts first) - good for the rectangular-ish parts sheet goods jobs are mostly made of. Parts
-that don't fit are reported and left where they were. pack() is plain python; plan() / apply() need FreeCAD.
+Two modes:
+* "shape" (default): true-shape nesting by each part's real outline. Parts are rasterised on a grid
+  (cell ~1 mm, at most ~150k cells), grown by the gap, and dropped in bottom-left-fill order, biggest first,
+  at the rotation that sits lowest / leftmost. Collision maps come from FFT correlation (numpy), so ~50 parts
+  take seconds. Parts can sit in each other's notches and holes. pack_raster() is the numpy core.
+* "box": by each part's tight bounding box (MaxRects, best short side fit) - pack() is plain python.
+Parts that don't fit are reported and left where they were. plan() / apply() need FreeCAD.
 
 SPDX-License-Identifier: LGPL-2.1-or-later
 """
 
+import math
 
 EPS = 1e-6
 
@@ -92,8 +97,13 @@ def can_rotate(obj):
     return not select_move._is_attached(obj)
 
 
-def plan(objs, stock_box, spacing=3.0, margin=3.0, rotation_step=90.0):
-    """{obj: (angle, x, y)} target lower-left of each part's tight box, and the parts that don't fit."""
+def plan(objs, stock_box, spacing=3.0, margin=3.0, rotation_step=90.0, mode="shape", cell=None):
+    """{obj: (angle, x, y)} target lower-left of each part's tight box, and the parts that don't fit.
+    mode: "shape" (true outline) or "box"."""
+    if mode == "shape":
+        return plan_shapes(objs, stock_box, spacing, margin, rotation_step, cell)
+    if mode != "box":
+        raise ValueError("unknown nesting mode {!r}".format(mode))
     import snapping
     parts, lookup = [], {}
     for o in objs:
@@ -113,6 +123,154 @@ def plan(objs, stock_box, spacing=3.0, margin=3.0, rotation_step=90.0):
     placed, unplaced = pack(parts, w, h, spacing)
     out = {lookup[k]: (a, stock_box.XMin + margin + x, stock_box.YMin + margin + y) for k, (a, x, y) in placed.items()}
     return out, [lookup[k] for k in unplaced]
+
+
+# -- true-shape (raster) nesting ------------------------------------------------------------------
+
+MAX_CELLS = 150_000
+
+
+def auto_cell(width, height, max_cells=MAX_CELLS):
+    """Grid cell (mm) for a width x height bin: fine enough to follow outlines, at most max_cells cells."""
+    return max(0.5, min(5.0, math.sqrt(max(width * height, 1e-9) / max_cells)))
+
+
+def _polys_of(shape, deflection):
+    polys = []
+    for w in shape.Wires:
+        try:
+            pts = [(p.x, p.y) for p in w.discretize(Deflection=deflection)]
+        except Exception:
+            continue
+        if len(pts) >= 2:
+            polys.append((pts, w.isClosed() and len(pts) >= 3))
+    return polys
+
+
+def rasterise(polys, x0, y0, cell, w, h):
+    """Boolean (h, w) mask of cells a part covers: cell centres inside its closed outlines (even-odd, so
+    holes stay free) plus every cell an outline passes through."""
+    import numpy as np
+    m = np.zeros((h, w), dtype=bool)
+    xs = x0 + (np.arange(w) + 0.5) * cell
+    ys = y0 + (np.arange(h) + 0.5) * cell
+    X, Y = np.meshgrid(xs, ys)
+    inside = np.zeros((h, w), dtype=bool)
+    for pts, closed in polys:
+        P = np.asarray(pts, dtype=float)
+        if closed:
+            A, B = P, np.roll(P, -1, axis=0)
+            for (ax, ay), (bx, by) in zip(A, B):
+                if ay == by:
+                    continue
+                cond = (ay > Y) != (by > Y)
+                xi = ax + (Y - ay) * (bx - ax) / (by - ay)
+                inside ^= cond & (X < xi)
+        for (ax, ay), (bx, by) in zip(P[:-1], P[1:]):           # outline cells, sampled at cell / 3
+            n = max(1, int(math.ceil(math.hypot(bx - ax, by - ay) / (cell / 3.0))))
+            t = np.linspace(0.0, 1.0, n + 1)
+            ix = np.clip(((ax + (bx - ax) * t - x0) / cell).astype(int), 0, w - 1)
+            iy = np.clip(((ay + (by - ay) * t - y0) / cell).astype(int), 0, h - 1)
+            m[iy, ix] = True
+    return m | inside
+
+
+def _corr(big_fft, shape, small):
+    """Correlation of the padded occupancy (given by its rfft2) with *small*: C[y, x] = sum big[y+i, x+j] * small[i, j]."""
+    import numpy as np
+    sf = np.fft.rfft2(small[::-1, ::-1], s=shape)
+    full = np.fft.irfft2(big_fft * sf, s=shape)
+    hh, ww = small.shape
+    return full[hh - 1:, ww - 1:]
+
+
+def dilate(mask, r):
+    """(h + 2r, w + 2r) mask grown by a disk of r cells (r = 0: a copy)."""
+    import numpy as np
+    h, w = mask.shape
+    out = np.zeros((h + 2 * r, w + 2 * r), dtype=bool)
+    for dy in range(-r, r + 1):
+        for dx in range(-r, r + 1):
+            if dx * dx + dy * dy <= (r + 0.5) ** 2:
+                out[r + dy:r + dy + h, r + dx:r + dx + w] |= mask
+    return out
+
+
+def pack_raster(parts, W, H, gap_cells):
+    """parts: [(key, [(angle, mask), ...])] with masks in cells. Bottom-left fill into a W x H cell bin,
+    keeping gap_cells free cells between parts. Returns ({key: (angle, ix, iy)}, unplaced)."""
+    import numpy as np
+    r = int(gap_cells)
+    occ = np.zeros((H + 2 * r, W + 2 * r))
+    order = sorted(parts, key=lambda p: -max(int(m.sum()) for _a, m in p[1]))
+    placed, unplaced = {}, []
+    for key, options in order:
+        big = np.fft.rfft2(occ)
+        best = None
+        for oi, (a, m) in enumerate(options):
+            h, w = m.shape
+            if h > H or w > W:
+                continue
+            md = dilate(m, r).astype(float)                    # (h + 2r, w + 2r), origin shifted by -r
+            C = _corr(big, occ.shape, md)[:H - h + 1, :W - w + 1]
+            ok = np.argwhere(C < 0.5)
+            if ok.size == 0:
+                continue
+            iy, ix = ok[0]                                      # lowest row, then leftmost
+            score = (int(iy), int(ix), oi)
+            if best is None or score < best[0]:
+                best = (score, a, int(ix), int(iy), m)
+        if best is None:
+            unplaced.append(key)
+            continue
+        _s, a, ix, iy, m = best
+        h, w = m.shape
+        occ[r + iy:r + iy + h, r + ix:r + ix + w] += m
+        placed[key] = (a, ix, iy)
+    return placed, unplaced
+
+
+def plan_shapes(objs, stock_box, spacing=3.0, margin=3.0, rotation_step=90.0, cell=None):
+    """True-shape plan: same result format as plan()."""
+    import snapping
+    Wmm = stock_box.XLength - 2 * margin
+    Hmm = stock_box.YLength - 2 * margin
+    if Wmm <= 0 or Hmm <= 0:
+        raise ValueError("the margin leaves no room on the stock")
+    cell = float(cell or auto_cell(Wmm, Hmm))
+    W, H = int(math.floor(Wmm / cell + 1e-9)), int(math.floor(Hmm / cell + 1e-9))
+    parts, lookup = [], {}
+    for o in objs:
+        opts, seen = [], []
+        for a in (angles(rotation_step) if can_rotate(o) else [0.0]):
+            s = _rotated(o.Shape, a)
+            b = snapping.tight_box(s)
+            w = max(1, int(math.ceil(b.XLength / cell - 1e-9)))
+            h = max(1, int(math.ceil(b.YLength / cell - 1e-9)))
+            m = rasterise(_polys_of(s, min(0.1, cell / 4.0)), b.XMin, b.YMin, cell, w, h)
+            if any(sm.shape == m.shape and (sm == m).all() for sm in seen):
+                continue                                         # same footprint as a smaller turn
+            seen.append(m)
+            opts.append((a, m))
+        lookup[o.Name] = o
+        parts.append((o.Name, opts))
+    gap_cells = int(math.ceil(spacing / cell - 1e-9)) + (1 if spacing > 0 else 0)
+    placed, unplaced = pack_raster(parts, W, H, gap_cells)
+    out = {lookup[k]: (a, stock_box.XMin + margin + ix * cell, stock_box.YMin + margin + iy * cell)
+           for k, (a, ix, iy) in placed.items()}
+    return out, [lookup[k] for k in unplaced]
+
+
+def min_gap(objs):
+    """Smallest true distance between any two parts' shapes (mm); inf for fewer than two."""
+    best = math.inf
+    for i, a in enumerate(objs):
+        for b in objs[i + 1:]:
+            try:
+                best = min(best, a.Shape.distToShape(b.Shape)[0])
+            except Exception:
+                pass
+    return best
 
 
 def apply(doc, placement, name="Nest"):
