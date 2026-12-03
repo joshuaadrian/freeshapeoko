@@ -226,7 +226,15 @@ class TestMachineProfileManager(unittest.TestCase):
         sys.modules["FreeCAD"] = mock_app
 
         # Import after mocking
+        import machine_profiles
         from machine_profiles import MachineProfileManager, MachineProfile
+
+        # machine_profiles may already be imported (bound to an earlier MagicMock whose
+        # getUserConfigDir() is itself a MagicMock, which os.path turns into a "MagicMock/..."
+        # folder in the working directory), so point the module's App at this mock explicitly
+        self._mp = machine_profiles
+        self._old_app = machine_profiles.App
+        machine_profiles.App = mock_app
 
         self.MachineProfileManager = MachineProfileManager
         self.MachineProfile = MachineProfile
@@ -234,6 +242,7 @@ class TestMachineProfileManager(unittest.TestCase):
     def tearDown(self):
         """Clean up temp files."""
         import shutil
+        self._mp.App = self._old_app
         if os.path.exists(self.temp_dir):
             shutil.rmtree(self.temp_dir)
 

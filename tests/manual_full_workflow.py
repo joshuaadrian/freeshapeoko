@@ -2,13 +2,16 @@
 """
 Full workflow integration test: Job -> Contour -> Tool -> G-code
 
+Manual check, not part of the suite:  freecadcmd tests/manual_full_workflow.py
+
 Tests the complete chain from our wizard code.
 """
 
+import os
 import sys
 
-# Add repo to path
-sys.path.insert(0, '/agent/repos/freeshapeoko')
+# Add repo to path (this file lives in tests/)
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import FreeCAD as App
 import Part
