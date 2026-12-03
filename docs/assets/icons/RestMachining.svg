@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>FreeShapeoko Rest Machining</title>
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <rect x="6" y="6" width="52" height="52" fill="#f3e3c4" stroke="#8a6a3a" stroke-width="4" />
+    <rect x="14" y="14" width="36" height="36" rx="12" fill="#dde2f8" stroke="#2b3642" stroke-width="3" />
+    <path d="M14,24 L14,14 L24,14 A10,10 0 0 0 14,24 Z" fill="#e0533d" stroke="#2b3642" stroke-width="2" />
+    <path d="M50,24 L50,14 L40,14 A10,10 0 0 1 50,24 Z" fill="#e0533d" stroke="#2b3642" stroke-width="2" />
+    <path d="M14,40 L14,50 L24,50 A10,10 0 0 1 14,40 Z" fill="#e0533d" stroke="#2b3642" stroke-width="2" />
+    <path d="M50,40 L50,50 L40,50 A10,10 0 0 0 50,40 Z" fill="#e0533d" stroke="#2b3642" stroke-width="2" />
+    <circle cx="44" cy="44" r="5" fill="#4a5cc8" stroke="#2b3642" stroke-width="2" />
+  </g>
+</svg>

@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Install - FreeShapeoko</title>
+<meta name="description" content="FreeShapeoko: a FreeCAD workbench for Carbide 3D Shapeoko machines. Install, quick start and reference.">
+<link rel="icon" href="assets/icons/FreeShapeoko.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="brand" href="index.html"><img src="assets/icons/FreeShapeoko.svg" alt="" width="32" height="32"><span>FreeShapeoko</span></a>
+  <input type="checkbox" id="navtoggle" class="navtoggle" aria-label="Toggle menu">
+  <label for="navtoggle" class="burger" aria-hidden="true">Menu</label>
+  <nav class="main" aria-label="Main">
+<a href="index.html">Home</a>
+<a href="install.html" aria-current="page">Install</a>
+<a href="updating.html">Updating</a>
+<a href="quick-start.html">Quick start</a>
+<a href="reference.html">Reference</a>
+<a href="troubleshooting.html">Troubleshooting</a>
+<a href="contributing.html">Contributing</a>
+  </nav>
+</header>
+<div class="wrap ">
+
+<main id="main">
+<h1>Install</h1>
+<p class="lead">FreeCAD 1.1, then the Addon Manager, a git clone, or a symlink.</p>
+
+<h2>Requirements</h2>
+<ul>
+<li><strong>FreeCAD 1.1</strong> (developed and tested on 1.1.4). FreeCAD 1.1 is needed because the add-on uses its CAM module and its post-processor search path; earlier versions are not supported.</li>
+<li>macOS, Windows or Linux. The add-on is plain Python and bundles what it needs. The ordinary install steps below are enough for everything except the two extras here.</li>
+<li><strong>Optional extras</strong> (install into FreeCAD's Python with <code>pip --user</code>): <code>pyserial</code> for Shapeoko Control (the machine panel), and <code>opencamlib</code> for Waterline in the 3D Finish wizard (without it, a model-aware fallback is used). <code>numpy</code> comes with FreeCAD and is used by nesting and Simulate.</li>
+<li><strong>git</strong> if you want the built-in updater to work (see <a href="updating.html">Updating</a>).</li>
+</ul>
+<div class="note"><p>The GitHub repository is currently <strong>private</strong>. Cloning, and the updater, need a GitHub login on that computer (for example an SSH key). The Addon Manager route will not work for a private repository.</p></div>
+
+<h2>Method 1: Addon Manager</h2>
+<ol class="steps">
+<li>In FreeCAD choose <strong>Tools &rarr; Addon Manager</strong>.</li>
+<li>Open <strong>Configure</strong> (the gear icon) and add the custom repository <code>https://github.com/joshuaadrian/freeshapeoko</code>.</li>
+<li>Search for <strong>FreeShapeoko</strong>, click <strong>Install</strong>, then restart FreeCAD.</li>
+</ol>
+<p>An Addon Manager copy has no <code>.git</code> folder, so the updater can only download the zip of <code>main</code> for it.</p>
+
+<h2>Method 2: git clone into the Mod folder</h2>
+<p>Clone the repository into FreeCAD's <code>Mod</code> folder, in a folder called <code>FreeShapeoko</code>.</p>
+<h3>macOS</h3>
+<pre><code>cd ~/Library/Application\ Support/FreeCAD/v1-1/Mod
+git clone https://github.com/joshuaadrian/freeshapeoko.git FreeShapeoko</code></pre>
+<p>FreeCAD 1.1 uses the versioned folder <code>v1-1</code>. If your <code>Mod</code> folder is elsewhere, in FreeCAD's Python console <code>App.getUserAppDataDir()</code> prints the user folder that holds it.</p>
+<h3>Windows</h3>
+<pre><code>cd %APPDATA%\FreeCAD\v1-1\Mod
+git clone https://github.com/joshuaadrian/freeshapeoko.git FreeShapeoko</code></pre>
+<h3>Linux</h3>
+<pre><code>cd ~/.local/share/FreeCAD/Mod
+git clone https://github.com/joshuaadrian/freeshapeoko.git FreeShapeoko</code></pre>
+<p>On some installs the folder is <code>~/.local/share/FreeCAD/v1-1/Mod</code> or <code>~/.FreeCAD/Mod</code>; use the one <code>App.getUserAppDataDir()</code> shows. Restart FreeCAD after cloning.</p>
+
+<h2>Method 3: keep the clone elsewhere and symlink it</h2>
+<p>This is handy if you keep your projects in one place, or work on the add-on itself. Clone anywhere, then link that folder into <code>Mod</code> under the name <code>FreeShapeoko</code>:</p>
+<pre><code># macOS / Linux
+git clone https://github.com/joshuaadrian/freeshapeoko.git ~/Sites/freeshapeoko
+ln -s ~/Sites/freeshapeoko ~/Library/Application\ Support/FreeCAD/v1-1/Mod/FreeShapeoko
+
+:: Windows (Command Prompt as administrator, or with Developer Mode on)
+mklink /D "%APPDATA%\FreeCAD\v1-1\Mod\FreeShapeoko" C:\path\to\freeshapeoko</code></pre>
+<p>Updates are then ordinary <code>git pull</code> in the clone, or the built-in updater. The add-on works out where it lives from FreeCAD's <code>sys.path</code>, so a symlink is fine.</p>
+
+<h2>First launch</h2>
+<ol class="steps">
+<li>Start FreeCAD and pick <strong>FreeShapeoko</strong> in the workbench selector. The workbench adds three toolbars (Draw, Edit and Tools) and a <strong>FreeShapeoko</strong> menu with Draw and Edit submenus.</li>
+<li><strong>Post-processor.</strong> On activation the add-on links <code>freeshapeoko_grbl_post.py</code> into FreeCAD's user macro folder (a symlink, or a copy if linking fails) so FreeCAD 1.1 can find it. This is why the post shows up in the Job's post-processor list without any setup.</li>
+<li><strong>Light theme.</strong> By default FreeShapeoko switches FreeCAD to a light colour scheme while the workbench is active and puts your previous style back when you leave it. It is stored as <code>use_light_theme</code> in <code>preferences.json</code> in the add-on's folder under FreeCAD's user data (<code>FreeShapeoko/preferences.json</code>); set it to <code>false</code> and restart FreeCAD to turn it off.</li>
+<li><strong>Start workbench.</strong> The add-on also offers to make FreeShapeoko FreeCAD's start-up workbench (<code>autoload_enabled</code> in the same file). In simplified mode it shows a start page when no project is open.</li>
+<li><strong>Toolbar mode.</strong> <em>FreeShapeoko &rarr; Toggle Toolbar Mode</em> switches between only the FreeShapeoko toolbars and FreeCAD's full CAM toolbars. <em>Wizards in Tasks Panel</em> docks the wizards in the Tasks panel instead of pop-up dialogs.</li>
+<li>Click <strong>Workflow Guide</strong> (first button on the Tools toolbar) for a docked step list that ticks off what you have done.</li>
+</ol>
+<div class="note"><p>If the Draw and Edit icons are cut off at the right edge of the window, see the <a href="troubleshooting.html#toolbar-rows">toolbar row tip</a>.</p></div>
+<h2>Uninstall</h2>
+<p>Delete the <code>FreeShapeoko</code> folder (or symlink) from <code>Mod</code>, remove <code>freeshapeoko_grbl_post.py</code> from the user <code>Macro</code> folder, and restart FreeCAD. Your machine profiles and settings live in <code>FreeShapeoko/</code> under FreeCAD's user data folder.</p>
+
+</main>
+</div>
+<footer>
+  <p>FreeShapeoko is open source (LGPL-2.1-or-later). Source: <a href="https://github.com/joshuaadrian/freeshapeoko">github.com/joshuaadrian/freeshapeoko</a>.
+  Screenshots on this site are taken from the add-on's own windows (offscreen render of the real dialogs on a demo job).</p>
+</footer>
+</body>
+</html>

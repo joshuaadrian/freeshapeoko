@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Contributing and development - FreeShapeoko</title>
+<meta name="description" content="FreeShapeoko: a FreeCAD workbench for Carbide 3D Shapeoko machines. Install, quick start and reference.">
+<link rel="icon" href="assets/icons/FreeShapeoko.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="brand" href="index.html"><img src="assets/icons/FreeShapeoko.svg" alt="" width="32" height="32"><span>FreeShapeoko</span></a>
+  <input type="checkbox" id="navtoggle" class="navtoggle" aria-label="Toggle menu">
+  <label for="navtoggle" class="burger" aria-hidden="true">Menu</label>
+  <nav class="main" aria-label="Main">
+<a href="index.html">Home</a>
+<a href="install.html">Install</a>
+<a href="updating.html">Updating</a>
+<a href="quick-start.html">Quick start</a>
+<a href="reference.html">Reference</a>
+<a href="troubleshooting.html">Troubleshooting</a>
+<a href="contributing.html" aria-current="page">Contributing</a>
+  </nav>
+</header>
+<div class="wrap ">
+
+<main id="main">
+<h1>Contributing and development</h1>
+<p class="lead">Running the tests locally, flake8, and adding commands.</p>
+
+<p>The code, issues and pull requests are at <a href="https://github.com/joshuaadrian/freeshapeoko">github.com/joshuaadrian/freeshapeoko</a>. The add-on is plain Python loaded by FreeCAD; there is no build step.</p>
+<h2>Set up</h2>
+<ol class="steps">
+<li>Clone the repository and <a href="install.html">symlink it into FreeCAD's Mod folder</a>, so edits are live after a FreeCAD restart.</li>
+<li>Work on a branch and open a pull request against <code>main</code>.</li>
+<li>Keep the style of the code around you. Use absolute imports, and no hard-coded fonts (also none in icon SVGs).</li>
+</ol>
+<h2>Running the tests</h2>
+<p>GitHub Actions only runs the plain-Python tests. Run everything locally before you open a pull request.</p>
+<h3>Plain Python (no FreeCAD)</h3>
+<pre><code>python3 tests/test_python_compatibility.py
+python3 tests/test_post_processor.py
+python3 tests/test_machine_profiles.py
+python3 tests/test_wizards.py
+python3 tests/test_command_names.py
+python3 tests/test_lint.py          # needs flake8 installed</code></pre>
+<h3>Under FreeCAD (most of the suite)</h3>
+<p>Most test files import FreeCAD, so run them with FreeCAD's command-line program, one file at a time:</p>
+<pre><code>/Applications/FreeCAD.app/Contents/Resources/bin/freecadcmd tests/test_nesting.py
+/Applications/FreeCAD.app/Contents/Resources/bin/freecadcmd tests/test_export_carbide_motion.py
+freecadcmd run_integration_tests.py     # the slower end-to-end CAM tests</code></pre>
+<h3>GUI checks (offscreen)</h3>
+<p><code>tests/gui_offscreen_check.py</code> runs the add-on's real windows without a display. Pick a case with <code>FS_CASE</code> (see the docstring at the top of the file for the cases: <code>new</code>, <code>vcarvewiz</code>, <code>draw</code>, <code>sim</code>, <code>cc2</code> and more):</p>
+<pre><code>FS_CASE=cc2 FS_ROOT=$PWD QT_QPA_PLATFORM=offscreen \
+  /Applications/FreeCAD.app/Contents/MacOS/FreeCAD tests/gui_offscreen_check.py</code></pre>
+<p>Results go to <code>$FS_LOG</code>. <code>tests/gui_icons_check.py</code> checks that every command's icon renders. The offscreen GL context cannot paint the 3D view.</p>
+<div class="warn"><p><strong>Never test against a real machine.</strong> Machine-control tests use <code>tests/fake_grbl.py</code>. Tests that would open Carbide Motion mock the opener.</p></div>
+<h2>Lint</h2>
+<p>CI runs flake8 strictly: any finding fails the job. The settings are in <code>.flake8</code> (120 characters; E402, E701, E702, E731 and E741 are ignored because the code's style depends on them). Run exactly what CI runs:</p>
+<pre><code>pip install flake8==7.3.0
+flake8 . --count --select=E9,F63,F7,F82 --show-source --statistics
+flake8 . --count --show-source --statistics</code></pre>
+<p>Both must print <code>0</code>. Mark an import that is kept on purpose (a side-effect or availability import) with <code># noqa: F401</code>.</p>
+<h2>Adding a command</h2>
+<ul>
+<li>Put it in <code>commands/</code>, register it with <code>Gui.addCommand("FreeShapeoko_Name", ...)</code>, import the module in <code>commands/__init__.py</code> and add it to the menu and toolbar lists there.</li>
+<li><strong>A command name must be registered once.</strong> FreeCAD keeps the first registration, so a placeholder with the same name hides the real command. <code>tests/test_command_names.py</code> checks this.</li>
+<li>Give it an icon in <code>Resources/icons</code> (shapes only, no text), a menu text and a tooltip, and add tests and a ROADMAP / README line.</li>
+</ul>
+<h2>This documentation</h2>
+<p>The site is plain HTML and CSS in <code>/docs</code> (with <code>.nojekyll</code>). Screenshots are made by <code>tests/gui_docs_shots.py</code> from the add-on's real windows. Edit the HTML directly and check that links are relative, so the pages work under <code>/freeshapeoko/</code>.</p>
+
+</main>
+</div>
+<footer>
+  <p>FreeShapeoko is open source (LGPL-2.1-or-later). Source: <a href="https://github.com/joshuaadrian/freeshapeoko">github.com/joshuaadrian/freeshapeoko</a>.
+  Screenshots on this site are taken from the add-on's own windows (offscreen render of the real dialogs on a demo job).</p>
+</footer>
+</body>
+</html>

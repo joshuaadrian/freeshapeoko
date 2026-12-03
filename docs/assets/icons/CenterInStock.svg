@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>FreeShapeoko CenterInStock</title>
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <rect x="5" y="9" width="54" height="46" rx="3" fill="#f3e3c4" stroke="#8a6a3a" stroke-width="4" />
+    <rect x="22" y="22" width="20" height="20" rx="2" fill="#dde2f8" stroke="#2b3642" stroke-width="4" />
+    <polyline points="32,13 32,18" stroke="#4a5cc8" stroke-width="5" fill="none" />
+    <polyline points="32,46 32,51" stroke="#4a5cc8" stroke-width="5" fill="none" />
+    <polyline points="9,32 18,32" stroke="#4a5cc8" stroke-width="5" fill="none" />
+    <polyline points="46,32 55,32" stroke="#4a5cc8" stroke-width="5" fill="none" />
+  </g>
+</svg>

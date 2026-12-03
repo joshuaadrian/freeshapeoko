@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>FreeShapeoko Contour</title>
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <polygon points="12,12 44,12 44,26 54,26 54,56 12,56" fill="none" stroke="#e8750e" stroke-width="3" stroke-dasharray="5 4.5" stroke-linejoin="round"/>
+    <polygon points="20,20 36,20 36,34 46,34 46,48 20,48" fill="#fde2c4" stroke="#2b3642" stroke-width="4" />
+    <circle cx="54" cy="41" r="6" fill="#e8750e" stroke="#2b3642" stroke-width="3" />
+    <circle cx="54" cy="41" r="1.6" fill="#ffffff" stroke="none" stroke-width="0" />
+  </g>
+</svg>

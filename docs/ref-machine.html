@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shapeoko Control and machine profiles - FreeShapeoko</title>
+<meta name="description" content="FreeShapeoko: a FreeCAD workbench for Carbide 3D Shapeoko machines. Install, quick start and reference.">
+<link rel="icon" href="assets/icons/FreeShapeoko.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="brand" href="index.html"><img src="assets/icons/FreeShapeoko.svg" alt="" width="32" height="32"><span>FreeShapeoko</span></a>
+  <input type="checkbox" id="navtoggle" class="navtoggle" aria-label="Toggle menu">
+  <label for="navtoggle" class="burger" aria-hidden="true">Menu</label>
+  <nav class="main" aria-label="Main">
+<a href="index.html">Home</a>
+<a href="install.html">Install</a>
+<a href="updating.html">Updating</a>
+<a href="quick-start.html">Quick start</a>
+<a href="reference.html" aria-current="page">Reference</a>
+<a href="troubleshooting.html">Troubleshooting</a>
+<a href="contributing.html">Contributing</a>
+  </nav>
+</header>
+<div class="wrap with-side">
+<nav class="side" aria-label="Reference pages"><ul><li><a href="reference.html">All reference pages</a></li><li><a href="ref-draw-edit.html">Draw, Edit and Select</a></li><li><a href="ref-toolpaths.html">Toolpaths and wizards</a></li><li><a href="ref-text-trace-import.html">Text on Path, Trace Image, imports</a></li><li><a href="ref-two-sided-rotary.html">Two-sided jobs and rotary</a></li><li><a href="ref-simulate.html">Simulate and collisions</a></li><li><a href="ref-tools-sharing.html">Tool library, wear and sharing</a></li><li><a href="ref-export.html">Setup sheet, Export to Carbide Motion</a></li><li><a href="ref-machine.html" aria-current="page">Shapeoko Control and machine profiles</a></li></ul></nav>
+<main id="main">
+<h1>Shapeoko Control and machine profiles</h1>
+<p class="lead">Connect, jog, zero, probe and run; machine profiles; and the safety notes.</p>
+
+<div class="tablewrap"><table class="cmds"><thead><tr><th></th><th>Command</th><th>What it does (its tooltip)</th></tr></thead><tbody><tr><td class="icocell"><img class="ico" src="assets/icons/MachineControl.svg" alt="" width="28" height="28"></td><th scope="row">Shapeoko Control</th><td>Connect to the Shapeoko: jog, zero, BitZero probing, BitSetter tool changes and running G-code</td></tr><tr><td class="icocell"><img class="ico" src="assets/icons/ManageProfiles.svg" alt="" width="28" height="28"></td><th scope="row">Manage Machine Profiles</th><td>Create, edit, and manage Shapeoko machine profiles</td></tr><tr><td class="icocell"><img class="ico" src="assets/icons/NewJob.svg" alt="" width="28" height="28"></td><th scope="row">New Shapeoko Job</th><td>Create a new Path Job configured for Shapeoko CNC machines</td></tr><tr><td class="icocell"><img class="ico" src="assets/icons/NewProject.svg" alt="" width="28" height="28"></td><th scope="row">New Shapeoko Project</th><td>Create a new Shapeoko project (2D carving, 3D carving, or V-carve)</td></tr></tbody></table></div>
+<div class="warn"><p><strong>Safety first.</strong> Shapeoko Control is tested only against a <em>fake</em> GRBL controller, never on a real machine or a real BitSetter / BitRunner. For first runs keep the spindle off or run in air, keep a hand on the machine's stop, and know where the power switch is. The software stop (feed hold, reset, M5, raise Z) is <strong>not</strong> an emergency stop; use the power switch for that.</p></div>
+<h2>Machine profiles</h2>
+<p><strong>Manage Machine Profiles</strong> creates, edits and switches between saved machines. Pick a verified preset (Shapeoko 5 Pro, 4, Pro, 3, and approximate 2 and 1, in their sizes) or enter a custom work area. Profiles persist between sessions, carry per-profile post-processor arguments and accessories (BitSetter, BitRunner), and drive <strong>bounds checking</strong>: you are warned when the stock or toolpaths exceed the work area. <strong>New Shapeoko Job</strong> asks which profile to use and sets the stock, work envelope and post-processor.</p>
+<div class="tablewrap"><figure><img src="assets/screens/dialog-machine-profiles.png" alt="Manage Machine Profiles" style="max-width:384px"><figcaption>Manage Machine Profiles</figcaption></figure><figure><img src="assets/screens/dialog-new-job.png" alt="Choosing a profile for a new job" style="max-width:323px"><figcaption>Choosing a profile for a new job</figcaption></figure></div>
+<h2>Shapeoko Control</h2>
+<p>A dockable panel (toolbar, menu, and "Send to Machine" after Post and Save) on a GRBL 1.1 driver over USB serial (115200 baud; needs <code>pyserial</code>). It lists likely Shapeoko ports first.</p>
+<ul>
+<li><strong>Connect and status:</strong> state badge (Idle, Run, Hold, Alarm) with alarm text, 5 Hz position, machine and work coordinates, feed and spindle speed, buffer fill when reported, and modal G-code state in plain words (with a warning about G20, G91 and G93).</li>
+<li><strong>Jog:</strong> X, Y, Z with distances 0.1 / 1 / 10 mm or 0.01 / 0.1 / 0.5 in, arrow keys and <kbd>Page Up</kbd> / <kbd>Page Down</kbd>. Continuous jog needs homing and stops short of soft limits.</li>
+<li><strong>Zero and work coordinates:</strong> zero buttons use G54 to G59; named zero positions can be saved and restored (needs homing).</li>
+<li><strong>Probing:</strong> BitZero V2 (corner XYZ, Z only, XY only), hole centre, or a touch plate with custom thickness.</li>
+<li><strong>Tool changes:</strong> M6 and tool-change M0 are intercepted: spindle off, raise Z, prompt. With a <strong>BitSetter</strong> it measures the first bit before the run, parks at the BitSetter (or front centre or in place) at each M6, re-measures and shifts work Z by the length difference. With a <strong>BitRunner</strong> the post adds the spin-up dwell after each change and M5 before each change and at the end; without one it prompts you to switch the router on and off by hand.</li>
+<li><strong>Run a job:</strong> load the last Post file or any <code>.nc</code> / <code>.gcode</code> file, then run, pause or stop, or run a GRBL check-mode dry run. Progress, elapsed time and ETA show live, and a 3D view shows the machine's travel box at your zero (red when the job does not fit) with the bit at the live position.</li>
+<li><strong>Overrides:</strong> feed, spindle and rapid.</li>
+<li><strong>Checks before running:</strong> the same collision and gouge checks as Simulate, plus soft limit warnings (job extents against the profile bed and <code>$130</code> to <code>$132</code> at the current zero).</li>
+</ul>
+<h3>Safety checklist</h3>
+<ol class="steps">
+<li>Simulate the job and read every warning. Do the setup sheet's checklist.</li>
+<li>Home the machine if you use saved zeros or continuous jog.</li>
+<li>Set zero and check it with the bit raised, before the router is on.</li>
+<li>First run: spindle off or a cut in air, feed override low, hand on the stop.</li>
+<li>Never leave a running machine unattended. Know where the power switch is.</li>
+</ol>
+
+</main>
+</div>
+<footer>
+  <p>FreeShapeoko is open source (LGPL-2.1-or-later). Source: <a href="https://github.com/joshuaadrian/freeshapeoko">github.com/joshuaadrian/freeshapeoko</a>.
+  Screenshots on this site are taken from the add-on's own windows (offscreen render of the real dialogs on a demo job).</p>
+</footer>
+</body>
+</html>

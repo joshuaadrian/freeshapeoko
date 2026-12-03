@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>FreeShapeoko Offset</title>
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <rect x="18" y="18" width="28" height="28" rx="3" fill="#dde2f8" stroke="#2b3642" stroke-width="4" />
+    <rect x="8" y="8" width="48" height="48" rx="5" fill="none" stroke="#4a5cc8" stroke-width="3.5" stroke-dasharray="5 4.5"/>
+  </g>
+</svg>

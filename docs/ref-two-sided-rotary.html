@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Two-sided jobs and rotary - FreeShapeoko</title>
+<meta name="description" content="FreeShapeoko: a FreeCAD workbench for Carbide 3D Shapeoko machines. Install, quick start and reference.">
+<link rel="icon" href="assets/icons/FreeShapeoko.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="brand" href="index.html"><img src="assets/icons/FreeShapeoko.svg" alt="" width="32" height="32"><span>FreeShapeoko</span></a>
+  <input type="checkbox" id="navtoggle" class="navtoggle" aria-label="Toggle menu">
+  <label for="navtoggle" class="burger" aria-hidden="true">Menu</label>
+  <nav class="main" aria-label="Main">
+<a href="index.html">Home</a>
+<a href="install.html">Install</a>
+<a href="updating.html">Updating</a>
+<a href="quick-start.html">Quick start</a>
+<a href="reference.html" aria-current="page">Reference</a>
+<a href="troubleshooting.html">Troubleshooting</a>
+<a href="contributing.html">Contributing</a>
+  </nav>
+</header>
+<div class="wrap with-side">
+<nav class="side" aria-label="Reference pages"><ul><li><a href="reference.html">All reference pages</a></li><li><a href="ref-draw-edit.html">Draw, Edit and Select</a></li><li><a href="ref-toolpaths.html">Toolpaths and wizards</a></li><li><a href="ref-text-trace-import.html">Text on Path, Trace Image, imports</a></li><li><a href="ref-two-sided-rotary.html" aria-current="page">Two-sided jobs and rotary</a></li><li><a href="ref-simulate.html">Simulate and collisions</a></li><li><a href="ref-tools-sharing.html">Tool library, wear and sharing</a></li><li><a href="ref-export.html">Setup sheet, Export to Carbide Motion</a></li><li><a href="ref-machine.html">Shapeoko Control and machine profiles</a></li></ul></nav>
+<main id="main">
+<h1>Two-sided jobs and rotary</h1>
+<p class="lead">Flip jobs with alignment pins, and wrapped rotary jobs.</p>
+
+<div class="tablewrap"><table class="cmds"><thead><tr><th></th><th>Command</th><th>What it does (its tooltip)</th></tr></thead><tbody><tr><td class="icocell"><img class="ico" src="assets/icons/TwoSided.svg" alt="" width="28" height="28"></td><th scope="row">Two-Sided Setup...</th><td>Machine both faces of a board: alignment pin holes on the flip line, mirrored side 2 shapes, and side 1 / side 2 toolpaths posted separately</td></tr><tr><td class="icocell"><img class="ico" src="assets/icons/FlipSide.svg" alt="" width="28" height="28"></td><th scope="row">Flip Side (1 / 2)</th><td>Switch which side of a two-sided job is active: Post and Simulate then use that side&#x27;s toolpaths</td></tr><tr><td class="icocell"><img class="ico" src="assets/icons/Rotary.svg" alt="" width="28" height="28"></td><th scope="row">Rotary Setup...</th><td>Wrap the job around a cylinder: stock diameter and length, which axis rotates, A-axis or Y-port output and where Z zero is</td></tr></tbody></table></div>
+<h2>Two-sided jobs</h2>
+<p><strong>Two-Sided Setup...</strong>: choose the flip (left-to-right or top-to-bottom). It then:</p>
+<ol class="steps">
+<li>drills two <strong>alignment pin holes</strong> on the flip line, through the stock into the spoilboard (pecked, or helixed when the dowel is bigger than the bit), and warns if they hit the design;</li>
+<li>makes <strong>mirrored "Side 2" copies</strong> of the selected shapes in their own folder;</li>
+<li>marks the selected toolpaths as side 2.</li>
+</ol>
+<p>Cut side 1, flip the board onto dowels in the pin holes, click <strong>Flip Side</strong>, and post side 2. Flip Side switches which side's toolpaths Post and Simulate use, so you do one side at a time (the pins go with both).</p>
+<div class="tablewrap"><figure><img src="assets/screens/dialog-two-sided.png" alt="Two-Sided Setup" style="max-width:599px"><figcaption>Two-Sided Setup</figcaption></figure></div>
+<h2>Rotary</h2>
+<p><strong>Rotary Setup...</strong> wraps the job around a cylinder, like Carbide Create Pro / VCarve rotary jobs. Enter:</p>
+<ul>
+<li>the round stock's <strong>diameter</strong> and <strong>length</strong>;</li>
+<li>which axis the rotary lies along;</li>
+<li>whether the angle goes out as an <strong>A axis</strong> (grblHAL, gSender rotary mode, 4-axis GRBL) or on the <strong>Y or X letter</strong> (a rotary on a Shapeoko's Y motor port);</li>
+<li>where <strong>Z zero</strong> is (rotation centre recommended).</li>
+</ul>
+<p>The stock becomes the unrolled cylinder: design and cut as usual, and Post wraps the Y (or X) moves into degrees. Rotary files are always written in mm / G21, even for inch jobs, so angle and feed are never unit-converted. Simulate shows the cut wrapped round the cylinder (untick "Wrapped" for the flat layout).</p>
+<div class="warn"><p>Not tested on a real rotary. Check the direction, the degrees-per-unit setting and Z zero with an air cut first.</p></div>
+<div class="tablewrap"><figure><img src="assets/screens/dialog-rotary.png" alt="Rotary Setup" style="max-width:482px"><figcaption>Rotary Setup</figcaption></figure></div>
+
+</main>
+</div>
+<footer>
+  <p>FreeShapeoko is open source (LGPL-2.1-or-later). Source: <a href="https://github.com/joshuaadrian/freeshapeoko">github.com/joshuaadrian/freeshapeoko</a>.
+  Screenshots on this site are taken from the add-on's own windows (offscreen render of the real dialogs on a demo job).</p>
+</footer>
+</body>
+</html>

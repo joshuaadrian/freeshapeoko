@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Troubleshooting and FAQ - FreeShapeoko</title>
+<meta name="description" content="FreeShapeoko: a FreeCAD workbench for Carbide 3D Shapeoko machines. Install, quick start and reference.">
+<link rel="icon" href="assets/icons/FreeShapeoko.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="brand" href="index.html"><img src="assets/icons/FreeShapeoko.svg" alt="" width="32" height="32"><span>FreeShapeoko</span></a>
+  <input type="checkbox" id="navtoggle" class="navtoggle" aria-label="Toggle menu">
+  <label for="navtoggle" class="burger" aria-hidden="true">Menu</label>
+  <nav class="main" aria-label="Main">
+<a href="index.html">Home</a>
+<a href="install.html">Install</a>
+<a href="updating.html">Updating</a>
+<a href="quick-start.html">Quick start</a>
+<a href="reference.html">Reference</a>
+<a href="troubleshooting.html" aria-current="page">Troubleshooting</a>
+<a href="contributing.html">Contributing</a>
+  </nav>
+</header>
+<div class="wrap ">
+
+<main id="main">
+<h1>Troubleshooting and FAQ</h1>
+<p class="lead">Toolbar rows, the RuntimeError spam, updates and post-processor problems.</p>
+
+<h2 id="toolbar-rows">The Draw and Edit icons are cut off or missing (toolbar row tip)</h2>
+<p>FreeCAD's <em>Tux Persistent Toolbars</em> feature can restore the FreeShapeoko toolbars onto the same crowded row as File, View and Help, or the long Tools toolbar. The toolbars are still ticked in the context menu but the buttons overflow off the right edge.</p>
+<p>The add-on now puts <strong>Draw and Edit on their own row and Tools on the next row</strong>, and re-applies this after Tux's start-up restore. If a row is still cramped:</p>
+<ul>
+<li>Right-click the toolbar area and make sure <em>FreeShapeoko Draw</em>, <em>FreeShapeoko Edit</em> and <em>FreeShapeoko Tools</em> are ticked.</li>
+<li>Widen the window, or drag a toolbar by its handle to a row of its own (a toolbar you have dragged off the top area is not moved back).</li>
+<li>The same commands are always in the <strong>FreeShapeoko</strong> menu, including its Draw and Edit submenus.</li>
+<li>To reset a bad layout use <em>Tools &rarr; Customize</em>, or delete the <code>Tux/PersistentToolbars</code> setting.</li>
+<li>If the Report view says commands are not registered, a toolbar will be empty; see "Commands missing" below.</li>
+</ul>
+<h2 id="runtimeerror">The Report view fills with <code>&lt;class 'RuntimeError'&gt;</code> lines</h2>
+<p>This was a bug in the Draw tools: the 3D-view mouse hook was removed with the wrong handle, so after a draw panel closed every mouse move called into deleted Qt widgets and Coin printed a bare <code>&lt;class 'RuntimeError'&gt;</code> with no traceback. It also made creating a shape recompute existing toolpaths mid-design (the Path.Area "ccurve not closed" warnings after drawing a circle).</p>
+<p><strong>The fix is in <code>main</code></strong> (pull request #8). Update (see <a href="updating.html">Updating</a>) and restart FreeCAD. If you still see it, press <kbd>Esc</kbd> to leave the current draw tool and report it with the Report view text.</p>
+<h2>V-Carve opens a "Coming Soon" message</h2>
+<p>Older copies had a placeholder command registered under the same name as the real V-Carve wizard, and FreeCAD keeps the first registration. It is fixed by removing the placeholder; update to the latest <code>main</code>. As a workaround, <em>Flat-bottom V-Carve...</em> opens the same wizard.</p>
+<h2>The post-processor is not in the Job's list</h2>
+<p>The add-on links <code>freeshapeoko_grbl_post.py</code> into FreeCAD's user <code>Macro</code> folder when the workbench activates. Switch to the FreeShapeoko workbench once, and check that file exists in the Macro folder (<code>App.getUserMacroDir(True)</code>). A broken symlink is replaced on the next activation.</p>
+<h2>Commands missing or a toolbar is empty</h2>
+<p>The Report view lists commands that were added to a toolbar but never registered. That means the add-on failed to import part of itself, usually after a half-finished update or a Python package problem. Update, restart, and read the first error above it.</p>
+<h2>The light theme is not wanted</h2>
+<p>Set <code>use_light_theme</code> to <code>false</code> in <code>FreeShapeoko/preferences.json</code> in FreeCAD's user data folder and restart. See <a href="install.html">Install</a>.</p>
+<h2>Check for Updates says it cannot update</h2>
+<ul>
+<li><em>Not a git checkout:</em> you installed from the Addon Manager or a zip. Use the zip download in the dialog, or reinstall with git.</li>
+<li><em>Local changes:</em> stash them from the dialog, update, then <code>git stash pop</code>.</li>
+<li><em>Offline or no access:</em> the repository is private, so git needs credentials for your GitHub account.</li>
+</ul>
+<h2>Export to Carbide Motion refuses</h2>
+<ul>
+<li><em>No toolpaths:</em> the job is empty. Make at least one toolpath.</li>
+<li><em>Preflight warnings</em> appear first, the same as Post G-code, and you can choose to export anyway.</li>
+<li>If Carbide Motion is not on that Mac, the file is still saved. Open it on the computer that runs the machine.</li>
+</ul>
+<h2>Nest Parts leaves a part where it was</h2>
+<p>Parts that do not fit are listed and left in place. Make the gap or margin smaller, allow more rotation, or use a bigger stock.</p>
+<h2>A toolpath did not follow the shape I moved</h2>
+<p>Toolpaths are matched to shapes by bounding box. Two identical shapes sitting on top of each other are ambiguous. Move one away first.</p>
+<h2>Shapeoko Control does not see the machine</h2>
+<p>Install <code>pyserial</code> into FreeCAD's Python (<code>pip --user</code>), plug in the USB cable, close Carbide Motion or any other sender (only one program can hold the serial port), and press refresh in the connection row.</p>
+<h2>Where are the logs?</h2>
+<p>In FreeCAD, <em>View &rarr; Panels &rarr; Report view</em>. Messages from the add-on start with <code>FreeShapeoko:</code>.</p>
+
+</main>
+</div>
+<footer>
+  <p>FreeShapeoko is open source (LGPL-2.1-or-later). Source: <a href="https://github.com/joshuaadrian/freeshapeoko">github.com/joshuaadrian/freeshapeoko</a>.
+  Screenshots on this site are taken from the add-on's own windows (offscreen render of the real dialogs on a demo job).</p>
+</footer>
+</body>
+</html>

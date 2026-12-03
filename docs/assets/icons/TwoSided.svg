@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>FreeShapeoko Two-Sided Setup</title>
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <rect x="6" y="14" width="52" height="36" rx="3" fill="#f3e3c4" stroke="#8a6a3a" stroke-width="4" />
+    <polyline points="32,6 32,58" fill="none" stroke="#4a5cc8" stroke-width="3.5" stroke-dasharray="6 4" />
+    <circle cx="32" cy="20" r="4" fill="#2b3642" />
+    <circle cx="32" cy="44" r="4" fill="#2b3642" />
+    <rect x="12" y="24" width="12" height="16" rx="2" fill="#dde2f8" stroke="#2b3642" stroke-width="3" />
+    <rect x="40" y="24" width="12" height="16" rx="2" fill="none" stroke="#2b3642" stroke-width="3" stroke-dasharray="4 3" />
+  </g>
+</svg>

@@ -6,6 +6,8 @@ A FreeCAD workbench for enhanced Carbide 3D Shapeoko CNC integration, bringing a
 ![FreeCAD Compatibility](https://img.shields.io/badge/FreeCAD-1.0%2B-orange)
 ![License](https://img.shields.io/badge/license-LGPL--2.1--or--later-green)
 
+**Documentation:** https://joshuaadrian.github.io/freeshapeoko/ (install, quick start, and a reference for every tool; the source is in [`docs/`](docs/index.html)).
+
 ## 🎯 Overview
 
 FreeShapeoko extends FreeCAD's powerful CAM capabilities with Shapeoko-specific features:

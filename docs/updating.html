@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Updating - FreeShapeoko</title>
+<meta name="description" content="FreeShapeoko: a FreeCAD workbench for Carbide 3D Shapeoko machines. Install, quick start and reference.">
+<link rel="icon" href="assets/icons/FreeShapeoko.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="brand" href="index.html"><img src="assets/icons/FreeShapeoko.svg" alt="" width="32" height="32"><span>FreeShapeoko</span></a>
+  <input type="checkbox" id="navtoggle" class="navtoggle" aria-label="Toggle menu">
+  <label for="navtoggle" class="burger" aria-hidden="true">Menu</label>
+  <nav class="main" aria-label="Main">
+<a href="index.html">Home</a>
+<a href="install.html">Install</a>
+<a href="updating.html" aria-current="page">Updating</a>
+<a href="quick-start.html">Quick start</a>
+<a href="reference.html">Reference</a>
+<a href="troubleshooting.html">Troubleshooting</a>
+<a href="contributing.html">Contributing</a>
+  </nav>
+</header>
+<div class="wrap ">
+
+<main id="main">
+<h1>Updating</h1>
+<p class="lead">The built-in updater follows main only. It checks quietly and never pops up.</p>
+
+<p>Update from inside FreeCAD with <strong>Check for Updates...</strong> (the last button on the FreeShapeoko toolbar, also in the FreeShapeoko menu).
+The updater <strong>only follows <code>main</code></strong>: it never moves you to another branch.</p>
+<figure><img src="assets/screens/dialog-updates.png" alt="The Check for Updates dialog (real window; here it shows the not-a-git-checkout state of the demo profile)." style="max-width:680px"><figcaption>The Check for Updates dialog (real window; here it shows the not-a-git-checkout state of the demo profile).</figcaption></figure>
+<h2>What the dialog shows</h2>
+<ul>
+<li>The version (for example <code>0.1.0 (main @ abc1234)</code>), the branch and commit you are on, how many commits on <code>main</code> you are behind, and the subjects of the incoming commits.</li>
+<li><strong>Update Now</strong> fast-forwards <code>main</code> (<code>git merge --ff-only</code>), then offers <strong>Restart FreeCAD Now</strong>. Restart so the new code loads.</li>
+</ul>
+<h2>Background check</h2>
+<p>When the workbench opens, and every 4 hours, FreeShapeoko quietly checks GitHub. If <code>main</code> has new commits and this copy can take them, the button gets a <strong>red dot</strong> and reads "Update available (N new)". There are no popups. Turn it off with <em>FreeShapeoko &rarr; Check for Updates Automatically</em>.</p>
+<h2>Special cases</h2>
+<ul>
+<li><strong>Local changes.</strong> You are warned and can stash them first (restore later with <code>git stash pop</code>).</li>
+<li><strong>On another branch.</strong> If that branch is already contained in <code>main</code>, the dialog offers to switch to <code>main</code> and pull. If it still has unmerged work, it leaves your files alone and says updates resume once that work is merged.</li>
+<li><strong>New packages.</strong> Python packages are installed with <code>pip --user</code> only if <code>requirements.txt</code> changed.</li>
+<li><strong>Zip or Addon Manager copy (no git).</strong> The dialog can download the GitHub zip of <code>main</code>; your current files are first backed up to <code>FreeShapeoko-backups</code> in FreeCAD's user folder. Or it opens the Addon Manager.</li>
+<li><strong>Requirements.</strong> <code>git</code> and GitHub access from this computer (for example your SSH key). The repository is private, so this must be an account with access.</li>
+</ul>
+<p><em>FreeShapeoko &rarr; About FreeShapeoko...</em> shows the version and branch.</p>
+<h2>Doing it by hand</h2>
+<pre><code>cd ~/Library/Application\ Support/FreeCAD/v1-1/Mod/FreeShapeoko   # or wherever your clone is
+git checkout main
+git pull --ff-only</code></pre>
+<p>Then restart FreeCAD.</p>
+
+</main>
+</div>
+<footer>
+  <p>FreeShapeoko is open source (LGPL-2.1-or-later). Source: <a href="https://github.com/joshuaadrian/freeshapeoko">github.com/joshuaadrian/freeshapeoko</a>.
+  Screenshots on this site are taken from the add-on's own windows (offscreen render of the real dialogs on a demo job).</p>
+</footer>
+</body>
+</html>

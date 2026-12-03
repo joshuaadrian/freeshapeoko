@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulate and collisions - FreeShapeoko</title>
+<meta name="description" content="FreeShapeoko: a FreeCAD workbench for Carbide 3D Shapeoko machines. Install, quick start and reference.">
+<link rel="icon" href="assets/icons/FreeShapeoko.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="brand" href="index.html"><img src="assets/icons/FreeShapeoko.svg" alt="" width="32" height="32"><span>FreeShapeoko</span></a>
+  <input type="checkbox" id="navtoggle" class="navtoggle" aria-label="Toggle menu">
+  <label for="navtoggle" class="burger" aria-hidden="true">Menu</label>
+  <nav class="main" aria-label="Main">
+<a href="index.html">Home</a>
+<a href="install.html">Install</a>
+<a href="updating.html">Updating</a>
+<a href="quick-start.html">Quick start</a>
+<a href="reference.html" aria-current="page">Reference</a>
+<a href="troubleshooting.html">Troubleshooting</a>
+<a href="contributing.html">Contributing</a>
+  </nav>
+</header>
+<div class="wrap with-side">
+<nav class="side" aria-label="Reference pages"><ul><li><a href="reference.html">All reference pages</a></li><li><a href="ref-draw-edit.html">Draw, Edit and Select</a></li><li><a href="ref-toolpaths.html">Toolpaths and wizards</a></li><li><a href="ref-text-trace-import.html">Text on Path, Trace Image, imports</a></li><li><a href="ref-two-sided-rotary.html">Two-sided jobs and rotary</a></li><li><a href="ref-simulate.html" aria-current="page">Simulate and collisions</a></li><li><a href="ref-tools-sharing.html">Tool library, wear and sharing</a></li><li><a href="ref-export.html">Setup sheet, Export to Carbide Motion</a></li><li><a href="ref-machine.html">Shapeoko Control and machine profiles</a></li></ul></nav>
+<main id="main">
+<h1>Simulate and collisions</h1>
+<p class="lead">The 3D cut preview, run-time estimate, and collision, gouge and chipload checks.</p>
+
+<div class="tablewrap"><table class="cmds"><thead><tr><th></th><th>Command</th><th>What it does (its tooltip)</th></tr></thead><tbody><tr><td class="icocell"><img class="ico" src="assets/icons/Simulate.svg" alt="" width="28" height="28"></td><th scope="row">Simulate Toolpaths</th><td>Preview the cut in 3D: wood-like stock, per-toolpath show / hide, step highlighting and a run-time estimate</td></tr></tbody></table></div>
+<p>Opens a docked panel and cuts a wood-coloured stock in the 3D view as the toolpaths play. The colour and grain follow the job's material.</p>
+<ul>
+<li><strong>Toolpath list:</strong> tick or untick each toolpath to show or hide it (the picture and the time follow). Click one to jump to where it starts. The toolpath being cut is highlighted along with the current move and the bit.</li>
+<li><strong>Controls:</strong> play / pause, step one move back or forward, previous / next toolpath, a scrub bar, and 1&times; to 1000&times; speed.</li>
+<li><strong>Time:</strong> an <strong>estimated run time per toolpath</strong> and the <strong>total</strong>: cut moves at their feed rates, rapids at a configurable speed, dwells, plus an allowance for each bit change and spin-up. Acceleration is not modelled, so real runs take longer.</li>
+<li><strong>Model:</strong> flat, ball and V-bits are modelled as a height-map (no undercuts). The collet and holder are not modelled.</li>
+<li><strong>FreeCAD simulator...</strong> in the panel opens FreeCAD's own G-code-exact CAM simulator.</li>
+</ul>
+<div class="tablewrap"><figure><img src="assets/screens/simulate-panel.png" alt="The Simulate panel (the 3D stock is drawn in FreeCAD&#x27;s 3D view, not in this panel)" style="max-width:460px"><figcaption>The Simulate panel (the 3D stock is drawn in FreeCAD&#x27;s 3D view, not in this panel)</figcaption></figure></div>
+<h2>Collision and gouge checks</h2>
+<p>They run with the simulation and list each problem; click one to jump to it (red dots mark it in the 3D view):</p>
+<ul>
+<li>rapids through uncut stock, or skimming too low over it;</li>
+<li>cuts deeper than the bit's flutes;</li>
+<li>the shank in material;</li>
+<li>cuts below the stock bottom.</li>
+</ul>
+<p>The same checks warn when you <strong>Post</strong>, and when a G-code file is loaded in Shapeoko Control (the bits and stock come from the job when the cuts fit inside it). Safe clearance and bottom tolerance are settable.</p>
+<h2>Chipload check</h2>
+<p>Lists tool controllers whose feed (or plunge) is far from the feeds-and-speeds table for the job's material, router and bit. It is also a Post warning. Feeds are advice from Carbide 3D's charts, not a guarantee; adjust to your machine.</p>
+<h2>Feed options in Post Settings</h2>
+<ul>
+<li><strong>Adaptive feed by load</strong>: feeds follow how much of the bit is in material, slower in full slots and faster in light passes and air, using Simulate's stock model. Simulate's run time uses the same feeds.</li>
+<li><strong>Adaptive corner feed</strong> (off by default, like Carbide Create Pro): slows the feed to a set % for a set distance before and after corners sharper than an angle, and around arcs tighter than a radius.</li>
+</ul>
+
+</main>
+</div>
+<footer>
+  <p>FreeShapeoko is open source (LGPL-2.1-or-later). Source: <a href="https://github.com/joshuaadrian/freeshapeoko">github.com/joshuaadrian/freeshapeoko</a>.
+  Screenshots on this site are taken from the add-on's own windows (offscreen render of the real dialogs on a demo job).</p>
+</footer>
+</body>
+</html>

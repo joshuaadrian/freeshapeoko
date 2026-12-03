@@ -1,0 +1,60 @@
+:root{--bg:#fff;--fg:#1d2733;--muted:#5b6876;--accent:#1f5fbf;--accent-fg:#fff;--line:#d9dfe7;--code:#f2f5f9;--note:#eef5ff;--warn:#fff6e5;--warnline:#e0a100}
+@media (prefers-color-scheme:dark){:root{--bg:#14181d;--fg:#e4e9ef;--muted:#9aa7b5;--accent:#7fb0ff;--accent-fg:#0b1118;--line:#2b333c;--code:#1d242c;--note:#18253a;--warn:#2e2610;--warnline:#c79a1c}}
+*{box-sizing:border-box}
+html{font-size:100%;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:system-ui,sans-serif;line-height:1.6}
+a{color:var(--accent)}
+.skip{position:absolute;left:-999px}.skip:focus{left:8px;top:8px;background:var(--bg);padding:8px;z-index:10}
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;padding:10px 20px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:5}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:1.15rem;color:var(--fg);text-decoration:none}
+nav.main{display:flex;flex-wrap:wrap;gap:4px 14px}
+nav.main a{padding:4px 8px;border-radius:6px;text-decoration:none;color:var(--fg)}
+nav.main a:hover{background:var(--code)}
+nav.main a[aria-current=page]{background:var(--accent);color:var(--accent-fg)}
+.navtoggle,.burger{display:none}
+.wrap{max-width:62rem;margin:0 auto;padding:20px}
+.wrap.with-side{display:grid;grid-template-columns:15rem minmax(0,1fr);gap:28px;max-width:78rem}
+nav.side{position:sticky;top:70px;align-self:start;font-size:.93rem}
+nav.side ul{list-style:none;margin:0;padding:0;border-left:2px solid var(--line)}
+nav.side a{display:block;padding:5px 12px;text-decoration:none;color:var(--muted)}
+nav.side a[aria-current=page]{color:var(--fg);font-weight:700;border-left:2px solid var(--accent);margin-left:-2px}
+main{min-width:0}
+h1{font-size:2rem;line-height:1.25;margin:.2em 0 .4em}
+h2{margin-top:2.2em;padding-top:.4em;border-top:1px solid var(--line);font-size:1.45rem}
+h3{margin-top:1.6em;font-size:1.15rem}
+.lead{font-size:1.15rem;color:var(--muted)}
+code,pre,kbd{font-family:monospace;font-size:.92em}
+code,kbd{background:var(--code);padding:.1em .35em;border-radius:4px}
+kbd{border:1px solid var(--line)}
+pre{background:var(--code);padding:12px 14px;border-radius:8px;overflow-x:auto;border:1px solid var(--line)}
+pre code{background:none;padding:0}
+figure{margin:1.2em 0}
+figure img{max-width:100%;height:auto;border:1px solid var(--line);border-radius:8px;background:#fff}
+figcaption{font-size:.9rem;color:var(--muted);margin-top:6px}
+.ico{vertical-align:middle}
+table{border-collapse:collapse;width:100%;margin:1em 0;font-size:.95rem}
+th,td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+thead th{background:var(--code)}
+table.cmds th[scope=row]{white-space:nowrap;font-weight:600}
+td.icocell{width:40px;padding-right:0}
+.tablewrap{overflow-x:auto}
+.note,.warn{padding:10px 14px;border-radius:8px;border-left:4px solid var(--accent);background:var(--note);margin:1.2em 0}
+.warn{border-left-color:var(--warnline);background:var(--warn)}
+.note>:first-child,.warn>:first-child{margin-top:0}.note>:last-child,.warn>:last-child{margin-bottom:0}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(15rem,1fr));gap:14px;margin:1.2em 0}
+.card{border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.card h3{margin:.2em 0 .4em}
+ol.steps{padding-left:1.4rem}ol.steps>li{margin:.6em 0}
+footer{max-width:62rem;margin:30px auto;padding:20px;border-top:1px solid var(--line);color:var(--muted);font-size:.9rem}
+@media (max-width:820px){
+ .wrap.with-side{display:block}
+ nav.side{position:static;margin-bottom:20px}
+ nav.side ul{border-left:0;display:flex;flex-wrap:wrap;gap:4px 12px}
+ nav.side a{padding:3px 8px;border:1px solid var(--line);border-radius:14px}
+ nav.side a[aria-current=page]{margin-left:0;border:1px solid var(--accent)}
+ .burger{display:inline-block;margin-left:auto;padding:6px 12px;border:1px solid var(--line);border-radius:8px;cursor:pointer}
+ nav.main{display:none;width:100%;flex-direction:column}
+ .navtoggle:checked~nav.main{display:flex}
+ h1{font-size:1.65rem}
+ table.cmds th[scope=row]{white-space:normal}
+}

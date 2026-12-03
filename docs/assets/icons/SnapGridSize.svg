@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>FreeShapeoko SnapGridSize</title>
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="12" cy="10" r="2.6" fill="#7b8794" />
+    <circle cx="12" cy="30" r="2.6" fill="#7b8794" />
+    <circle cx="32" cy="10" r="2.6" fill="#7b8794" />
+    <circle cx="32" cy="30" r="2.6" fill="#7b8794" />
+    <circle cx="52" cy="10" r="2.6" fill="#7b8794" />
+    <circle cx="52" cy="30" r="2.6" fill="#7b8794" />
+    <polyline points="12,46 52,46" stroke="#4a5cc8" stroke-width="4" fill="none" />
+    <polyline points="18,40 12,46 18,52" stroke="#4a5cc8" stroke-width="5" fill="none" />
+    <polyline points="46,40 52,46 46,52" stroke="#4a5cc8" stroke-width="5" fill="none" />
+  </g>
+</svg>

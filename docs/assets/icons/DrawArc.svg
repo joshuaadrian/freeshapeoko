@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>FreeShapeoko DrawArc</title>
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <path d="M10 40 A22 22 0 0 1 54 40" fill="#d2eef1" stroke="#2b3642" stroke-width="4" />
+    <polyline points="32,40 10,40" fill="none" stroke="#1498a6" stroke-width="3" stroke-dasharray="5 4.5"/>
+    <polyline points="32,40 54,40" fill="none" stroke="#1498a6" stroke-width="3" stroke-dasharray="5 4.5"/>
+    <circle cx="32" cy="40" r="3.6" fill="#1498a6" stroke="#2b3642" stroke-width="3" />
+    <circle cx="10" cy="40" r="3.6" fill="#ffffff" stroke="#2b3642" stroke-width="3" />
+    <circle cx="54" cy="40" r="3.6" fill="#ffffff" stroke="#2b3642" stroke-width="3" />
+  </g>
+</svg>

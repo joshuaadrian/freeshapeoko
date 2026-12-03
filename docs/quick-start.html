@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quick start - FreeShapeoko</title>
+<meta name="description" content="FreeShapeoko: a FreeCAD workbench for Carbide 3D Shapeoko machines. Install, quick start and reference.">
+<link rel="icon" href="assets/icons/FreeShapeoko.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="brand" href="index.html"><img src="assets/icons/FreeShapeoko.svg" alt="" width="32" height="32"><span>FreeShapeoko</span></a>
+  <input type="checkbox" id="navtoggle" class="navtoggle" aria-label="Toggle menu">
+  <label for="navtoggle" class="burger" aria-hidden="true">Menu</label>
+  <nav class="main" aria-label="Main">
+<a href="index.html">Home</a>
+<a href="install.html">Install</a>
+<a href="updating.html">Updating</a>
+<a href="quick-start.html" aria-current="page">Quick start</a>
+<a href="reference.html">Reference</a>
+<a href="troubleshooting.html">Troubleshooting</a>
+<a href="contributing.html">Contributing</a>
+  </nav>
+</header>
+<div class="wrap ">
+
+<main id="main">
+<h1>Quick start</h1>
+<p class="lead">A first project, start to finish, through Export to Carbide Motion.</p>
+
+<p>This walks through one small job: a board with a pocket, cut out, from a blank FreeCAD to a file in Carbide Motion. Cut a test on scrap first.</p>
+<ol class="steps">
+<li><strong>Switch to FreeShapeoko</strong> in the workbench selector and click <strong>Workflow Guide</strong> if you want the step list beside you.</li>
+<li><strong>New Shapeoko Project</strong> (Tools toolbar). Choose the type (2D carving, 3D carving or V-carve/sign), your machine, the stock size, the <strong>material</strong> and the <strong>router or spindle</strong>. Units default to inches (there is a switch). Material and router give each bit sensible feeds and speeds from Carbide 3D's charts, so hardwood is cut slower than softwood.
+<figure><img src="assets/screens/new-project.png" alt="New Shapeoko Project dialog" style="max-width:488px"><figcaption>New Shapeoko Project dialog</figcaption></figure></li>
+<li><strong>Draw.</strong> Set the 3D view to <em>Top</em>. On the Draw toolbar click <strong>Rectangle...</strong>, then click-drag on the stock, or type exact values in the side panel and press <strong>Create</strong>. The shape is left selected.
+<figure><img src="assets/screens/toolbar-draw.png" alt="Draw toolbar"><figcaption>Draw toolbar</figcaption></figure></li>
+<li><strong>Pocket.</strong> With the rectangle selected click <strong>Pocket...</strong> on the Tools toolbar. Pick the bit (for example #201 1/4" square end mill), the depth, stepdown and stepover. Feeds come from your material and router. Click OK.
+<figure><img src="assets/screens/wizard-pocket.png" alt="Pocket wizard" style="max-width:476px"><figcaption>Pocket wizard</figcaption></figure></li>
+<li><strong>Cut out.</strong> Select the shape again and use <strong>Contour (Profile)...</strong>: side Outside, a smaller bit, and, if you want the part held, add tabs afterwards with Path → Dressup → Tag.
+<figure><img src="assets/screens/wizard-contour.png" alt="Contour wizard" style="max-width:490px"><figcaption>Contour wizard</figcaption></figure></li>
+<li><strong>Simulate.</strong> Click <strong>Simulate Toolpaths</strong>. A docked panel cuts a wood-coloured stock in the 3D view as the toolpaths play, lists the estimated time per toolpath, and checks for collisions and gouges. Fix anything it flags.</li>
+<li><strong>Setup Sheet</strong> (optional). Save a printable page with the stock, zero, every bit and the bit-change order to keep by the machine.</li>
+<li><strong>Export to Carbide Motion...</strong> A Save As dialog opens in the folder you used last (Documents the first time) with the name <code>&lt;document&gt;_&lt;job&gt;.nc</code>. Save it anywhere: Dropbox, a USB drive. FreeShapeoko remembers the folder. If Carbide Motion is on this Mac it then asks <em>Open it in Carbide Motion now?</em>; if not, it just says so and you open the file on the machine's computer.</li>
+<li><strong>At the machine.</strong> In Carbide Motion load the file, set your zero as the setup sheet describes (the header comments also say it), and run. Carbide Motion pauses at each <code>M6</code> tool change and asks for the bit named in the comments.</li>
+</ol>
+<div class="note"><p>Prefer to run it from FreeCAD? <a href="ref-machine.html">Shapeoko Control</a> connects over USB, jogs, probes with BitZero, handles BitSetter tool changes and runs the G-code. It is tested only against a fake controller so far; read its safety notes first.</p></div>
+
+</main>
+</div>
+<footer>
+  <p>FreeShapeoko is open source (LGPL-2.1-or-later). Source: <a href="https://github.com/joshuaadrian/freeshapeoko">github.com/joshuaadrian/freeshapeoko</a>.
+  Screenshots on this site are taken from the add-on's own windows (offscreen render of the real dialogs on a demo job).</p>
+</footer>
+</body>
+</html>

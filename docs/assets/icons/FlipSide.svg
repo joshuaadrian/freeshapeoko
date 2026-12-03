@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>FreeShapeoko Flip Side</title>
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <rect x="8" y="26" width="48" height="12" rx="2" fill="#f3e3c4" stroke="#8a6a3a" stroke-width="4" />
+    <path d="M14,20 A20,14 0 0 1 50,20" fill="none" stroke="#4a5cc8" stroke-width="4.5" />
+    <polyline points="44,12 50,20 42,23" fill="none" stroke="#4a5cc8" stroke-width="4.5" />
+    <path d="M50,44 A20,14 0 0 1 14,44" fill="none" stroke="#e0533d" stroke-width="4.5" />
+    <polyline points="20,52 14,44 22,41" fill="none" stroke="#e0533d" stroke-width="4.5" />
+  </g>
+</svg>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>FreeShapeoko Select</title>
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <polygon points="30,24 56,24 56,54 30,54" fill="#d2eef1" stroke="#2b3642" stroke-width="4" stroke-dasharray="7 5" />
+    <polygon points="10,6 10,46 20,36.5 27,52 34,49 27,33.5 41,33.5" fill="#4a5cc8" stroke="#2b3642" stroke-width="3.6" />
+  </g>
+</svg>

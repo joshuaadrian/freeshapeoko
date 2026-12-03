@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>FreeShapeoko FreeShapeoko</title>
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <rect x="4" y="4" width="56" height="56" rx="12" fill="#eaf2fb" stroke="#2b3642" stroke-width="4" />
+    <rect x="11" y="12" width="42" height="9" rx="3" fill="#ffffff" stroke="#2b3642" stroke-width="3.5" />
+    <rect x="26" y="21" width="12" height="8" rx="2" fill="#e8750e" stroke="#2b3642" stroke-width="3" />
+    <rect x="28" y="29" width="8" height="8" rx="1.5" fill="#c7cfd8" stroke="#2b3642" stroke-width="3" />
+    <polyline points="32,37 32,43" fill="none" stroke="#2b3642" stroke-width="3.5" />
+    <path d="M10 53 C18 44 24 58 32 50 C40 42 46 58 54 49" fill="none" stroke="#e8750e" stroke-width="4.5" />
+  </g>
+</svg>
