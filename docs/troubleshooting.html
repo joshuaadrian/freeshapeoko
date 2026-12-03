@@ -23,6 +23,10 @@
 <a href="troubleshooting.html" aria-current="page">Troubleshooting</a>
 <a href="contributing.html">Contributing</a>
   </nav>
+  <nav class="ext" aria-label="Project links">
+    <a href="https://github.com/joshuaadrian/freeshapeoko">GitHub</a>
+    <a href="https://github.com/joshuaadrian/freeshapeoko/issues">Issues</a>
+  </nav>
 </header>
 <div class="wrap ">
 
@@ -55,7 +59,7 @@
 <ul>
 <li><em>Not a git checkout:</em> you installed from the Addon Manager or a zip. Use the zip download in the dialog, or reinstall with git.</li>
 <li><em>Local changes:</em> stash them from the dialog, update, then <code>git stash pop</code>.</li>
-<li><em>Offline or no access:</em> the repository is private, so git needs credentials for your GitHub account.</li>
+<li><em>Offline or cannot reach GitHub:</em> check your internet connection. A public HTTPS clone needs no login. If this copy uses an SSH remote (<code>git@github.com:...</code>), git still needs an SSH key, or switch the remote to HTTPS.</li>
 </ul>
 <h2>Export to Carbide Motion refuses</h2>
 <ul>
@@ -75,7 +79,10 @@
 </main>
 </div>
 <footer>
-  <p>FreeShapeoko is open source (LGPL-2.1-or-later). Source: <a href="https://github.com/joshuaadrian/freeshapeoko">github.com/joshuaadrian/freeshapeoko</a>.
+  <p>FreeShapeoko is open source (LGPL-2.1-or-later).
+  <a href="https://github.com/joshuaadrian/freeshapeoko">Source</a>
+  · <a href="https://github.com/joshuaadrian/freeshapeoko/issues">Issues</a>
+  · <a href="https://joshuaadrian.github.io/freeshapeoko/">Docs</a>.
   Screenshots on this site are taken from the add-on's own windows (offscreen render of the real dialogs on a demo job).</p>
 </footer>
 </body>

@@ -23,32 +23,26 @@
 <a href="troubleshooting.html">Troubleshooting</a>
 <a href="contributing.html">Contributing</a>
   </nav>
+  <nav class="ext" aria-label="Project links">
+    <a href="https://github.com/joshuaadrian/freeshapeoko">GitHub</a>
+    <a href="https://github.com/joshuaadrian/freeshapeoko/issues">Issues</a>
+  </nav>
 </header>
 <div class="wrap ">
 
 <main id="main">
 <h1>Install</h1>
-<p class="lead">FreeCAD 1.1, then the Addon Manager, a git clone, or a symlink.</p>
+<p class="lead">FreeCAD 1.1, then a git clone, a ZIP download, or the Addon Manager. The repository is public.</p>
 
 <h2>Requirements</h2>
 <ul>
 <li><strong>FreeCAD 1.1</strong> (developed and tested on 1.1.4). FreeCAD 1.1 is needed because the add-on uses its CAM module and its post-processor search path; earlier versions are not supported.</li>
 <li>macOS, Windows or Linux. The add-on is plain Python and bundles what it needs. The ordinary install steps below are enough for everything except the two extras here.</li>
 <li><strong>Optional extras</strong> (install into FreeCAD's Python with <code>pip --user</code>): <code>pyserial</code> for Shapeoko Control (the machine panel), and <code>opencamlib</code> for Waterline in the 3D Finish wizard (without it, a model-aware fallback is used). <code>numpy</code> comes with FreeCAD and is used by nesting and Simulate.</li>
-<li><strong>git</strong> if you want the built-in updater to work (see <a href="updating.html">Updating</a>).</li>
+<li><strong>git</strong> if you install with a clone (Method 1 or 4), so the <a href="updating.html">built-in updater</a> can fast-forward <code>main</code>. ZIP and Addon Manager installs do not need git; they update from the public zip of <code>main</code>.</li>
 </ul>
-<div class="note"><p>The GitHub repository is currently <strong>private</strong>. Cloning, and the updater, need a GitHub login on that computer (for example an SSH key). The Addon Manager route will not work for a private repository.</p></div>
-
-<h2>Method 1: Addon Manager</h2>
-<ol class="steps">
-<li>In FreeCAD choose <strong>Tools &rarr; Addon Manager</strong>.</li>
-<li>Open <strong>Configure</strong> (the gear icon) and add the custom repository <code>https://github.com/joshuaadrian/freeshapeoko</code>.</li>
-<li>Search for <strong>FreeShapeoko</strong>, click <strong>Install</strong>, then restart FreeCAD.</li>
-</ol>
-<p>An Addon Manager copy has no <code>.git</code> folder, so the updater can only download the zip of <code>main</code> for it.</p>
-
-<h2>Method 2: git clone into the Mod folder</h2>
-<p>Clone the repository into FreeCAD's <code>Mod</code> folder, in a folder called <code>FreeShapeoko</code>.</p>
+<h2>Method 1: git clone into the Mod folder</h2>
+<p>Clone the public repository into FreeCAD's <code>Mod</code> folder, in a folder called <code>FreeShapeoko</code>. No GitHub login is needed.</p>
 <h3>macOS</h3>
 <pre><code>cd ~/Library/Application\ Support/FreeCAD/v1-1/Mod
 git clone https://github.com/joshuaadrian/freeshapeoko.git FreeShapeoko</code></pre>
@@ -57,11 +51,31 @@ git clone https://github.com/joshuaadrian/freeshapeoko.git FreeShapeoko</code></
 <pre><code>cd %APPDATA%\FreeCAD\v1-1\Mod
 git clone https://github.com/joshuaadrian/freeshapeoko.git FreeShapeoko</code></pre>
 <h3>Linux</h3>
-<pre><code>cd ~/.local/share/FreeCAD/Mod
+<pre><code>cd ~/.local/share/FreeCAD/v1-1/Mod
 git clone https://github.com/joshuaadrian/freeshapeoko.git FreeShapeoko</code></pre>
-<p>On some installs the folder is <code>~/.local/share/FreeCAD/v1-1/Mod</code> or <code>~/.FreeCAD/Mod</code>; use the one <code>App.getUserAppDataDir()</code> shows. Restart FreeCAD after cloning.</p>
+<p>On some installs the folder is <code>~/.local/share/FreeCAD/Mod</code> or <code>~/.FreeCAD/Mod</code>; use the one <code>App.getUserAppDataDir()</code> shows. Restart FreeCAD after cloning.</p>
+<p>A git checkout is the install the <a href="updating.html">built-in updater</a> can fast-forward. HTTPS clones work without credentials now that the repository is public.</p>
 
-<h2>Method 3: keep the clone elsewhere and symlink it</h2>
+<h2>Method 2: Download ZIP</h2>
+<ol class="steps">
+<li>Download <a href="https://github.com/joshuaadrian/freeshapeoko/archive/refs/heads/main.zip">https://github.com/joshuaadrian/freeshapeoko/archive/refs/heads/main.zip</a>.</li>
+<li>Unzip it. GitHub names the folder <code>freeshapeoko-main</code>.</li>
+<li>Rename that folder to <code>FreeShapeoko</code> and move it into the <code>Mod</code> folder for your system (the same paths as in Method 1).</li>
+<li>Restart FreeCAD.</li>
+</ol>
+<p>A ZIP install has no <code>.git</code> folder, so the updater can only download a fresh zip of <code>main</code> for it (it backs up your current files first).</p>
+
+<h2>Method 3: Addon Manager, custom repository</h2>
+<p>FreeShapeoko is not yet in the official Addon Manager catalogue, so you add the public repository yourself. In FreeCAD 1.1 the wording is as follows:</p>
+<ol class="steps">
+<li>Open <strong>Edit &rarr; Preferences</strong> and select <strong>Addon Manager</strong>.</li>
+<li>Under <strong>Custom repositories</strong>, click the add button. The dialog is titled <strong>Custom Repository</strong>.</li>
+<li>Set <strong>Repository URL</strong> to <code>https://github.com/joshuaadrian/freeshapeoko</code> and <strong>Branch</strong> to <code>main</code>, then click OK and close Preferences.</li>
+<li>Choose <strong>Tools &rarr; Addon Manager</strong>, search for <strong>FreeShapeoko</strong>, click <strong>Install</strong>, then restart FreeCAD.</li>
+</ol>
+<p>An Addon Manager copy also has no <code>.git</code> folder, so the updater uses the zip of <code>main</code>, the same as Method 2. (The gear icon in the Addon Manager window itself does not open these preferences in FreeCAD 1.1; that is why the steps start in <em>Edit &rarr; Preferences</em>.)</p>
+
+<h2>Method 4: keep the clone elsewhere and symlink it</h2>
 <p>This is handy if you keep your projects in one place, or work on the add-on itself. Clone anywhere, then link that folder into <code>Mod</code> under the name <code>FreeShapeoko</code>:</p>
 <pre><code># macOS / Linux
 git clone https://github.com/joshuaadrian/freeshapeoko.git ~/Sites/freeshapeoko
@@ -87,7 +101,10 @@ mklink /D "%APPDATA%\FreeCAD\v1-1\Mod\FreeShapeoko" C:\path\to\freeshapeoko</cod
 </main>
 </div>
 <footer>
-  <p>FreeShapeoko is open source (LGPL-2.1-or-later). Source: <a href="https://github.com/joshuaadrian/freeshapeoko">github.com/joshuaadrian/freeshapeoko</a>.
+  <p>FreeShapeoko is open source (LGPL-2.1-or-later).
+  <a href="https://github.com/joshuaadrian/freeshapeoko">Source</a>
+  · <a href="https://github.com/joshuaadrian/freeshapeoko/issues">Issues</a>
+  · <a href="https://joshuaadrian.github.io/freeshapeoko/">Docs</a>.
   Screenshots on this site are taken from the add-on's own windows (offscreen render of the real dialogs on a demo job).</p>
 </footer>
 </body>

@@ -3,10 +3,15 @@
 A FreeCAD workbench for enhanced Carbide 3D Shapeoko CNC integration, bringing a workflow closer to Carbide Create Pro directly into FreeCAD.
 
 ![FreeShapeoko Version](https://img.shields.io/badge/version-0.1.0-blue)
-![FreeCAD Compatibility](https://img.shields.io/badge/FreeCAD-1.0%2B-orange)
+![FreeCAD Compatibility](https://img.shields.io/badge/FreeCAD-1.1-orange)
 ![License](https://img.shields.io/badge/license-LGPL--2.1--or--later-green)
+[![Docs](https://img.shields.io/badge/docs-GitHub%20Pages-blue)](https://joshuaadrian.github.io/freeshapeoko/)
 
 **Documentation:** https://joshuaadrian.github.io/freeshapeoko/ (install, quick start, and a reference for every tool; the source is in [`docs/`](docs/index.html)).
+
+- **Repository:** https://github.com/joshuaadrian/freeshapeoko
+- **Issues (bug reports):** https://github.com/joshuaadrian/freeshapeoko/issues
+
 
 ## 🎯 Overview
 
@@ -147,7 +152,7 @@ All tools include complete geometry, ball radius for 3D operations, and FreeCAD 
 - **Export to Carbide Motion...** (Tools toolbar): saves one `.nc` file with all the job's toolpaths in order, ready for Carbide Motion: a header with the job, stock and zero, a comment for each toolpath and its bit, and M6 tool changes so Carbide Motion asks for each bit. Save it anywhere (Dropbox, a USB stick) to carry to the machine's computer; FreeShapeoko remembers the folder. If Carbide Motion is on this Mac it offers to open the file there.
 - **Nest Parts...** (Edit toolbar): packs the selected parts onto the stock with a gap between parts, a margin and a rotation step, biggest first. **True shape** (default) follows each part's outline, so parts tuck into each other's notches and holes; **Bounding box** packs their boxes. Parts that don't fit are listed. Toolpaths made from the parts move and turn with them (Rotate does the same).
 - **Simulate** (Carbide Create Pro's Simulate view): opens a docked panel and cuts a wood-coloured stock (colour and grain follow the job's material) in the 3D view as the toolpaths play. Tick or untick each toolpath to show or hide it (the picture and the time follow), click one to jump to where it starts, and the toolpath being cut is highlighted along with the current move and the bit. Play / pause, step one move back or forward, previous / next toolpath, a scrub bar and 1x-1000x speed. The list shows an **estimated run time per toolpath** and the **total** (cut moves at their feed rates, rapids at a configurable speed, dwells, plus an allowance for each bit change and spin-up). Flat, ball and V-bits are modelled as a height-map (no undercuts); acceleration is not, so real runs take longer. **Collision and gouge checks** run with the simulation and list each problem (click to jump to it; red dots mark it in the 3D view): rapids through uncut stock or skimming too low over it, cuts deeper than the bit's flutes, the shank in material, cuts below the stock bottom. The same checks warn when you Post and when a G-code file is loaded in Shapeoko Control (bits and stock come from the job when the cuts fit inside it). Safe clearance and bottom tolerance are settable; a **chipload check** also lists tool controllers whose feed (or plunge) is far from the feeds-and-speeds table for the job's material, router and bit (also a Post warning); the collet / holder is not modelled. **FreeCAD simulator...** in the panel still opens FreeCAD's own, G-code-exact CAM simulator.
-- **Check for Updates** (last button on the FreeShapeoko toolbar, also in the FreeShapeoko menu): updates the add-on from inside FreeCAD, always from `main`. The dialog shows the version (e.g. `0.1.0 (main @ abc1234)`), the branch and commit you're on, how many commits on main you're behind and the incoming commit subjects. **Update Now** fast-forwards `main` (`git merge --ff-only`) and offers **Restart FreeCAD Now**. Local changes? You're warned and can stash them first (restore with `git stash pop`). If you're on another branch that is already included in main, the dialog offers to switch to main and pull; if that branch still has unmerged work, it leaves the files alone and says updates resume once the work is merged into main. FreeShapeoko also checks quietly when the workbench opens and every 4 hours: when new commits exist on main and this copy can take them, the button's icon gets a **red dot** and reads "Update available (N new)" - no popups. Turn that off with FreeShapeoko ▸ **Check for Updates Automatically**. New packages are installed with `pip install --user` only if `requirements.txt` changed. For a zip / Addon Manager copy without git, the dialog can download the GitHub zip of main (current files are backed up to `FreeShapeoko-backups` in FreeCAD's user folder first) or open the Addon Manager. Requires `git` and GitHub access from this computer (e.g. your SSH key); FreeShapeoko ▸ About FreeShapeoko... shows the version and branch.
+- **Check for Updates** (last button on the FreeShapeoko toolbar, also in the FreeShapeoko menu): updates the add-on from inside FreeCAD, always from `main`. The dialog shows the version (e.g. `0.1.0 (main @ abc1234)`), the branch and commit you're on, how many commits on main you're behind and the incoming commit subjects. **Update Now** fast-forwards `main` (`git merge --ff-only`) and offers **Restart FreeCAD Now**. Local changes? You're warned and can stash them first (restore with `git stash pop`). If you're on another branch that is already included in main, the dialog offers to switch to main and pull; if that branch still has unmerged work, it leaves the files alone and says updates resume once the work is merged into main. FreeShapeoko also checks quietly when the workbench opens and every 4 hours: when new commits exist on main and this copy can take them, the button's icon gets a **red dot** and reads "Update available (N new)" - no popups. Turn that off with FreeShapeoko ▸ **Check for Updates Automatically**. New packages are installed with `pip install --user` only if `requirements.txt` changed. For a zip / Addon Manager copy without git, the dialog can download the GitHub zip of main (current files are backed up to `FreeShapeoko-backups` in FreeCAD's user folder first) or open the Addon Manager. The repository is public, so an HTTPS clone and the zip download work without a GitHub login (the updater talks to `origin/main` and does not store credentials). If you cloned with SSH, git still needs an SSH key, or switch the remote to HTTPS. FreeShapeoko ▸ About FreeShapeoko... shows the version and branch.
 
 ### Coming Soon
 
@@ -157,39 +162,53 @@ Next: testing on real Shapeoko machines and fixing what that turns up.
 
 ## 📦 Installation
 
-### Method 1: FreeCAD Addon Manager (Recommended when available)
+The repository is [public](https://github.com/joshuaadrian/freeshapeoko). You need [FreeCAD 1.1](https://www.freecad.org/downloads.php) (developed and tested on 1.1.4). More detail, including the symlink approach and first launch, is in the [install guide](https://joshuaadrian.github.io/freeshapeoko/install.html).
 
-1. Open FreeCAD
-2. Go to **Tools → Addon Manager**
-3. Click **Configure** (gear icon)
-4. Add custom repository: `https://github.com/joshuaadrian/freeshapeoko`
-5. Search for "FreeShapeoko"
-6. Click **Install**
-7. Restart FreeCAD
+### Method 1: git clone into the Mod folder
 
-### Method 2: Manual Installation
-
-#### Windows
-```bash
-cd %APPDATA%\FreeCAD\Mod
-git clone https://github.com/joshuaadrian/freeshapeoko.git FreeShapeoko
-```
+Clone into a folder named `FreeShapeoko`. No GitHub login is needed over HTTPS.
 
 #### macOS
 ```bash
-cd ~/Library/Application\ Support/FreeCAD/Mod
+cd ~/Library/Application\ Support/FreeCAD/v1-1/Mod
+git clone https://github.com/joshuaadrian/freeshapeoko.git FreeShapeoko
+```
+
+FreeCAD 1.1 uses the versioned folder `v1-1`. If your `Mod` folder is elsewhere, in FreeCAD's Python console `App.getUserAppDataDir()` prints the user folder that holds it.
+
+#### Windows
+```bash
+cd %APPDATA%\FreeCAD\v1-1\Mod
 git clone https://github.com/joshuaadrian/freeshapeoko.git FreeShapeoko
 ```
 
 #### Linux
 ```bash
-cd ~/.local/share/FreeCAD/Mod
-# or
-cd ~/.FreeCAD/Mod
+cd ~/.local/share/FreeCAD/v1-1/Mod
 git clone https://github.com/joshuaadrian/freeshapeoko.git FreeShapeoko
 ```
 
-After installation, restart FreeCAD. The FreeShapeoko workbench will appear in the workbench selector.
+On some installs the folder is `~/.local/share/FreeCAD/Mod` or `~/.FreeCAD/Mod`; use the one `App.getUserAppDataDir()` shows. Restart FreeCAD after cloning.
+
+### Method 2: Download ZIP
+
+1. Download https://github.com/joshuaadrian/freeshapeoko/archive/refs/heads/main.zip
+2. Unzip it. GitHub names the folder `freeshapeoko-main`.
+3. Rename that folder to `FreeShapeoko` and move it into the `Mod` folder for your system (the same paths as in Method 1).
+4. Restart FreeCAD.
+
+A ZIP install has no `.git` folder, so the built-in updater can only download a fresh zip of `main` (it backs up your current files first).
+
+### Method 3: FreeCAD Addon Manager (custom repository)
+
+FreeShapeoko is not yet in the official Addon Manager catalogue, so you add the public repository yourself. In FreeCAD 1.1 the wording is as follows:
+
+1. Open **Edit → Preferences** and select **Addon Manager**.
+2. Under **Custom repositories**, click the add button. The dialog is titled **Custom Repository**.
+3. Set **Repository URL** to `https://github.com/joshuaadrian/freeshapeoko` and **Branch** to `main`, then click OK and close Preferences.
+4. Choose **Tools → Addon Manager**, search for "FreeShapeoko", click **Install**, then restart FreeCAD.
+
+(The gear icon in the Addon Manager window itself does not open these preferences in FreeCAD 1.1.)
 
 ## 🚀 Quick Start
 
@@ -382,7 +401,7 @@ Contributions are welcome! Areas where help is needed:
 
 ## 📋 Requirements
 
-- **FreeCAD**: 1.0 or later (tested with Path workbench)
+- **FreeCAD**: 1.1 (developed and tested on 1.1.4; earlier versions are not supported)
 - **Python**: 3.9+ (included with FreeCAD)
 - **Shapeoko CNC**: Any GRBL-based Carbide 3D Shapeoko or Nomad
 - **G-code Sender**: Carbide Motion, gSender, CNCjs, or any GRBL-compatible sender
@@ -419,6 +438,8 @@ See [LICENSE](LICENSE) for full terms.
 
 ## 🔗 Resources
 
+- **FreeShapeoko docs**: https://joshuaadrian.github.io/freeshapeoko/
+- **Repository**: https://github.com/joshuaadrian/freeshapeoko
 - **FreeCAD**: https://www.freecad.org/
 - **Carbide 3D**: https://carbide3d.com/
 - **Carbide Motion**: https://carbide3d.com/carbidemotion/
@@ -427,8 +448,9 @@ See [LICENSE](LICENSE) for full terms.
 
 ## 📞 Support
 
+- **Documentation**: https://joshuaadrian.github.io/freeshapeoko/
+- **Repository**: https://github.com/joshuaadrian/freeshapeoko
 - **Issues**: Report bugs and request features on [GitHub Issues](https://github.com/joshuaadrian/freeshapeoko/issues)
-- **Discussions**: Ask questions on [GitHub Discussions](https://github.com/joshuaadrian/freeshapeoko/discussions)
 - **FreeCAD Forum**: Visit the [FreeCAD Forum Path section](https://forum.freecad.org/viewforum.php?f=15)
 
 ---

@@ -12,6 +12,9 @@ nav.main a{padding:4px 8px;border-radius:6px;text-decoration:none;color:var(--fg
 nav.main a:hover{background:var(--code)}
 nav.main a[aria-current=page]{background:var(--accent);color:var(--accent-fg)}
 .navtoggle,.burger{display:none}
+nav.ext{display:flex;gap:12px;margin-left:auto;font-size:.93rem}
+nav.ext a{color:var(--muted);text-decoration:none}
+nav.ext a:hover{color:var(--accent)}
 .wrap{max-width:62rem;margin:0 auto;padding:20px}
 .wrap.with-side{display:grid;grid-template-columns:15rem minmax(0,1fr);gap:28px;max-width:78rem}
 nav.side{position:sticky;top:70px;align-self:start;font-size:.93rem}
@@ -55,6 +58,9 @@ footer{max-width:62rem;margin:30px auto;padding:20px;border-top:1px solid var(--
  .burger{display:inline-block;margin-left:auto;padding:6px 12px;border:1px solid var(--line);border-radius:8px;cursor:pointer}
  nav.main{display:none;width:100%;flex-direction:column}
  .navtoggle:checked~nav.main{display:flex}
+ nav.ext{order:1;margin-left:0}
+ .burger{order:2}
+ nav.main{order:3}
  h1{font-size:1.65rem}
  table.cmds th[scope=row]{white-space:normal}
 }
