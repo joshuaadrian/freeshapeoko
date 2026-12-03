@@ -617,17 +617,20 @@ class TraceImageCommand(_Base):
 
 class TextureCommand(_Base):
     menu = "Texture..."
-    tip = "Decorative texture: rows of short ball-nose scoops across the selected area (like Carbide Create " \
-          "Pro's Texture toolpath)"
+    tip = "Decorative texture across the selected area: hand-tooled scoops or wavy grooves, with a ball-end " \
+          "or V-bit (like Carbide Create Pro's Texture toolpath)"
     icon = "Texture.svg"
 
     def run(self, job, sel):
-        d = WizardDialog(self.menu, "Covers the selected closed shapes with rows of short scoops (hand-tooled "
-                         "look). The bit stays inside the outline. Change the seed for a different pattern.", job)
-        d.add_tool("bit", "Ball-end bit:", ("BallEnd", "EndMill"), "101", primary=True)
-        d.add_len("depth", "Depth:", 1.0, "Deepest point of a scoop", minimum=0.01)
-        d.add_len("spacing", "Row spacing:", 2.5, "Distance between rows of scoops", minimum=0.1)
-        d.add_len("stroke", "Scoop length:", 12.0, minimum=0.5)
+        d = WizardDialog(self.menu, "Covers the selected closed shapes with a decorative texture: rows of short "
+                         "scoops (hand-tooled look) or continuous wavy grooves. The bit stays inside the outline. "
+                         "Change the seed for a different pattern.", job)
+        d.add_combo("pattern", "Pattern:", [("Scoops (hand-tooled)", "scoops"), ("Waves (wavy grooves)", "waves")])
+        d.add_tool("bit", "Bit:", ("BallEnd", "EndMill", "VBit"), "101", primary=True)
+        d.add_len("depth", "Depth:", 1.0, "Deepest point of a scoop or groove", minimum=0.01)
+        d.add_len("spacing", "Row spacing:", 2.5, "Distance between rows", minimum=0.1)
+        d.add_len("stroke", "Scoop length / wavelength:", 12.0,
+                  "Length of one scoop, or of one full wave", minimum=0.5)
         d.add_pct("random", "Randomness:", 50, "0 % = regular rows, 100 % = very irregular")
         d.fields["random"][1].setRange(0.0, 100.0)
         d.add_pct("angle", "Row angle:", 0, "Direction of the rows")
@@ -644,7 +647,7 @@ class TextureCommand(_Base):
             feed, plunge = d.feeds()
             op, _n = cam_ops.create_texture(job, sel, d.tool("bit"), d.v("depth"), d.v("spacing"), d.v("stroke"),
                                             d.v("random") / 100.0, d.v("angle"), int(d.v("seed")),
-                                            feed=feed, plunge=plunge)
+                                            feed=feed, plunge=plunge, pattern=d.v("pattern"))
             _done([op])
             return op
         except Exception as e:

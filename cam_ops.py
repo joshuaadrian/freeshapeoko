@@ -893,16 +893,68 @@ def texture_strokes(segments, depth_mm, stroke_mm, randomness, rng):
     return out
 
 
+TEXTURE_PATTERNS = ("scoops", "waves")
+
+
+def texture_inset(tool, depth_mm):
+    """How far the bit centre stays inside the outline: the bit's radius, or for a V-bit the half-width of the
+    groove it cuts at *depth_mm* (tip radius + depth * tan(half angle), never more than its radius)."""
+    g = tool.get("geometry", {})
+    radius = float(g.get("diameter", 3.175)) / 2.0
+    if tool.get("type") in ("VBit", "Chamfer"):
+        tan_a, tip_r, _reach = vbit_limits(tool)
+        return min(radius, tip_r + abs(depth_mm) * tan_a)
+    return radius
+
+
+def _inside_polys(x, y, polys):
+    """Even-odd point-in-polygon over a list of closed point loops (outer loops and holes alike)."""
+    inside = False
+    for pts in polys:
+        n = len(pts)
+        for i in range(n - 1):
+            (x1, y1), (x2, y2) = pts[i], pts[i + 1]
+            if (y1 > y) != (y2 > y) and x < x1 + (y - y1) * (x2 - x1) / (y2 - y1):
+                inside = not inside
+    return inside
+
+
+def wave_runs(polys, umin, umax, v, amplitude, wavelength, phase, depth_mm, randomness, to_xy, step_mm=0.5):
+    """One wavy row: the path swings sideways by *amplitude* (a sine of *wavelength*) along u at row v, and its
+    depth breathes between 60 % and 100 % of *depth_mm* (more with randomness). Points outside the area are
+    dropped, so a row splits into runs. Returns [[(x, y, depth), ...], ...]."""
+    runs, cur = [], []
+    m = max(2, int(math.ceil((umax - umin) / step_mm)))
+    rnd = max(0.0, min(1.0, float(randomness)))
+    for i in range(m + 1):
+        u = umin + (umax - umin) * i / m
+        t = 2.0 * math.pi * u / wavelength + phase
+        x, y = to_xy(u, v + amplitude * math.sin(t))
+        d = depth_mm * (0.8 + 0.2 * math.cos(t * 0.5)) * (1.0 - 0.25 * rnd * (1.0 + math.sin(t * 0.37 + phase)))
+        if _inside_polys(x, y, polys):
+            cur.append((x, y, d))
+        elif cur:
+            runs.append(cur)
+            cur = []
+    if cur:
+        runs.append(cur)
+    return [r for r in runs if len(r) >= 3]
+
+
 def texture_gcode(faces, tool, depth_mm, spacing_mm, stroke_mm, randomness, angle_deg, seed, top_z, clearance_z,
-                  safe_z, hfeed, vfeed, step_mm=0.5):
-    """Carbide Create Pro-style texture: rows of short ball-nose scoops (each dips to its depth along a
-    half-sine and comes back to the surface) across the area, rows *spacing_mm* apart at *angle_deg*,
-    alternating direction. The bit stays inside the outline (inset by its radius). Deterministic for a
-    seed. Returns (gcode_lines, stroke_count)."""
+                  safe_z, hfeed, vfeed, step_mm=0.5, pattern="scoops"):
+    """Carbide Create Pro-style texture over the area, rows *spacing_mm* apart at *angle_deg*, alternating
+    direction. pattern "scoops": rows of short scoops (each dips to its depth along a half-sine and comes back
+    to the surface; *stroke_mm* long). pattern "waves": continuous wavy grooves that swing sideways (wavelength
+    *stroke_mm*, amplitude a third of the row spacing) with a gently varying depth. Works with a ball-end,
+    end mill or V-bit; the bit stays inside the outline (see texture_inset). Deterministic for a seed.
+    Returns (gcode_lines, stroke_count)."""
     import random
     import Part
+    if pattern not in TEXTURE_PATTERNS:
+        raise ValueError("Unknown texture pattern: %s" % pattern)
     rng = random.Random(int(seed))
-    radius = float(tool.get("geometry", {}).get("diameter", 3.175)) / 2.0
+    radius = texture_inset(tool, depth_mm)
     area = []
     for f in faces:
         try:
@@ -923,6 +975,9 @@ def texture_gcode(faces, tool, depth_mm, spacing_mm, stroke_mm, randomness, angl
                 corners.append((x * ca + y * sa, -x * sa + y * ca))
     umin, umax = min(c[0] for c in corners) - 1, max(c[0] for c in corners) + 1
     vmin, vmax = min(c[1] for c in corners), max(c[1] for c in corners)
+    if pattern == "waves":
+        return _wave_gcode(area, umin, umax, vmin, vmax, depth_mm, spacing_mm, stroke_mm, randomness, rng, to_xy,
+                           top_z, clearance_z, safe_z, hfeed, vfeed, step_mm)
     rows = []
     v = vmin + spacing_mm / 2.0
     k = 0
@@ -967,9 +1022,44 @@ def texture_gcode(faces, tool, depth_mm, spacing_mm, stroke_mm, randomness, angl
     return lines, n
 
 
+def _wave_gcode(area, umin, umax, vmin, vmax, depth_mm, spacing_mm, wavelength, randomness, rng, to_xy, top_z,
+                clearance_z, safe_z, hfeed, vfeed, step_mm):
+    polys = []
+    for f in area:
+        for w in f.Wires:
+            pts = _loop_points(w, deflection=0.02)
+            if len(pts) >= 4:
+                polys.append(pts)
+    amp = spacing_mm / 3.0
+    rnd = max(0.0, min(1.0, float(randomness)))
+    lines, n, k = [], 0, 0
+    hop = top_z + 1.0
+    v = vmin + spacing_mm / 2.0
+    while v <= vmax:
+        phase = rng.uniform(0.0, 2.0 * math.pi) * rnd
+        a = amp * (1.0 - 0.4 * rnd * rng.random())
+        runs = wave_runs(polys, umin, umax, v, a, max(wavelength, 1.0), phase, depth_mm, rnd, to_xy, step_mm)
+        if k % 2:
+            runs = [r[::-1] for r in reversed(runs)]
+        for run in runs:
+            lines.append("G0 Z{:.4f}".format(clearance_z if not lines else hop))
+            lines.append("G0 X{:.4f} Y{:.4f}".format(run[0][0], run[0][1]))
+            lines.append("G1 Z{:.4f} F{:.4f}".format(top_z - run[0][2], vfeed))
+            for x, y, d in run[1:]:
+                lines.append("G1 X{:.4f} Y{:.4f} Z{:.4f} F{:.4f}".format(x, y, top_z - d, hfeed))
+            lines.append("G0 Z{:.4f}".format(hop))
+            n += 1
+        v += spacing_mm
+        k += 1
+    if lines:
+        lines.append("G0 Z{:.4f}".format(safe_z))
+    return lines, n
+
+
 def create_texture(job, source_objs, tool, depth_mm=1.0, spacing_mm=None, stroke_mm=12.0, randomness=0.5,
-                   angle_deg=0.0, seed=1, name="Texture", feed=None, plunge=None):
-    """Texture toolpath (Custom op) over the selected closed shapes. Returns (op, stroke count)."""
+                   angle_deg=0.0, seed=1, name="Texture", feed=None, plunge=None, pattern="scoops"):
+    """Texture toolpath (Custom op) over the selected closed shapes; pattern "scoops" or "waves" (see
+    texture_gcode). Returns (op, stroke count)."""
     import Path.Op.Custom as PathCustom
     faces = faces_from_objects(source_objs)
     if not faces:
@@ -982,14 +1072,14 @@ def create_texture(job, source_objs, tool, depth_mm=1.0, spacing_mm=None, stroke
     tc = get_or_create_tc(job, tool, rec)
     top_z = job.Stock.Shape.BoundBox.ZMax
     lines, n = texture_gcode(faces, tool, depth_mm, spacing_mm, stroke_mm, randomness, angle_deg, seed, top_z,
-                             top_z + 5.0, top_z + 3.0, tc.HorizFeed.Value, tc.VertFeed.Value)
+                             top_z + 5.0, top_z + 3.0, tc.HorizFeed.Value, tc.VertFeed.Value, pattern=pattern)
     if not n:
         raise RuntimeError("The area is too small for this bit (it stays inside the outline)")
     op = new_op(PathCustom.Create, name, job, tc)
     op.Source = "Text"
     op.Gcode = lines
-    op.Comment = "Texture: {} strokes, {:.2f} mm deep, rows {:.2f} mm apart at {:g} deg, seed {}".format(
-        n, depth_mm, spacing_mm, angle_deg, seed)
+    op.Comment = "Texture ({}): {} strokes, {:.2f} mm deep, rows {:.2f} mm apart at {:g} deg, seed {}".format(
+        pattern, n, depth_mm, spacing_mm, angle_deg, seed)
     return finalize(job, op), n
 
 

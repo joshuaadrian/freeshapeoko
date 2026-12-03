@@ -45,7 +45,8 @@ finishing in Shapeoko Control records wear (temp log file, your real log is not 
 ccpro: Carbide Create Pro parity commands - icons + toolbar/menu; Chamfer wizard (V-bit, width, inside/outside;
 round-over bit sized by depth with the live readout)
 builds a Custom op that simulates; Text on Path round a circle; Trace Image of a drawn PNG (live outline count,
-invert, width / position) pocketed; Texture wizard (ball bit, depth, angle, seed) builds a simulated op.
+invert, width / position) pocketed; Texture wizard (ball bit, depth, angle, seed) builds a simulated op;
+wavy grooves with a V-bit.
 
 update: Check for Updates button + dialog against a temporary git remote: badge (red dot, 'Update available
 (N new)' text / tooltip) appears when the background check finds commits and clears after the update or when
@@ -1681,6 +1682,21 @@ try:
         P("CCP texture:", tex and tex.Comment, tex and len(tex.Path.Commands))
         assert tex is not None and "seed 42" in tex.Comment and "30 deg" in tex.Comment and len(tex.Path.Commands) > 50
         assert any(tp.label == tex.Label for tp in sim.from_job(job, corner=None, load=None).toolpaths)
+        # wavy grooves with a V-bit
+
+        def fake_waves(self):
+            p = self.fields["pattern"][1]
+            p.setCurrentIndex(p.findData("waves"))
+            c = self.tool_boxes["bit"][0]
+            c.setCurrentIndex([i for i in range(c.count()) if c.itemData(i).get("part_number") == "302"][0])
+            self.fields["depth"][1].setValue(self.um.mm_to_display(0.5))
+            return 1
+        aw.WizardDialog.exec_ = fake_waves
+        wav = aw.TextureCommand().run(job, [sq])
+        doc.recompute()
+        P("CCP waves:", wav and wav.Comment, wav and len(wav.Path.Commands))
+        assert wav is not None and "(waves)" in wav.Comment and len(wav.Path.Commands) > 50
+        assert "302" in wav.ToolController.Label or "60" in wav.ToolController.Label, wav.ToolController.Label
         exceptions = [l for l in open(LOGPATH) if "Traceback" in l]
         assert not exceptions, exceptions
         P("CCPOK")
