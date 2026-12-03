@@ -49,6 +49,10 @@
 <p><strong>The fix is in <code>main</code></strong> (pull request #8). Update (see <a href="updating.html">Updating</a>) and restart FreeCAD. If you still see it, press <kbd>Esc</kbd> to leave the current draw tool and report it with the Report view text.</p>
 <h2>V-Carve opens a "Coming Soon" message</h2>
 <p>Older copies had a placeholder command registered under the same name as the real V-Carve wizard, and FreeCAD keeps the first registration. It is fixed by removing the placeholder; update to the latest <code>main</code>. As a workaround, <em>Flat-bottom V-Carve...</em> opens the same wizard.</p>
+<h2 id="creation-of-box-failed">Opening a document: <code>creation of box failed</code></h2>
+<p>This happens when a saved Path Job has no stock, or its models include an empty sketch or a zero-height box. On restore, FreeCAD CAM tries to rebuild stock with <code>Part.makeBox</code> and the Report view shows <code>Part.OCCDomainError: creation of box failed</code>. FreeShapeoko did not auto-reopen your last file on startup (that preference is off); this is from opening the file, including by double-click or a recovery copy. Auto-recovery is enabled in FreeCAD, so a crash recovery can also trigger it.</p>
+<p>The add-on now repairs those jobs when the document finishes loading: it drops unusable models from the job (the objects stay in the document) and sets a box stock from your last-used size or the usual 12×8×0.75&nbsp;in default. If the CAM restore error still appears first, the job is made usable right after. Use <strong>FreeShapeoko → Repair Shapeoko Jobs</strong> if you need to run that by hand, then <strong>save the file</strong> so the next open is clean.</p>
+
 <h2>The post-processor is not in the Job's list</h2>
 <p>The add-on links <code>freeshapeoko_grbl_post.py</code> into FreeCAD's user <code>Macro</code> folder when the workbench activates. Switch to the FreeShapeoko workbench once, and check that file exists in the Macro folder (<code>App.getUserMacroDir(True)</code>). A broken symlink is replaced on the next activation.</p>
 <h2>Commands missing or a toolbar is empty</h2>

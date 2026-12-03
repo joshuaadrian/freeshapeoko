@@ -12,6 +12,7 @@ try:
     import commands.task_dock
     import commands.new_project
     import commands.new_shapeoko_job
+    import commands.repair_jobs
     import commands.stub_commands
     import commands.machine_panel
     import commands.machine_settings
@@ -149,6 +150,7 @@ def get_menu_commands():
     return [
         "FreeShapeoko_Workflow",
         "FreeShapeoko_NewProject",
+        "FreeShapeoko_RepairJobs",
         "FreeShapeoko_ManageProfiles",
         "FreeShapeoko_ShareSettings",
         "FreeShapeoko_ToolWear",

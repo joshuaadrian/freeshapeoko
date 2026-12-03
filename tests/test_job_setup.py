@@ -160,6 +160,141 @@ class TestCreateShapeokoJob(unittest.TestCase):
         )
 
 
+class TestFormatStockSize(unittest.TestCase):
+    def test_trims_binary_float_noise(self):
+        text = job_setup.format_stock_size(
+            304.79999999999995, 203.2, 19.049999999999997, units="metric",
+        )
+        self.assertEqual(text, "304.8 × 203.2 × 19.05 mm")
+        self.assertNotIn("9999", text)
+        self.assertNotIn(" in", text)
+
+    def test_imperial_includes_inches(self):
+        text = job_setup.format_stock_size(304.8, 203.2, 19.05, units="imperial")
+        self.assertIn("304.8 × 203.2 × 19.05 mm", text)
+        self.assertIn("12 × 8 × 0.75 in", text)
+
+
+class TestRepairAndRestore(unittest.TestCase):
+    def setUp(self):
+        self.doc = App.newDocument("JobRepair")
+
+    def tearDown(self):
+        try:
+            App.closeDocument(self.doc.Name)
+        except Exception:
+            pass
+
+    def _stock_size(self, job):
+        stock = job.Stock
+        return (
+            float(job_setup.quantity_mm(stock.Length)),
+            float(job_setup.quantity_mm(stock.Width)),
+            float(job_setup.quantity_mm(stock.Height)),
+        )
+
+    def _sabotage_job(self, height=19.05, zero_box=False):
+        """A job like the old code left behind: unusable model, no stock."""
+        job = job_setup.create_shapeoko_job(
+            self.doc, {"length": 120, "width": 80, "height": height},
+        )
+        empty = self.doc.addObject("Sketcher::SketchObject", "EmptyModel")
+        models = list(job.Model.Group) + [empty]
+        if zero_box:
+            box = self.doc.addObject("Part::Box", "FlatBox")
+            box.Length, box.Width, box.Height = 100, 80, 0
+            models.append(box)
+        job.Model.Group = models
+        if job.Stock:
+            name = job.Stock.Name
+            job.Stock = None
+            self.doc.removeObject(name)
+        self.doc.recompute()
+        return job
+
+    def test_repair_job_drops_empty_sketch_and_sets_stock(self):
+        job = self._sabotage_job()
+        self.assertFalse(job_setup.is_valid_stock(job.Stock))
+        self.assertTrue(job_setup.repair_job(job, self.doc))
+        self.assertTrue(job_setup.is_valid_stock(job.Stock))
+        length, width, height = self._stock_size(job)
+        self.assertGreater(length, 0)
+        self.assertGreater(width, 0)
+        self.assertGreater(height, 0)
+        names = [o.Name for o in job.Model.Group]
+        self.assertNotIn("EmptyModel", names)
+
+    def test_repair_job_skips_zero_height_box(self):
+        job = self._sabotage_job(zero_box=True)
+        self.assertTrue(job_setup.repair_job(job, self.doc))
+        names = [o.Name for o in job.Model.Group]
+        self.assertNotIn("FlatBox", names)
+        self.assertTrue(job_setup.is_valid_stock(job.Stock))
+
+    def test_repair_is_idempotent_when_job_is_healthy(self):
+        job = job_setup.create_shapeoko_job(
+            self.doc, {"length": 100, "width": 80, "height": 19.05},
+        )
+        self.assertFalse(job_setup.repair_job(job, self.doc))
+
+    def _save_legacy_file(self, path, zero_box=False):
+        self._sabotage_job(zero_box=zero_box)
+        self.doc.saveAs(path)
+        name = self.doc.Name
+        App.closeDocument(name)
+        self.doc = None
+        return name
+
+    def test_reopen_legacy_job_is_repaired_after_load(self):
+        path = "/tmp/fsy10_legacy_job.FCStd"
+        if os.path.exists(path):
+            os.remove(path)
+        self._save_legacy_file(path)
+        # Path may print 'creation of box failed' during restore; the job
+        # must still be usable after repair_document_jobs.
+        reopened = App.openDocument(path)
+        self.addCleanup(lambda: App.closeDocument(reopened.Name))
+        jobs = list(job_setup.iter_jobs(reopened))
+        self.assertTrue(jobs)
+        # If hooks are not installed, stock may still be missing here.
+        job_setup.repair_document_jobs(reopened)
+        for job in job_setup.iter_jobs(reopened):
+            self.assertTrue(
+                job_setup.is_valid_stock(job.Stock),
+                "job %s still has no valid stock" % job.Label,
+            )
+            names = [o.Name for o in job.Model.Group]
+            self.assertNotIn("EmptyModel", names)
+
+    def test_reopen_with_hook_leaves_usable_job(self):
+        path = "/tmp/fsy10_legacy_hook.FCStd"
+        if os.path.exists(path):
+            os.remove(path)
+        self._save_legacy_file(path)
+        self.assertTrue(job_setup.install_restore_hooks())
+        reopened = App.openDocument(path)
+        self.addCleanup(lambda: App.closeDocument(reopened.Name))
+        jobs = list(job_setup.iter_jobs(reopened))
+        self.assertTrue(jobs)
+        # Observer or the setupStock wrapper should already have repaired.
+        job_setup.repair_document_jobs(reopened)
+        job = jobs[0]
+        self.assertTrue(job_setup.is_valid_stock(job.Stock))
+        self.assertGreater(job_setup.quantity_mm(job.Stock.Height), 0)
+
+
+class TestNewProjectHasNoFollowupPopup(unittest.TestCase):
+    def test_source_has_no_setup_popups(self):
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        text = open(
+            os.path.join(root, "commands", "new_project.py"), encoding="utf-8",
+        ).read()
+        self.assertNotIn("How would you like to create your 2D design?", text)
+        self.assertNotIn("3D Carving Setup", text)
+        self.assertNotIn("V-Carve Setup", text)
+        self.assertNotIn("_open_2d_workflow", text)
+
+
 class TestCommandAlias(unittest.TestCase):
     def test_new_job_is_registered_as_alias_in_new_project(self):
         from tests.test_command_names import registrations

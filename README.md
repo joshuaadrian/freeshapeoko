@@ -220,7 +220,7 @@ FreeShapeoko is not yet in the official Addon Manager catalogue, so you add the 
    - **3D Carving Project**: For imported 3D models and surfacing operations
    - **V-Carve/Sign Project**: For text engraving and decorative V-bit carving
 4. **Configure stock dimensions**: Set your material size (defaults to fit your machine)
-5. **Begin your workflow**: The dialog guides you to the next step (sketch, import, etc.)
+5. **Begin your workflow**: the project is ready — draw a shape, import SVG/DXF, or import a 3D model; there is no follow-up prompt
 6. **Configure your operations** in the Path workbench as usual
 7. **Post-process** - the FreeShapeoko GRBL post-processor is already configured!
 
