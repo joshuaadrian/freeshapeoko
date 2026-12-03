@@ -120,6 +120,26 @@ def run(P, LOGPATH):
     doc.recompute()
     P("CC2 two-sided OK")
 
+    # ---- Dogbone corners
+    _cmd_icon_ok("FreeShapeoko_Dogbone", P)
+    import commands.dogbone_tool as dbt
+    import dogbone
+    dop, _r = cam_ops.create_pocket(job, [sq], cam_ops.find_tool("201"), 2.0, name="DogPocket")
+    doc.recompute()
+
+    def answer_dog(self):
+        self.fields["style"][1].setCurrentIndex(1)       # T-bone horizontal
+        return 1
+    aw.WizardDialog.exec_ = answer_dog
+    outd = dbt.DogboneCommand().run(job, [dop, sq])
+    P("CC2 dogbone:", [(o.Label, o.Style, dogbone.bone_count(o)) for o in outd])
+    assert len(outd) == 1 and outd[0].Style == "T-bone horizontal" and dogbone.bone_count(outd[0]) >= 4
+    assert outd[0] in job.Operations.Group and dop not in job.Operations.Group
+    doc.undo()
+    doc.recompute()
+    assert dop in job.Operations.Group, "undo restores the plain pocket"
+    P("CC2 dogbone OK")
+
     aw.WizardDialog.exec_ = orig_exec
     exceptions = [l for l in open(LOGPATH) if "Traceback" in l]
     assert not exceptions, exceptions
