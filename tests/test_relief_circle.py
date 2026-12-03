@@ -131,6 +131,39 @@ class TestCircleRelief(unittest.TestCase):
         self.assertTrue(np.all(h.z[d > R + 3.175 + 1.5] >= h.top - 0.02))    # and only inside the circle
         self.assertLess(float(h.z[d < R - 1.0].min()), h.top - 2.0)          # well down the dome's sides
         self.assertAlmostEqual(h.z_at(CX, CY), h.top, delta=1.0)             # while the dome's top is left
+        # every feed move stays over the circle (bbox + bit radius + margin), not the whole stock
+        for op, dia in ((rough, 6.35), (fin, 3.175)):
+            pts = np.array(_cut_points(op))
+            margin = dia / 2.0 + self.cam.RELIEF_BOUND_MARGIN_MM + 2.0
+            self.assertGreaterEqual(float(pts[:, 0].min()), CX - R - margin, op.Label)
+            self.assertLessEqual(float(pts[:, 0].max()), CX + R + margin, op.Label)
+            self.assertGreaterEqual(float(pts[:, 1].min()), CY - R - margin, op.Label)
+            self.assertLessEqual(float(pts[:, 1].max()), CY + R + margin, op.Label)
+        # much shorter than a full-stock raster: the 100 mm stock would take several times longer
+        import simulation
+        total = 0.0
+        for op in (rough, fin):
+            moves, _ = simulation.moves_from_commands(op.Path.Commands, (0, 0, 10), 1524)
+            total += simulation.estimate_seconds(moves)
+        self.assertLess(total, 15 * 60)                                       # under 15 minutes on this 50 mm circle
+
+    def test_full_stock_mode_still_covers_the_stock(self):
+        """With Carve only inside the shapes off, 3D Rough still rasters the whole stock."""
+        import relief
+        if not self.cam.ocl_available():
+            self.skipTest("OpenCamLib not installed")
+        kw = self._kw()
+        kw.pop("inside_only")
+        relief.create_relief(self.job, [self._circle()], **kw)
+        rough, _ = self.cam.create_3d_rough(self.job, self.cam.find_tool("201"))
+        self.assertFalse(getattr(rough, self.cam.BOUND_PROP, None))
+        pts = np.array(_cut_points(rough))
+        self.assertGreater(len(pts), 100)
+        # reaches near the stock edges (the 100 x 100 test stock, inset by the 1/4" bit)
+        self.assertLess(float(pts[:, 0].min()), 8.0)
+        self.assertGreater(float(pts[:, 0].max()), 92.0)
+        self.assertLess(float(pts[:, 1].min()), 8.0)
+        self.assertGreater(float(pts[:, 1].max()), 92.0)
 
 
 if __name__ == "__main__":

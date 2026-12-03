@@ -1288,6 +1288,142 @@ def rough_stepdown(tool, rec):
     return round(max(rec["depth_per_pass_mm"], min(0.5 * dia, 2.5 * rec["depth_per_pass_mm"])), 2)
 
 
+# How far past a relief's outline the 3D raster may reach, on top of the bit radius (mm).
+RELIEF_BOUND_MARGIN_MM = 1.0
+BOUND_PROP = "FreeShapeokoBound"
+
+
+def _tool_radius_mm(tool):
+    geo = (tool or {}).get("geometry") or {}
+    if "diameter" in geo:
+        return float(geo["diameter"]) / 2.0
+    return float(geo.get("ball_radius") or 0.0)
+
+
+def relief_final_depth(job):
+    """Final depth (already negative or 0) for a 3D op: the relief's lowest surface when
+    the job has one, otherwise the model bottom. The relief solid goes to the stock bottom,
+    which would make Multi-pass roughing add empty layers all the way to the table."""
+    import relief
+    z = relief.surface_zmin(job)
+    if z is None:
+        return None
+    return z - 0.2
+
+
+def _bound_object(op):
+    name = getattr(op, BOUND_PROP, None) if BOUND_PROP in getattr(op, "PropertiesList", []) else None
+    if not name:
+        return None
+    doc = getattr(op, "Document", None)
+    return doc.getObject(name) if doc is not None else None
+
+
+def _run_with_bound_stock(obj, orig, args):
+    """Call orig(self, obj) (or orig(obj)) with the job stock swapped for this op's bound solid."""
+    bound = _bound_object(obj)
+    j = parent_job(obj) or find_job(getattr(obj, "Document", None))
+    if bound is None or j is None or getattr(bound, "Shape", None) is None or bound.Shape.isNull():
+        if BOUND_PROP in getattr(obj, "PropertiesList", []) and getattr(obj, BOUND_PROP) and bound is None:
+            App.Console.PrintWarning(
+                "FreeShapeoko: the bound shape for '%s' is missing; the toolpath may cover the whole stock.\n"
+                % obj.Label)
+        return orig(*args)
+    old = j.Stock
+    if old is bound:
+        return orig(*args)
+    j.Stock = bound
+    try:
+        return orig(*args)
+    finally:
+        j.Stock = old
+
+
+def _patch_op_class(cls):
+    """Wrap cls.execute so FreeCAD's C++ recompute (which calls the class method) swaps stock."""
+    if cls is None or getattr(cls.execute, "_fsz_bound_patched", False):
+        return
+    orig = cls.execute
+
+    def execute(self, obj):
+        return _run_with_bound_stock(obj, orig, (self, obj))
+
+    execute._fsz_bound_patched = True
+    cls.execute = execute
+
+
+def patch_bound_execute():
+    """Patch Path Surface / Waterline execute so a bound op stays inside the carved region
+    even when the document is recomputed. Safe to call more than once."""
+    try:
+        import Path.Op.Surface as PathSurface
+        _patch_op_class(getattr(PathSurface, "ObjectSurface", None))
+    except Exception as e:
+        App.Console.PrintLog("FreeShapeoko: could not patch Surface execute: %s\n" % e)
+    try:
+        import Path.Op.Waterline as PathWaterline
+        _patch_op_class(getattr(PathWaterline, "ObjectWaterline", None))
+    except Exception as e:
+        App.Console.PrintLog("FreeShapeoko: could not patch Waterline execute: %s\n" % e)
+
+
+def wrap_bound_execute(op, job=None):
+    """Ensure the Surface / Waterline class execute is patched (job is unused, kept for callers)."""
+    patch_bound_execute()
+
+
+def parent_job(op):
+    """The Path Job that owns *op*, or None."""
+    try:
+        from PathScripts import PathUtils
+        job = PathUtils.findParentJob(op)
+        if job is not None:
+            return job
+    except Exception:
+        pass
+    doc = getattr(op, "Document", None)
+    if doc is None:
+        return None
+    import job_setup
+    for j in job_setup.iter_jobs(doc):
+        group = getattr(getattr(j, "Operations", None), "Group", [])
+        if op in group:
+            return j
+    return find_job(doc)
+
+
+def attach_relief_bound(job, op, tool):
+    """For an inside-only relief, keep this 3D Surface / Waterline op inside the carved region.
+
+    Surface's BoundBox is only the model or the job stock; the relief solid spans the whole
+    stock, so a Stock bound box would raster the entire sheet. A hidden solid of the carved
+    region (outline offset by the bit radius plus a small margin) is swapped in as the job
+    stock while the op runs, and remembered on the op so a later Recompute does the same.
+    """
+    import relief
+    extra = _tool_radius_mm(tool) + RELIEF_BOUND_MARGIN_MM
+    solid = relief.carved_region_solid(job, extra)
+    if solid is None:
+        return None
+    doc = job.Document
+    obj = doc.addObject("Part::Feature", "ReliefBound")
+    obj.Label = "Relief toolpath bound"
+    obj.Shape = solid
+    try:
+        if App.GuiUp and obj.ViewObject:
+            obj.ViewObject.Visibility = False
+    except Exception:
+        pass
+    if BOUND_PROP not in op.PropertiesList:
+        op.addProperty("App::PropertyString", BOUND_PROP, "Relief",
+                       "Hidden solid that limits this 3D op to the carved region")
+        op.setEditorMode(BOUND_PROP, 2)
+    setattr(op, BOUND_PROP, obj.Name)
+    wrap_bound_execute(op, job)
+    App.Console.PrintMessage("FreeShapeoko: limiting '%s' to the carved region.\n" % op.Label)
+    return obj
+
+
 def create_3d_rough(job, tool, final_depth_mm=None, stepdown_mm=None, stepover_pct=None,
                     stock_to_leave_mm=0.5, name="Rough3D", feed=None, plunge=None,
                     tolerance_mm=ROUGH_TOLERANCE_MM, strategy="adaptive", sample_interval_mm=1.0):
@@ -1300,9 +1436,15 @@ def create_3d_rough(job, tool, final_depth_mm=None, stepdown_mm=None, stepover_p
         passes layer by layer, dropped onto the model (gouge-free), DepthOffset = stock to leave.
         Simple and predictable; the leave is measured vertically, so steep walls keep less.
         Needs OpenCamLib; falls back to adaptive without it."""
+    patch_bound_execute()
     rec = rec_for(job, tool, {"feed_mm_min": feed, "plunge_mm_min": plunge})
     tc = get_or_create_tc(job, tool, rec)
-    final = final_depth_mm if final_depth_mm is not None else model_zmin(job)
+    if final_depth_mm is not None:
+        final = final_depth_mm
+    else:
+        final = relief_final_depth(job)
+        if final is None:
+            final = model_zmin(job)
     strategy = (strategy or "adaptive").lower()
     if strategy == "adaptive" and heavy_model(job) and ocl_available():
         App.Console.PrintWarning("FreeShapeoko: the model has thousands of faces (relief / mesh), where "
@@ -1319,6 +1461,10 @@ def create_3d_rough(job, tool, final_depth_mm=None, stepdown_mm=None, stepover_p
         op.SampleInterval = float(sample_interval_mm)
         op.DepthOffset = float(stock_to_leave_mm)
         set_depths(op, 0.0, -abs(final), stepdown_mm or rough_stepdown(tool, rec))
+        if op not in job.Operations.Group:
+            job.Proxy.addOperation(op, before=None)
+        attach_relief_bound(job, op, tool)
+        op.touch()
         return finalize(job, op), rec
     import Path.Op.Adaptive as PathAdaptive
     op = new_op(PathAdaptive.Create, name, job, tc)
@@ -1341,7 +1487,8 @@ HEAVY_FACES = 1500
 def heavy_model(job):
     """True when the job's model has so many faces (3D Relief meshes, STL conversions) that Path's
     per-face envelope step would take minutes; Surface/Waterline then use the Stock bound box,
-    which skips it (same result when the model spans the stock, as a relief does)."""
+    which skips it. For an inside-only relief that stock is swapped for a solid of the carved
+    region (see attach_relief_bound), so the raster does not cover the whole sheet."""
     try:
         return sum(len(m.Shape.Faces) for m in model_objects(job) if hasattr(m, "Shape")) > HEAVY_FACES
     except Exception:
@@ -1382,9 +1529,15 @@ def create_3d_finish(job, tool, final_depth_mm=None, stepdown_mm=0.5, stepover_p
         q = FINISH_QUALITY[quality.lower()]
         stepover_pct, sample_interval_mm, stepdown_mm = (q["stepover_pct"], q["sample_interval_mm"],
                                                          q["stepdown_mm"])
+    patch_bound_execute()
     rec = rec_for(job, tool, {"feed_mm_min": feed, "plunge_mm_min": plunge})
     tc = get_or_create_tc(job, tool, rec)
-    final = final_depth_mm if final_depth_mm is not None else model_zmin(job)
+    if final_depth_mm is not None:
+        final = final_depth_mm
+    else:
+        final = relief_final_depth(job)
+        if final is None:
+            final = model_zmin(job)
     method = (method or "surface").lower()
     if force_fallback or not ocl_available():
         method = "adaptive"
@@ -1398,6 +1551,10 @@ def create_3d_finish(job, tool, final_depth_mm=None, stepdown_mm=0.5, stepover_p
         op.StepOver = float(stepover_pct)
         op.SampleInterval = float(sample_interval_mm)
         set_depths(op, 0.0, -abs(final))
+        if op not in job.Operations.Group:
+            job.Proxy.addOperation(op, before=None)
+        attach_relief_bound(job, op, tool)
+        op.touch()
         return finalize(job, op), rec
     if method == "waterline":
         import Path.Op.Waterline as PathWaterline
@@ -1408,6 +1565,10 @@ def create_3d_finish(job, tool, final_depth_mm=None, stepdown_mm=0.5, stepover_p
         op.StepOver = float(stepover_pct)
         op.SampleInterval = float(sample_interval_mm)
         set_depths(op, 0.0, -abs(final), stepdown_mm)
+        if op not in job.Operations.Group:
+            job.Proxy.addOperation(op, before=None)
+        attach_relief_bound(job, op, tool)
+        op.touch()
         return finalize(job, op), rec
     import Path.Op.Adaptive as PathAdaptive
     op = new_op(PathAdaptive.Create, name, job, tc)

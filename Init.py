@@ -28,5 +28,10 @@ except Exception as e:  # pragma: no cover
 try:
     import job_setup
     job_setup.install_restore_hooks()
+    try:
+        import cam_ops
+        cam_ops.patch_bound_execute()
+    except Exception:
+        pass
 except Exception as e:  # pragma: no cover
     App.Console.PrintLog("FreeShapeoko: could not install job restore hooks: {}\n".format(e))

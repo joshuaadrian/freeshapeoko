@@ -392,6 +392,126 @@ def stock_box(job):
     return job.Stock.Shape.BoundBox
 
 
+def is_inside_only(obj):
+    """True when the first component was made with 'Carve only inside the shapes'."""
+    comps = components(obj)
+    if not comps:
+        return False
+    return bool(comps[0].get("kw", {}).get("inside_only"))
+
+
+def surface_zmin(job):
+    """Lowest Z of the relief's machined surface (the height grid), or None if the job has no relief.
+
+    The relief solid always runs down to the stock bottom, so model_zmin() is the table, not the
+    deepest cut. 3D Rough / Finish should stop at this surface (plus a little).
+    """
+    obj = find_relief(job)
+    if obj is None:
+        return None
+    try:
+        _xs, _ys, Z = decode_grid(getattr(obj, GRID_PROP))
+        return float(Z.min())
+    except Exception:
+        return None
+
+
+def _offset_faces(faces, extra):
+    """One XY face covering the union of *faces*, grown by *extra* mm. None if that fails."""
+    import Part
+    occ = []
+    for f in faces:
+        try:
+            occ.extend(list(f.Faces) if hasattr(f, "Faces") and f.Faces else [f])
+        except Exception:
+            continue
+    if not occ:
+        return None
+    try:
+        u = occ[0] if len(occ) == 1 else occ[0].fuse(occ[1:]).removeSplitter()
+        face = u if u.Faces and len(u.Faces) == 1 and abs(u.Faces[0].Surface.Axis.z) > 0.9 else None
+        if face is None:
+            # a compound of several faces: fuse their wires into one face when possible
+            wires = [f.OuterWire for f in (u.Faces or occ) if getattr(f, "OuterWire", None)]
+            if not wires:
+                return None
+            face = Part.makeCompound(wires) if len(wires) > 1 else wires[0]
+        if extra and extra > 1e-6:
+            try:
+                face = face.makeOffset2D(float(extra))
+            except Exception:
+                return None
+        if face.ShapeType != "Face":
+            if face.Wires:
+                face = Part.Face(face.Wires[0] if face.ShapeType != "Compound" else face.Wires[0])
+            elif face.Faces:
+                face = face.Faces[0]
+        # Keep the face at Z 0 (sketches live on the stock top).
+        if abs(face.BoundBox.ZMin) > 1e-6 or abs(face.BoundBox.ZMax) > 1e-6:
+            face = face.translate(App.Vector(0, 0, -face.BoundBox.ZMin))
+        return face
+    except Exception:
+        return None
+
+
+def carved_region_solid(job, extra=0.0):
+    """A solid the height of the stock covering the carved region, grown by *extra* mm, or None.
+
+    Used as a temporary Stock for 3D Surface / Waterline so the raster stays over the shapes
+    instead of the whole sheet. Tries an offset of the component outlines, then the bounding box
+    of the lowered cells in the height grid.
+    """
+    import Part
+    obj = find_relief(job)
+    if obj is None or not is_inside_only(obj):
+        return None
+    bb = stock_box(job)
+    extra = float(extra or 0.0)
+    face = None
+    doc = job.Document
+    faces = []
+    for comp in components(obj):
+        objs = [doc.getObject(n) for n in comp.get("objects", [])]
+        objs = [o for o in objs if o is not None]
+        if not objs:
+            continue
+        import cam_ops
+        faces.extend(cam_ops.faces_from_objects(objs))
+    if faces:
+        face = _offset_faces(faces, extra)
+    if face is None:
+        try:
+            xs, ys, Z = decode_grid(getattr(obj, GRID_PROP))
+        except Exception:
+            return None
+        carved = Z < float(bb.ZMax) - 1e-6
+        if not carved.any():
+            return None
+        import numpy as np
+        X, Y = np.meshgrid(xs, ys, indexing="ij")
+        x0, x1 = float(X[carved].min()) - extra, float(X[carved].max()) + extra
+        y0, y1 = float(Y[carved].min()) - extra, float(Y[carved].max()) + extra
+    else:
+        b = face.BoundBox
+        x0, x1, y0, y1 = b.XMin, b.XMax, b.YMin, b.YMax
+    x0, x1 = max(x0, bb.XMin), min(x1, bb.XMax)
+    y0, y1 = max(y0, bb.YMin), min(y1, bb.YMax)
+    if x1 - x0 < 1e-3 or y1 - y0 < 1e-3:
+        return None
+    height = float(bb.ZMax - bb.ZMin)
+    if face is not None:
+        try:
+            solid = face.extrude(App.Vector(0, 0, -height if height > 0 else -1.0))
+            # face is at Z 0 (stock top); extrude downward to the stock bottom
+            if solid.BoundBox.ZMin > bb.ZMin + 1e-3:
+                solid = solid.translate(App.Vector(0, 0, bb.ZMin - solid.BoundBox.ZMin))
+            if solid.Volume > 0:
+                return solid
+        except Exception:
+            pass
+    return Part.makeBox(x1 - x0, y1 - y0, height, App.Vector(x0, y0, bb.ZMin))
+
+
 def compute_relief(job, faces, kind="dome", height=5.0, angle=45.0, base_height=0.0, start=0.0,
                    top_at_stock=True, combine="merge", limit_to_stock=True, dome_by="height",
                    taper_cap=0.0, ramp_angle=0.0, cell=None, use_existing=True, cell_scale=1.0,

@@ -391,6 +391,11 @@ except Exception as _e:
 try:
     import job_setup
     job_setup.install_restore_hooks()
+    try:
+        import cam_ops
+        cam_ops.patch_bound_execute()
+    except Exception:
+        pass
     for _d in App.listDocuments().values():
         job_setup.repair_document_jobs(_d)
 except Exception as _e:
