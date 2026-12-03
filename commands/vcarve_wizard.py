@@ -57,7 +57,11 @@ class VCarveDialog(WizardDialog):
         self.add_len("flat_stepdown", "Flat area stepdown:", s["flat_stepdown"] or 1.0,
                      "Depth per pass for the end mill", minimum=0.0)
         self.add_len("wall_stepdown", "Wall pass stepdown:", s["wall_stepdown"],
-                     "Depth between the V-bit contour passes along the flat-bottom walls", minimum=0.0)
+                     "Depth between the V-bit contour passes along the flat-bottom walls (never more than the cone "
+                     "height when the walls are stepped)", minimum=0.0)
+        self.add_check("stepped_walls", "Stepped V walls (go deeper than the cone)", s["stepped_walls"]).setToolTip(
+            "When the max depth is deeper than the V-bit's cone, cut the wall in stepped passes: the end mill "
+            "clears the inside in terraces, the V-bit follows at the bit's angle down to the max depth")
         self.add_len("pass_depth", "V-carve depth per pass:", s["stepdown"],
                      "0 = carve in one pass. Use e.g. 1.5 mm in hard material or with deep carves", minimum=0.0)
         self.add_len("line_depth", "Open-line engrave depth:", s["line_depth"],
@@ -80,7 +84,7 @@ class VCarveDialog(WizardDialog):
         if s.get("feed") and s.get("plunge") and editing is not None:
             self.feed.setValue(feeds_speeds.feed_to_display(self.um, s["feed"]))
             self.plunge.setValue(feeds_speeds.feed_to_display(self.um, s["plunge"]))
-        for key in ("use_max_depth", "clear_flats", "finishing_pass"):
+        for key in ("use_max_depth", "clear_flats", "finishing_pass", "stepped_walls"):
             self.fields[key][1].toggled.connect(lambda _c: self.refresh())
         for key in ("start_depth", "max_depth", "line_depth"):
             self.fields[key][1].valueChanged.connect(lambda _v: self.refresh())
@@ -131,6 +135,7 @@ class VCarveDialog(WizardDialog):
             "clear_flats": self.v("clear_flats"),
             "flat_stepdown": self.v("flat_stepdown"),
             "wall_stepdown": self.v("wall_stepdown"),
+            "stepped_walls": self.v("stepped_walls"),
             "stepdown": self.v("pass_depth"),
             "quality": self.v("quality"),
             "finishing_pass": self.v("finishing_pass"),
@@ -151,6 +156,8 @@ class VCarveDialog(WizardDialog):
         flats = capped and self.v("clear_flats")
         for key in ("flat", "flat_stepdown", "wall_stepdown"):
             self.set_row_visible(key, flats)
+        _t, _r, reach = vcarve.bit_geometry(self.tool("vbit"))
+        self.set_row_visible("stepped_walls", flats and self.v("max_depth") > reach + 1e-6)
         self.set_row_visible("line_depth", bool(self.open_wires))
         self.set_row_visible("finishing_offset", self.v("finishing_pass"))
         a = self.analysis()
@@ -161,6 +168,9 @@ class VCarveDialog(WizardDialog):
         cut = "Cuts {} deep".format(self._fmt(a["planned_depth_mm"]))
         if self.v("start_depth") > 0:
             cut += " from the start depth ({} below the stock top)".format(self._fmt(a["total_depth_mm"]))
+        if a["stepped_walls"]:
+            cut += "; the V-bit steps down the walls in {} passes with {} end mill terraces".format(
+                a["wall_passes"], a["terraces"])
         if a["uses_flat_clearing"]:
             cut += "; areas wider than {} get a flat floor cleared with the end mill".format(
                 self._fmt(a["flat_width_mm"]))

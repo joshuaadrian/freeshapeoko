@@ -664,8 +664,15 @@ def _signed_area(pts):
     return 0.5 * sum(pts[k][0] * pts[k + 1][1] - pts[k + 1][0] * pts[k][1] for k in range(len(pts) - 1))
 
 
+def wall_pass_depths(max_depth_mm, stepdown_mm):
+    """Evenly spaced pass depths (mm below the top) down to max_depth_mm, each at most stepdown_mm deeper
+    than the one before (stepdown below 0.05 mm is treated as 0.05)."""
+    n = max(1, int(math.ceil(max_depth_mm / max(stepdown_mm, 0.05) - 1e-9)))
+    return [max_depth_mm * (k + 1) / n for k in range(n)]
+
+
 def vcarve_wall_gcode(faces, vbit, max_depth_mm, stepdown_mm, top_z, clearance_z, safe_z, hfeed, vfeed,
-                      approach_z=None):
+                      approach_z=None, final_lap=False):
     """Continuous contour passes for the walls of a flat-bottom V-carve.
 
     The V-bit tip rides the outline inset by d*tan(angle/2) (+ tip radius) at Z=-d, so the cone
@@ -674,11 +681,13 @@ def vcarve_wall_gcode(faces, vbit, max_depth_mm, stepdown_mm, top_z, clearance_z
     loops run counter-clockwise and islands clockwise (climb with a clockwise spindle).
     top_z is the Z the carve starts from (stock top, or the start depth below it). approach_z is where the
     rapid down stops before the feed plunge (default 1 mm above top_z; give a Z above the stock top when
-    the material above a start depth is not cut away, e.g. an inlay plug).
-    Returns (gcode_lines, pass_depths)."""
+    the material above a start depth is not cut away, e.g. an inlay plug). final_lap repeats the full-depth
+    pass once more (a finishing pass at the same inset: any deeper would gouge the wall).
+    Returns (gcode_lines, pass_depths), the repeated lap included in the depths."""
     tan_a, tip_r, _reach = vbit_limits(vbit)
-    n = max(1, int(math.ceil(max_depth_mm / max(stepdown_mm, 0.05) - 1e-9)))
-    depths = [max_depth_mm * (k + 1) / n for k in range(n)]
+    depths = wall_pass_depths(max_depth_mm, stepdown_mm)
+    if final_lap:
+        depths = depths + [depths[-1]]
     lines = []
     approach = top_z + 1.0 if approach_z is None else approach_z
     for d in depths:

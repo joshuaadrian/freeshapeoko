@@ -205,6 +205,13 @@ def _rest():
                 if self.width() < w:
                     self.resize(w, self.height())
             app.processEvents()
+            grow = 0                                            # wrapped labels (warnings) must not be clipped
+            for lab in self.findChildren(QtWidgets.QLabel):
+                if lab.wordWrap() and lab.isVisible() and lab.hasHeightForWidth():
+                    grow += max(0, lab.heightForWidth(lab.width()) - lab.height())
+            if grow:
+                self.resize(self.width(), self.height() + grow)
+            app.processEvents()
             pm = self.grab()
             pm.save(os.path.join(SHOTS, nm + ".png"))
             TOTAL["n"] += 1
@@ -246,6 +253,7 @@ def _rest():
         ("FreeShapeoko_Contour", "wizard-contour", (board,)),
         ("FreeShapeoko_VCarveWizard", "wizard-vcarve", (ring, hole)),
         ("FreeShapeoko_FlatVCarve", "wizard-flat-vcarve", (ring, hole)),
+        ("FreeShapeoko_VCarveWizard", "wizard-vcarve-stepped", (ring, hole)),
         ("FreeShapeoko_Inlay", "wizard-inlay", (ring, hole)),
         ("FreeShapeoko_Chamfer", "wizard-chamfer", (board,)),
         ("FreeShapeoko_Texture", "wizard-texture", (board,)),
@@ -318,7 +326,14 @@ def _rest():
         P("START", cmd)
         wd = threading.Timer(150, lambda c=cmd: (P("HANG", c), LOG.flush(), os._exit(3)))
         wd.start()
+        if shot == "wizard-vcarve-stepped":
+            # remembered settings stand in for typing: 0.5 in deep with a #301 (deeper than its cone)
+            import vcarve as _vc
+            _vc.save_last({"use_max_depth": True, "max_depth": 12.7, "clear_flats": True, "flat_tool": "201",
+                           "wall_stepdown": 0.99, "finishing_pass": True})
         open_cmd(cmd, shot, objs)
+        if shot == "wizard-vcarve-stepped":
+            _vc.clear_last()
         wd.cancel()
 
     P("PHASE2 DONE", TOTAL["n"])
