@@ -887,7 +887,8 @@ class RotateCommand(_EditCmd):
 
     def apply(self, doc, objs, d):
         c = None if d.v("own") else (d.v("cx"), d.v("cy"))
-        drawing.rotate(objs, d.v("angle"), c)
+        import select_move
+        select_move.rotate_objects(objs, d.v("angle"), c)       # toolpaths made from the shapes turn too
         return None
 
 

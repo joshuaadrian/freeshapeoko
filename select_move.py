@@ -430,12 +430,33 @@ def _displaced(selected, designs):
     return out
 
 
-def move_objects(objs, dx, dy, recompute=True, toolpaths=True):
+def followers_of(objs):
+    """The toolpath parts that belong to *objs* (see toolpath_followers), worked out now - for callers that
+    transform several shapes in turn and must match them before anything moves."""
+    try:
+        import cam_ops
+        mv = movers(objs)
+        if not mv:
+            return {"features": [], "custom": [], "tags": []}
+        doc = mv[0].Document
+        job = cam_ops.find_job(doc)
+        designs = design_objects(doc, job)
+        return toolpath_followers(job, _displaced(objs, designs), designs)
+    except Exception as e:
+        App.Console.PrintWarning("FreeShapeoko: could not match toolpaths to the shapes (%s)\n" % e)
+        return {"features": [], "custom": [], "tags": []}
+
+
+def move_objects(objs, dx, dy, recompute=True, toolpaths=True, follow=None):
     """Move shapes by (dx, dy) mm (and the toolpaths made from them). Returns the shapes actually moved;
-    `last_followers` holds the toolpath parts that went with them."""
+    `last_followers` holds the toolpath parts that went with them. *follow*: followers worked out earlier
+    (followers_of) instead of matching now."""
     global last_followers
     mv = movers(objs)
-    follow = {"features": [], "custom": [], "tags": []}
+    if follow is not None:
+        toolpaths = False
+    else:
+        follow = {"features": [], "custom": [], "tags": []}
     if toolpaths and mv:
         try:
             import cam_ops
@@ -465,6 +486,132 @@ def move_objects(objs, dx, dy, recompute=True, toolpaths=True):
 
 
 last_followers = {"features": [], "custom": [], "tags": []}
+
+
+# -- rotation (Rotate, Nest Parts): the toolpaths made from a shape turn with it ------------------
+
+_WORD_ANY = re.compile(r"(?<![A-Za-z])([XYIJ])(-?\d*\.?\d+)")
+
+
+def rotate_point(x, y, angle_deg, cx, cy):
+    a = math.radians(angle_deg)
+    c, s = math.cos(a), math.sin(a)
+    dx, dy = x - cx, y - cy
+    return cx + dx * c - dy * s, cy + dx * s + dy * c
+
+
+def _f4(v):
+    t = "%.4f" % v
+    return "0.0000" if t == "-0.0000" else t
+
+
+def rotate_gcode(lines, angle_deg, cx, cy, start=(0.0, 0.0)):
+    """Rotate absolute G-code about (cx, cy): X / Y become the rotated point (both words written once a
+    line has either, since one modal coordinate changes both), I / J arc offsets turn as vectors.
+    Comments and other words are kept."""
+    cur = list(start)
+    a = math.radians(angle_deg)
+    c, s = math.cos(a), math.sin(a)
+    out = []
+    for line in lines:
+        stripped = line.lstrip()
+        if not stripped or stripped[0] in "(;%":
+            out.append(line)
+            continue
+        cut = len(line)
+        for ch in "(;":
+            i = line.find(ch)
+            if i != -1:
+                cut = min(cut, i)
+        head, tail = line[:cut], line[cut:]
+        words = {m.group(1): float(m.group(2)) for m in _WORD_ANY.finditer(head)}
+        if not words:
+            out.append(line)
+            continue
+        rest = _WORD_ANY.sub("", head).rstrip()
+        new = []
+        if "X" in words or "Y" in words:
+            cur[0] = words.get("X", cur[0])
+            cur[1] = words.get("Y", cur[1])
+            x, y = rotate_point(cur[0], cur[1], angle_deg, cx, cy)
+            new.append("X%s Y%s" % (_f4(x), _f4(y)))
+        if "I" in words or "J" in words:
+            i, j = words.get("I", 0.0), words.get("J", 0.0)
+            new.append("I%s J%s" % (_f4(i * c - j * s), _f4(i * s + j * c)))
+        rest = re.sub(r"\s+", " ", rest).strip()
+        out.append((rest + " " if rest else "") + " ".join(new) + ((" " + tail.strip()) if tail.strip() else ""))
+    return out
+
+
+def _rotate_placement(obj, about):
+    if _is_attached(obj):
+        off = App.Placement(obj.AttachmentOffset)
+        attacher = obj.Placement.multiply(off.inverse())
+        obj.AttachmentOffset = attacher.inverse().multiply(about).multiply(obj.Placement)
+    else:
+        obj.Placement = about.multiply(obj.Placement)
+
+
+def rotate_objects(objs, angle_deg, center=None, recompute=True, toolpaths=True, follow=None):
+    """Rotate shapes about Z through *center* (default: the centre of their bounding box) and turn the
+    toolpaths made from them too: the hidden face copies pockets / profiles / V-carves cut (their ops
+    rebuild on recompute), custom G-code (flat V-carve walls, chamfers, textures, rotated with arcs) and tab
+    positions. Returns the shapes rotated; `last_followers` holds what went with them."""
+    global last_followers
+    mv = movers(objs)
+    if not mv:
+        return []
+    if center is None:
+        bb = None
+        for o in mv:
+            bb = App.BoundBox(o.Shape.BoundBox) if bb is None else (bb.add(o.Shape.BoundBox) or bb)
+        center = (bb.Center.x, bb.Center.y)
+    cx, cy = float(center[0]), float(center[1])
+    if follow is not None:
+        toolpaths = False
+    else:
+        follow = {"features": [], "custom": [], "tags": []}
+    if toolpaths:
+        try:
+            import cam_ops
+            doc = mv[0].Document
+            job = cam_ops.find_job(doc)
+            designs = design_objects(doc, job)
+            if job is not None:
+                follow = toolpath_followers(job, _displaced(objs, designs), designs)
+        except Exception as e:
+            App.Console.PrintWarning("FreeShapeoko: could not match toolpaths to the rotated shapes (%s)\n" % e)
+    rot = App.Placement(V(0, 0, 0), App.Rotation(V(0, 0, 1), angle_deg))
+    about = App.Placement(V(cx, cy, 0), App.Rotation()).multiply(rot).multiply(
+        App.Placement(V(-cx, -cy, 0), App.Rotation()))
+    for o in mv:
+        _rotate_placement(o, about)
+    for f in follow["features"]:
+        _rotate_placement(f, about)
+    for op in follow["custom"]:
+        op.Gcode = rotate_gcode(list(op.Gcode), angle_deg, cx, cy)
+    for t in follow["tags"]:
+        try:
+            pts = [rotate_point(p.x, p.y, angle_deg, cx, cy) + (p.z,) for p in t.Positions]
+            t.Positions = [App.Vector(*q) for q in pts]
+        except Exception:
+            pass
+    last_followers = follow
+    if recompute:
+        for d in {o.Document for o in mv}:
+            d.recompute()
+    return mv
+
+
+def rotate_in_transaction(doc, objs, angle_deg, center=None, name="Rotate"):
+    doc.openTransaction(name)
+    try:
+        mv = rotate_objects(objs, angle_deg, center)
+        doc.commitTransaction()
+    except Exception:
+        doc.abortTransaction()
+        raise
+    return mv
 
 
 def follower_count():
