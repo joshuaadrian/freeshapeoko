@@ -528,6 +528,92 @@ def create_pocket(job, source_objs, tool, depth_mm, stepdown_mm=None, stepover_p
     return finalize(job, op), rec
 
 
+def earlier_clearing_ops(job, before=None):
+    """Active operations with a toolpath that run before `before` (all of them when None): what CAM's
+    rest machining subtracts. Returns [(op, tool diameter mm)]."""
+    out = []
+    for op in list(job.Operations.Group):
+        if before is not None and op is before:
+            break
+        try:
+            if not getattr(op, "Active", True) or not op.Path.Commands:
+                continue
+            tc = tool_controller_of(op)
+            dia = float(tc.Tool.Diameter.getValueAs("mm")) if tc is not None else 0.0
+        except Exception:
+            continue
+        out.append((op, dia))
+    return out
+
+
+def cut_length(op):
+    """Total XY+Z length of the feed moves (G1/G2/G3 as chords) of an operation, in mm."""
+    import simulation
+    moves, _ = simulation.moves_from_commands(op.Path.Commands, (0.0, 0.0, 100.0))
+    return sum(math.dist(m.p0, m.p1) for m in moves if not m.rapid)
+
+
+def rest_source_from_selection(sel):
+    """(shapes, earlier op or None) from a selection of shapes and / or a toolpath."""
+    shapes, op = [], None
+    for o in sel:
+        base = getattr(o, "Base", None)
+        if hasattr(o, "Path") and isinstance(base, (list, tuple)):
+            if op is None:
+                op = o
+            for b in base:
+                if b and b[0] not in shapes:
+                    shapes.append(b[0])
+        elif not hasattr(o, "Path"):
+            shapes.append(o)
+    return shapes, op
+
+
+def op_depth_mm(op, default=3.0):
+    try:
+        return abs(float(op.FinalDepth.getValueAs("mm")) - float(op.StartDepth.getValueAs("mm"))) or default
+    except Exception:
+        return default
+
+
+def op_library_tool(op):
+    """The library tool dict closest to the op's bit (by diameter), or None."""
+    try:
+        dia = float(tool_controller_of(op).Tool.Diameter.getValueAs("mm"))
+    except Exception:
+        return None
+    best = None
+    for t in tools_of_type("EndMill"):
+        d = abs(t["geometry"]["diameter"] - dia)
+        if best is None or d < best[0]:
+            best = (d, t)
+    return best[1] if best else None
+
+
+def create_rest_pocket(job, source_objs, small_tool, depth_mm, stepdown_mm=None, stepover_pct=None,
+                       name="RestPocket", feed=None, plunge=None):
+    """Rest machining with FreeCAD CAM's own support: a 2D pocket with UseRestMachining on, so it only
+    cuts the parts of the shape that the earlier toolpaths in the job (a larger bit's pocket or clearing)
+    could not reach - corners and narrow gaps. Returns (op, rec, earlier) where earlier is the list
+    earlier_clearing_ops gave; raises when there is nothing earlier to rest-machine after."""
+    earlier = earlier_clearing_ops(job)
+    if not earlier:
+        raise RuntimeError("Rest machining needs an earlier toolpath (a pocket or clearing with a larger bit) "
+                           "in this job; create that first")
+    small_dia = float(small_tool.get("geometry", {}).get("diameter", 0.0))
+    if small_dia and all(d and d <= small_dia + 1e-6 for _op, d in earlier):
+        App.Console.PrintWarning("FreeShapeoko: rest machining with a bit no smaller than the earlier ones "
+                                 "will find little or nothing to cut\n")
+    op, rec = create_pocket(job, source_objs, small_tool, depth_mm, stepdown_mm, stepover_pct, name=name,
+                            feed=feed, plunge=plunge)
+    if "UseRestMachining" not in op.PropertiesList:
+        raise RuntimeError("This FreeCAD version's pocket has no rest machining option")
+    op.UseRestMachining = True
+    op.Comment = "Rest machining after: " + ", ".join(o.Label for o, _d in earlier)
+    job.Document.recompute()
+    return op, rec, earlier
+
+
 def create_profile(job, source_objs, tool, depth_mm, side="Outside", stepdown_mm=None,
                    name="Profile", feed=None, plunge=None, start_depth_mm=0.0):
     """2D Profile (contour) of closed sketches, faces or wires. side: Outside, Inside or On (on the line,

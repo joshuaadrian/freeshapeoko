@@ -22,6 +22,7 @@ try:
     import commands.drilling_wizard
     import commands.vcarve_wizard
     import commands.advanced_wizards
+    import commands.rest_machining
     import commands.relief_wizard
     import commands.draw_tools
     import commands.select_tool
@@ -105,6 +106,7 @@ def get_toolbar_commands():
         "FreeShapeoko_Contour",
         "FreeShapeoko_Pocket",
         "FreeShapeoko_Adaptive",
+        "FreeShapeoko_RestMachining",
         "FreeShapeoko_Drilling",
         "FreeShapeoko_VCarveWizard",
         "FreeShapeoko_FlatVCarve",
@@ -146,6 +148,7 @@ def get_menu_commands():
         "FreeShapeoko_Contour",
         "FreeShapeoko_Pocket",
         "FreeShapeoko_Adaptive",
+        "FreeShapeoko_RestMachining",
         "FreeShapeoko_Drilling",
         "FreeShapeoko_VCarveWizard",
         "FreeShapeoko_FlatVCarve",
