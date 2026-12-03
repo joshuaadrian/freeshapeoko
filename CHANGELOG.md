@@ -25,6 +25,14 @@ development: a minor release adds features (and may change behaviour), a patch r
 
 - **Layers & Guides** is now also on the Tools toolbar (it was menu-only).
 
+### Fixed
+
+- **New Project no longer logs a repair**: creating a job used to go through the restore-hook repair
+  path (Path calls `setupStock` before the stock exists, so a brand-new job looked broken). A new
+  project printed `FreeShapeoko: repaired job 'Job' (set box stock ...)` and then
+  `Created Shapeoko job...`. New jobs now set the stock directly and only log the created-job line.
+  Repair still runs for opened files with missing or invalid stock, and for **Repair Shapeoko Jobs**.
+
 ## [0.6.0] - 2026-12-03
 
 The rest of the Carbide Create Pro parity list: vector editing extras, editable 3D components, your own

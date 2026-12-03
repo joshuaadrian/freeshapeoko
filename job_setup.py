@@ -13,12 +13,40 @@ those APIs, and uses a real thickness when the model is flat (2D sketches).
 import math
 import os
 import traceback
+from contextlib import contextmanager
 
 import FreeCAD as App
 
 MIN_STOCK_MM = 0.001
 # 3/4" plywood — same default as the New Project imperial preset.
 DEFAULT_STOCK_THICKNESS_MM = 19.05
+
+# While PathJob.Create runs, the setupStock restore hook must not treat a
+# brand-new job (stock not set yet) as a broken file that needs repair.
+_CREATING_JOB = 0
+_PENDING_STOCK_DIMS = None
+
+
+@contextmanager
+def creating_job(stock_dims=None):
+    """Skip the setupStock repair path while a new Path Job is being created.
+
+    Path calls ObjectJob.setupStock during Job.Create, before any stock exists.
+    The restore hook would otherwise call repair_job and log "repaired job".
+    *stock_dims* is (length, width, height) used only if Path's own setupStock
+    raises; the caller still sets stock afterwards.
+    """
+    global _CREATING_JOB, _PENDING_STOCK_DIMS
+    _CREATING_JOB += 1
+    prev = _PENDING_STOCK_DIMS
+    if stock_dims is not None:
+        _PENDING_STOCK_DIMS = stock_dims
+    try:
+        yield
+    finally:
+        _CREATING_JOB -= 1
+        _PENDING_STOCK_DIMS = prev
+
 
 _SKIP_TYPE_PREFIX = ("Path::",)
 _SKIP_TYPE_EXACT = (
@@ -388,7 +416,8 @@ def create_shapeoko_job(doc, stock_dims, models=None, profile=None,
     except (ImportError, AttributeError):
         import PathScripts.PathJob as PathJob
 
-    job = PathJob.Create("Job", usable)
+    with creating_job((length, width, height)):
+        job = PathJob.Create("Job", usable)
     try:
         from commands.op_view import attach_job_view_provider
         attach_job_view_provider(job)
@@ -619,7 +648,8 @@ def install_restore_hooks():
     last-document restore, so setupStock can set a validated box instead of
     calling CreateFromBase on an empty sketch (preventing 'creation of box
     failed'). If Path has already thrown, slotFinishRestoreDocument still
-    leaves the job usable.
+    leaves the job usable. During create_shapeoko_job (see creating_job)
+    the wrapper leaves stock for the creator and does not log a repair.
     """
     global _HOOKS_INSTALLED, _OBSERVER
     try:
@@ -632,24 +662,34 @@ def install_restore_hooks():
             original = cls.setupStock
 
             def _safe_setup_stock(self, obj):
-                try:
-                    if not is_valid_stock(getattr(obj, "Stock", None)):
-                        repair_job(
-                            obj,
-                            getattr(obj, "Document", None) or App.ActiveDocument,
+                creating = _CREATING_JOB > 0
+                doc = getattr(obj, "Document", None) or App.ActiveDocument
+                if not creating:
+                    try:
+                        if not is_valid_stock(getattr(obj, "Stock", None)):
+                            repair_job(obj, doc)
+                    except Exception as exc:
+                        log_exception(
+                            "FreeShapeoko: could not pre-repair job stock", exc
                         )
-                except Exception as exc:
-                    log_exception(
-                        "FreeShapeoko: could not pre-repair job stock", exc
-                    )
                 try:
                     return original(self, obj)
                 except Exception as exc:
+                    if creating:
+                        try:
+                            dims = _PENDING_STOCK_DIMS or suggested_stock_dims(doc, obj)
+                            _set_box_stock(obj, doc, dims[0], dims[1], dims[2])
+                        except Exception as exc2:
+                            log_exception(
+                                "FreeShapeoko: could not set stock after "
+                                "Path setupStock failed during job creation",
+                                exc2,
+                            )
+                        if is_valid_stock(getattr(obj, "Stock", None)):
+                            return
+                        raise
                     try:
-                        repair_job(
-                            obj,
-                            getattr(obj, "Document", None) or App.ActiveDocument,
-                        )
+                        repair_job(obj, doc)
                     except Exception as exc2:
                         log_exception(
                             "FreeShapeoko: could not repair job after "
