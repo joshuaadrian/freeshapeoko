@@ -23,6 +23,10 @@
 <a href="troubleshooting.html">Troubleshooting</a>
 <a href="contributing.html">Contributing</a>
   </nav>
+  <nav class="ext" aria-label="Project links">
+    <a href="https://github.com/joshuaadrian/freeshapeoko">GitHub</a>
+    <a href="https://github.com/joshuaadrian/freeshapeoko/issues">Issues</a>
+  </nav>
 </header>
 <div class="wrap ">
 
@@ -46,7 +50,7 @@ The updater <strong>only follows <code>main</code></strong>: it never moves you 
 <li><strong>On another branch.</strong> If that branch is already contained in <code>main</code>, the dialog offers to switch to <code>main</code> and pull. If it still has unmerged work, it leaves your files alone and says updates resume once that work is merged.</li>
 <li><strong>New packages.</strong> Python packages are installed with <code>pip --user</code> only if <code>requirements.txt</code> changed.</li>
 <li><strong>Zip or Addon Manager copy (no git).</strong> The dialog can download the GitHub zip of <code>main</code>; your current files are first backed up to <code>FreeShapeoko-backups</code> in FreeCAD's user folder. Or it opens the Addon Manager.</li>
-<li><strong>Requirements.</strong> <code>git</code> and GitHub access from this computer (for example your SSH key). The repository is private, so this must be an account with access.</li>
+<li><strong>No login needed.</strong> The repository is public. The updater talks to <code>origin/main</code> (it never stores or prompts for credentials) and, for a zip or Addon Manager copy, downloads the public zip of <code>main</code>. An HTTPS clone and that zip work without a GitHub account. If you cloned with SSH (<code>git@github.com:...</code>), git still needs an SSH key to fetch; you can switch the remote to HTTPS with <code>git remote set-url origin https://github.com/joshuaadrian/freeshapeoko.git</code>. You only need <code>git</code> for a git checkout.</li>
 </ul>
 <p><em>FreeShapeoko &rarr; About FreeShapeoko...</em> shows the version and branch.</p>
 <h2>Doing it by hand</h2>
@@ -58,7 +62,10 @@ git pull --ff-only</code></pre>
 </main>
 </div>
 <footer>
-  <p>FreeShapeoko is open source (LGPL-2.1-or-later). Source: <a href="https://github.com/joshuaadrian/freeshapeoko">github.com/joshuaadrian/freeshapeoko</a>.
+  <p>FreeShapeoko is open source (LGPL-2.1-or-later).
+  <a href="https://github.com/joshuaadrian/freeshapeoko">Source</a>
+  · <a href="https://github.com/joshuaadrian/freeshapeoko/issues">Issues</a>
+  · <a href="https://joshuaadrian.github.io/freeshapeoko/">Docs</a>.
   Screenshots on this site are taken from the add-on's own windows (offscreen render of the real dialogs on a demo job).</p>
 </footer>
 </body>
