@@ -159,6 +159,12 @@ def is_usable_model(obj):
     label = (getattr(obj, "Label", "") or "") + " " + (getattr(obj, "Name", "") or "")
     if "StockPlaceholder" in label:
         return False
+    try:
+        import stock_grid
+        if stock_grid.is_helper(obj):      # guide lines, stock grid and rulers are never models
+            return False
+    except ImportError:
+        pass
     if typ == "Part::FeaturePython" and (obj.Name or "").startswith("Stock"):
         return False
     # A Part::Box with a zero or negative size will not build a solid (the
@@ -349,7 +355,7 @@ def check_stock_bounds(job, profile):
 
 
 def create_shapeoko_job(doc, stock_dims, models=None, profile=None,
-                        material_id=None, router_id=None):
+                        material_id=None, router_id=None, grid=True):
     """Create a Path Job in *doc* with validated box stock (top at Z=0).
 
     *models*: objects to use as the job models. Unusable ones (empty sketches,
@@ -357,6 +363,8 @@ def create_shapeoko_job(doc, stock_dims, models=None, profile=None,
     remain, a hidden stock placeholder is created. 2D sketches with a real
     XY size are kept as models; stock thickness still comes from *stock_dims*
     (or the default 3/4 in when the given height is missing or not positive).
+
+    *grid*: also draw the stock grid and rulers (stock_grid.py), display only.
     """
     import feeds_speeds
     from machine_profiles import get_profile_manager
@@ -408,6 +416,12 @@ def create_shapeoko_job(doc, stock_dims, models=None, profile=None,
         "Created Shapeoko job, stock %s (top at Z=0)\n"
         % format_stock_size(length, width, height)
     )
+    if grid:
+        try:
+            import stock_grid
+            stock_grid.generate(doc, job)      # grid and rulers showing the stock; display only
+        except Exception as e:
+            App.Console.PrintWarning("Could not draw the stock grid and rulers: %s\n" % e)
     return job
 
 

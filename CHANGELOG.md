@@ -9,6 +9,22 @@ development: a minor release adds features (and may change behaviour), a patch r
 
 ## [Unreleased]
 
+### Added
+
+- **Grid and rulers over the stock**: a new project (and adding a job to an open document) now draws a grid over
+  the stock top, with minor and major lines (1/4 in and 1 in, or 10 mm and 50 mm in metric) counted from the work
+  zero, an X ruler along the front edge and a Y ruler along the left edge with ticks and numbers that read the
+  distance from the work zero, and an orange work zero marker. They are display-only parts of a "Grid & Rulers"
+  group: not in toolpaths, models or G-code, not selectable, and left out of job models, imports and the Select
+  tool. A new **Grid & Rulers...** command (Tools toolbar and menu, with an icon) shows or hides them, sets the
+  spacing and regenerates them; Repair Shapeoko Jobs and the dialog redraw an existing grid after a stock change.
+  Documents without a grid are never changed on their own. Docs: Draw, Edit and Select reference, quick start and
+  README.
+
+### Changed
+
+- **Layers & Guides** is now also on the Tools toolbar (it was menu-only).
+
 ## [0.6.0] - 2026-12-03
 
 The rest of the Carbide Create Pro parity list: vector editing extras, editable 3D components, your own
@@ -36,6 +52,7 @@ not yet on a real Shapeoko.
 - `.fsbundle` export / import does not yet carry custom materials (custom tools and their feeds do travel).
 - Toolpath templates don't save dressups (tabs, dogbones); they are listed as skipped. A template uses its own
   feeds, not the new job's material.
+
 
 ## [0.5.0] - 2026-12-03
 

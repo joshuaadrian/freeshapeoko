@@ -55,8 +55,10 @@ def _shapes(doc, job):
         for o in [job] + list(job.OutListRecursive):
             skip.add(o.Name)
     out = []
+    import stock_grid
     for o in doc.Objects:
-        if o.Name in skip or o.Name.startswith(("Job", "Stock", "Model", "SetupSheet", "Fixture")):
+        if (o.Name in skip or stock_grid.is_helper(o)
+                or o.Name.startswith(("Job", "Stock", "Model", "SetupSheet", "Fixture"))):
             continue
         tid = o.TypeId
         if tid.startswith("Sketcher::") or tid in ("Part::Feature", "Part::Part2DObjectPython") or \

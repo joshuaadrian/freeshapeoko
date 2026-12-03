@@ -45,6 +45,7 @@ try:
     import commands.materials_editor
     import commands.template_commands
     import commands.layers_panel
+    import commands.stock_grid_panel
     import commands.tool_wear_dialog
     import commands.toolbar_visibility
     import commands.update_command  # noqa: F401
@@ -113,6 +114,8 @@ def get_toolbar_commands():
     return [
         "FreeShapeoko_Workflow",
         "FreeShapeoko_NewProject",
+        "FreeShapeoko_StockGrid",
+        "FreeShapeoko_Layers",
         "Separator",
         "FreeShapeoko_ImportArtwork",
         "FreeShapeoko_ImportC2D",
@@ -166,6 +169,7 @@ def get_menu_commands():
         "FreeShapeoko_SaveTemplate",
         "FreeShapeoko_ApplyTemplate",
         "FreeShapeoko_Layers",
+        "FreeShapeoko_StockGrid",
         "Separator",
         "FreeShapeoko_ImportArtwork",
         "FreeShapeoko_ImportC2D",

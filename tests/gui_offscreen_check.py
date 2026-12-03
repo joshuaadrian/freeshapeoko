@@ -1,6 +1,6 @@
 """GUI-mode smoke check (run by hand, not part of run_tests).
 
-  FS_CASE=new|old|vcarve|vcarvewiz|wizards|templates|layers|relief|draw|dock|c2d|sim|update|cc2 [FS_ROOT=checkout] QT_QPA_PLATFORM=offscreen \\
+  FS_CASE=new|old|vcarve|vcarvewiz|wizards|templates|layers|grid|relief|draw|dock|c2d|sim|update|cc2 [FS_ROOT=checkout] QT_QPA_PLATFORM=offscreen \\
     /Applications/FreeCAD.app/Contents/MacOS/FreeCAD tests/gui_offscreen_check.py
 
 Results go to $FS_LOG (default /tmp/fsgui5.out) (offscreen GL cannot paint, so repaint/updateGui are stubbed).
@@ -374,6 +374,64 @@ try:
         exceptions = [l for l in open(LOGPATH) if "Traceback" in l]
         assert not exceptions, exceptions
         P("LAYOK")
+    elif which == "grid":
+        import commands
+        import select_move
+        import stock_grid
+        import commands.stock_grid_panel as sp
+        from PySide import QtGui
+        from commands.new_project import NewProjectCommand
+        for lst in (commands.get_toolbar_commands(), commands.get_menu_commands()):
+            assert "FreeShapeoko_StockGrid" in lst and "FreeShapeoko_Layers" in lst
+        res = sp.StockGridCommand().GetResources()
+        assert os.path.exists(res["Pixmap"]) and not QtGui.QIcon(res["Pixmap"]).isNull()
+        assert res["MenuText"] == "Grid && Rulers..."
+        NewProjectCommand().create_project("2d_carving", {"length": 304.8, "width": 203.2, "height": 19.05})
+        doc = App.ActiveDocument
+        job = [o for o in doc.Objects if hasattr(o, "Operations") and hasattr(o, "Stock")][0]
+        g = stock_grid.grid_group(doc)
+        assert g is not None, "a new project draws the grid"
+        parts = {getattr(o, stock_grid.GRID_PROP): o for o in stock_grid.grid_objects(doc)}
+        assert sorted(parts) == sorted(stock_grid.PARTS), sorted(parts)
+        for part, o in parts.items():
+            vo = o.ViewObject
+            assert vo.Selectable is False, part
+            assert tuple(vo.LineColor)[:3] != (0.0, 0.67, 0.85)
+        oc = tuple(parts["origin"].ViewObject.LineColor)
+        assert oc[0] > 0.8 and oc[2] < 0.3, oc
+        assert select_move.design_objects(doc, job) == []
+        d = sp.StockGridDialog(doc)
+        assert d.show_grid.isChecked() and d.show_rulers.isChecked() and d.remove_btn.isEnabled()
+        assert "Stock 12.000" in d.info.text() or "Stock" in d.info.text(), d.info.text()
+        d.show_grid.setChecked(False)                      # hide the grid straight away
+        assert not parts["minor"].Visibility and not parts["major"].Visibility and parts["ruler_x"].Visibility
+        assert parts["minor"].ViewObject.Visibility is False
+        d.show_rulers.setChecked(False)
+        assert not parts["origin"].Visibility
+        d.show_grid.setChecked(True)
+        d.minor.setValue(d.um.mm_to_display(12.7))
+        d.major.setValue(d.um.mm_to_display(50.8))
+        g2 = d.regenerate()
+        assert abs(g2.MinorSpacing - 12.7) < 0.02 and g2.GridVisible and not g2.RulersVisible
+        d.remove()
+        assert stock_grid.grid_group(doc) is None and not d.remove_btn.isEnabled() and not d.show_grid.isEnabled()
+        d.regenerate()                                      # creates it again when there is none
+        assert stock_grid.grid_group(doc) is not None
+        job.Stock.Length = 400.0; doc.recompute()
+        d2 = sp.StockGridDialog(doc)                        # opening the dialog redraws for the new stock
+        assert not stock_grid.is_stale(doc)
+        try:
+            Gui.SendMsgToActiveView("ViewFit")
+            out = os.environ.get("FS_SHOT")
+            if out:
+                Gui.activeView().viewTop()
+                Gui.activeView().saveImage(out, 1400, 900, "White")
+                P("SHOT", out, os.path.exists(out) and os.path.getsize(out))
+        except Exception as e:
+            P("shot skipped:", e)
+        exceptions = [l for l in open(LOGPATH) if "Traceback" in l]
+        assert not exceptions, exceptions
+        P("GRIDOK")
     elif which == "templates":
         import tempfile
         import Part

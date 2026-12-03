@@ -76,9 +76,11 @@
 <li>Toolpaths made from the parts move and turn with them. The whole nest is one undo step.</li>
 </ul>
 <figure><img src="assets/screens/dialog-nest.png" alt="Nest Parts" style="max-width:364px"><figcaption>Nest Parts</figcaption></figure>
-<h2>Layers and guides</h2>
-<div class="tablewrap"><table class="cmds"><thead><tr><th></th><th>Command</th><th>What it does (its tooltip)</th></tr></thead><tbody><tr><td class="icocell"><img class="ico" src="assets/icons/Layers.svg" alt="" width="28" height="28"></td><th scope="row">Layers &amp; Guides...</th><td>Colour-coded design layers you can show, hide or lock, and guide lines the Select and Draw tools snap to</td></tr></tbody></table></div>
-<p><strong>Layers &amp; Guides</strong> (FreeShapeoko menu) organises a design like Carbide Create's layers. <em>New layer</em> adds a colour-coded layer; select shapes and press <em>Move selection here</em> to put them on it (a shape is on one layer at a time). Per layer:</p>
+<h2>Layers, guides, grid and rulers</h2>
+<div class="tablewrap"><table class="cmds"><thead><tr><th></th><th>Command</th><th>What it does (its tooltip)</th></tr></thead><tbody><tr><td class="icocell"><img class="ico" src="assets/icons/Layers.svg" alt="" width="28" height="28"></td><th scope="row">Layers &amp; Guides...</th><td>Colour-coded design layers you can show, hide or lock, and guide lines the Select and Draw tools snap to</td></tr><tr><td class="icocell"><img class="ico" src="assets/icons/Grid.svg" alt="" width="28" height="28"></td><th scope="row">Grid &amp; Rulers...</th><td>Show or hide the grid and the X / Y rulers over the stock, set their spacing and redraw them for the current stock</td></tr></tbody></table></div>
+<h3>Layers and guides</h3>
+<p><strong>Layers &amp; Guides</strong> (Tools toolbar and FreeShapeoko menu) organises a design like Carbide Create's layers. <em>New layer</em> adds a colour-coded layer; select shapes and press <em>Move selection here</em> to put them on it (a shape is on one layer at a time). Per layer:</p>
+
 <ul>
 <li><strong>Colour</strong>: the shapes' lines take the layer's colour, so cut, pocket and V-carve shapes are easy to tell apart.</li>
 <li><strong>Show</strong>: untick to hide the layer's shapes. Hidden shapes are not picked by the Select tool.</li>
@@ -87,6 +89,17 @@
 <p>Double-click a layer's name to rename it. <em>Delete layer</em> keeps its shapes (shown and unlocked); <em>Take selection off layers</em> moves shapes back to no layer.</p>
 <p><strong>Guides</strong> are dashed construction lines across the stock: type a position and press <em>Add vertical (X)</em> or <em>Add horizontal (Y)</em>. When you drag shapes with the Select tool, their edges and centre lines snap to a guide; clicks with the Draw tools within a few pixels of a guide land on it. Pick a guide in the list to move or remove it. Guides are never selected, cut or exported.</p>
 <div class="tablewrap"><figure><img src="assets/screens/dialog-layers.png" alt="Layers &amp; Guides" style="max-width:640px"><figcaption>Layers &amp; Guides: two layers (one locked) and two guide lines</figcaption></figure></div>
+<h3>Grid and rulers</h3>
+<p>Every new project starts with a <strong>grid and rulers</strong> drawn over the stock, so you can see the stock setup at a glance. Nothing to switch on: <strong>New Shapeoko Project</strong> (and adding a job to a document you have open) draws them.</p>
+<ul>
+<li><strong>Grid</strong>: thin <em>minor</em> lines and darker <em>major</em> lines across the top of the stock. The defaults are 1/4 in minor and 1 in major, or 10 mm and 50 mm when the units are metric. The lines are counted from the <strong>work zero</strong> (X0 Y0, where the G-code starts), so a major line is always a whole number of inches (or 50 mm steps) from zero.</li>
+<li><strong>Rulers</strong>: an <strong>X ruler</strong> along the front edge and a <strong>Y ruler</strong> along the left edge, each with tick marks and numbers that read the distance from the work zero in your units. A small orange <strong>work zero marker</strong> (cross and ring) sits on X0 Y0.</li>
+<li><strong>Big stock</strong>: when the minor spacing would give more than about 100 lines across the stock (a 4 &times; 8 ft sheet with 10 mm lines, say) the drawing uses a wider spacing, so the view stays fast. Major lines are always a whole number of minor steps.</li>
+<li>The grid and rulers are <strong>display only</strong>: they are never part of a toolpath, the model or the G-code, the Select tool and the wizards do not pick them, and they are kept out of New Job models and imports. Their colours (greys and orange) are different from the guide lines' blue. They are in the <em>Grid &amp; Rulers</em> group in the model tree. This grid is separate from the Select tool's <em>Snap to Grid</em>, which has its own size.</li>
+</ul>
+<p>Open <strong>Grid &amp; Rulers...</strong> (Tools toolbar, next to Layers &amp; Guides, and the FreeShapeoko menu) to <em>show or hide</em> the grid and the rulers (it applies straight away), change the <em>minor</em> and <em>major spacing</em>, and press <em>Regenerate</em> to redraw them. <em>Remove</em> deletes them from the document. If you change the stock size in the job (or <strong>Repair Shapeoko Jobs</strong> replaces it), open the dialog or run Repair Shapeoko Jobs and the grid is redrawn for the new stock. Files made before this feature have no grid and are not changed until you open the dialog and press <em>Regenerate</em>.</p>
+<div class="tablewrap"><figure><img src="assets/screens/grid-rulers.png" alt="The grid and rulers on a 12 by 8 inch stock" style="max-width:720px"><figcaption>The grid and rulers on a 12 &times; 8 in stock, inch units (drawn from the add-on's own geometry)</figcaption></figure></div>
+<div class="tablewrap"><figure><img src="assets/screens/dialog-grid-rulers.png" alt="Grid &amp; Rulers dialog" style="max-width:314px"><figcaption>Grid &amp; Rulers</figcaption></figure></div>
 </main>
 </div>
 <footer>
