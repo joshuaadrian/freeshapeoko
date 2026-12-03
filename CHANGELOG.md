@@ -24,6 +24,18 @@ development: a minor release adds features (and may change behaviour), a patch r
 ### Changed
 
 - **Layers & Guides** is now also on the Tools toolbar (it was menu-only).
+- **3D Relief on a shape now carves only inside that shape.** The wizard has a new **Carve only inside the
+  shapes** option (on by default): the stock top stays untouched around the shapes and the dome (or taper, ramp,
+  revolve) is cut inside them, with its highest point flush with the stock top. Turn it off to get the previous
+  behaviour, where the whole stock around the shapes was cut down to the relief's start level, so a dome on a
+  circle meant a 5 mm cut across the whole sheet with the dome left standing. The option is kept with each
+  component, so Rebuild in 3D Components gives the same result; existing reliefs are not changed.
+- **3D Relief makes its toolpaths by default.** "Create toolpaths now" (3D Rough + 3D Finish) is now ticked, with a
+  wait cursor and a log line while they are made. With it unticked the log says the relief has no toolpaths yet,
+  because the Simulator, which only plays toolpaths, shows nothing until 3D Rough and 3D Finish exist.
+- **The relief is drawn as a smooth shaded surface** instead of FreeCAD's "Flat Lines" mode, which drew every edge
+  of its tens of thousands of triangles as a dense dark mesh (long streaks across the whole stock and diagonals
+  from its corners) over the stock.
 
 ### Fixed
 

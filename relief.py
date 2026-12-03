@@ -37,6 +37,7 @@ COMPONENTS_PROP = "ReliefComponents"
 COMBINE = ("add", "subtract", "merge")
 GRID_PROP = "ReliefGrid"
 MIN_THICKNESS = 0.1
+RELIEF_COLOR = (0.82, 0.66, 0.44)
 SEW_TOL = 1e-4
 
 
@@ -394,8 +395,12 @@ def stock_box(job):
 def compute_relief(job, faces, kind="dome", height=5.0, angle=45.0, base_height=0.0, start=0.0,
                    top_at_stock=True, combine="merge", limit_to_stock=True, dome_by="height",
                    taper_cap=0.0, ramp_angle=0.0, cell=None, use_existing=True, cell_scale=1.0,
-                   revolve_profile="round"):
-    """Everything except touching the document. Returns (xs, ys, Z, info)."""
+                   revolve_profile="round", inside_only=False):
+    """Everything except touching the document. Returns (xs, ys, Z, info).
+
+    inside_only: the first relief of a job leaves the stock top untouched outside the shapes (the surface
+    there is the stock top), so only the shapes are carved. Without it the surroundings are cut down to
+    the start level (peak below the stock top), the way a 3D model is carved out of a block."""
     bb = stock_box(job)
     T, B = bb.ZMax, bb.ZMin
     if combine not in COMBINE:
@@ -415,6 +420,8 @@ def compute_relief(job, faces, kind="dome", height=5.0, angle=45.0, base_height=
         start = -peak
     bg = T + start
     Z = combine_fields(E, F, mask, combine, bg)
+    if inside_only and E is None:
+        Z = np.where(mask, Z, T)
     raw_top = float(Z.max())
     clipped = False
     if limit_to_stock and raw_top > T + 1e-9:
@@ -423,7 +430,7 @@ def compute_relief(job, faces, kind="dome", height=5.0, angle=45.0, base_height=
     Z = np.maximum(Z, B + MIN_THICKNESS)
     info = dict(finfo, peak_height=peak, start=start, background_z=bg, top_z=float(Z.max()),
                 raw_top_z=raw_top, clipped=clipped, stock_top=T, stock_bottom=B, existing=existing,
-                combine=combine, kind=kind, nx=len(xs), ny=len(ys))
+                combine=combine, kind=kind, nx=len(xs), ny=len(ys), inside_only=bool(inside_only))
     return xs, ys, Z, info
 
 
@@ -458,8 +465,24 @@ def create_relief(job, objs, name="Relief", record=True, target=None, **kw):
         set_components(obj, comps)
     doc.recompute()
     cam_ops.prepare_3d_model(job, obj)
+    style_view(obj)
     info["object"] = obj
     return obj, info
+
+
+def style_view(obj):
+    """Show the relief as a smooth shaded surface. The default "Flat Lines" mode draws every edge of
+    the tens of thousands of triangles, which looks like a dense dark mesh smeared over the stock."""
+    if not getattr(App, "GuiUp", False):
+        return
+    try:
+        vo = obj.ViewObject
+        vo.DisplayMode = "Shaded"
+        vo.ShapeColor = RELIEF_COLOR
+        vo.Transparency = 0
+        vo.LineWidth = 1.0
+    except Exception as e:  # view provider missing or a property renamed: cosmetic only
+        App.Console.PrintLog("FreeShapeoko: could not style the relief view: %s\n" % e)
 
 
 def _jsonable(kw):
@@ -526,7 +549,7 @@ def rebuild_relief(job, obj, comps):
 
 
 def wizard_kwargs(profile, height, angle, base_height, top_at_stock, start, combine, limit, ramp_dir,
-                  cell_scale=1.0, revolve_profile="round"):
+                  cell_scale=1.0, revolve_profile="round", inside_only=False):
     """3D Relief wizard values -> compute_relief / create_relief keyword arguments."""
     kind = {"dome_h": "dome", "dome_a": "dome"}.get(profile, profile)
     kw = dict(kind=kind, dome_by="angle" if profile == "dome_a" else "height", height=height,
@@ -535,6 +558,8 @@ def wizard_kwargs(profile, height, angle, base_height, top_at_stock, start, comb
               ramp_angle=ramp_dir, cell_scale=cell_scale)
     if kind == "revolve":
         kw["revolve_profile"] = revolve_profile
+    if inside_only:
+        kw["inside_only"] = True
     return kw
 
 

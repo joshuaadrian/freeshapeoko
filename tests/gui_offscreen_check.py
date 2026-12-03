@@ -515,7 +515,8 @@ try:
             seen["stats"] = [l.text() for l in labs if l.text().startswith("Relief ")]
             seen["pix"] = any(l.pixmap() is not None and not l.pixmap().isNull() for l in labs)
             seen["profiles"] = [self.fields["profile"][1].itemData(i) for i in range(self.fields["profile"][1].count())]
-            self.fields["toolpaths"][1].setChecked(True)
+            seen["tp_default"] = self.fields["toolpaths"][1].isChecked()       # the wizard makes toolpaths by default
+            seen["inside_default"] = self.fields["inside_only"][1].isChecked()  # and carves only inside the shapes
             self.fields["height"][1].setValue(self.um.mm_to_display(8.0))
             return 1
         aw.WizardDialog.exec_ = fake_exec
@@ -525,6 +526,10 @@ try:
         P("REL ops", [(o.Name, type(o.Proxy).__name__, len(o.Path.Commands)) for o in ops])
         P("REL models", [m.Name for m in cam_ops.model_objects(job)])
         assert seen["stats"] and seen["pix"] and len(ops) == 2 and all(len(o.Path.Commands) > 50 for o in ops)
+        assert seen["tp_default"] and seen["inside_default"], seen
+        rel_obj = relief.find_relief(job)
+        P("REL display", rel_obj.ViewObject.DisplayMode)
+        assert rel_obj.ViewObject.DisplayMode == "Shaded", rel_obj.ViewObject.DisplayMode   # no mesh edges drawn
         exceptions = [l for l in open(LOGPATH) if "Traceback" in l or "Error" in l]
         P("REL exceptions:", exceptions or "none")
         # 3D Components: a second component, then edit the first one's height in the dialog and rebuild
