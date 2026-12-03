@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>FreeShapeoko Round / Chamfer Corners</title>
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <path d="M8 56 L8 26 A18 18 0 0 1 26 8 L56 8" fill="none" stroke="#2b3642" stroke-width="5" />
+    <path d="M8 26 L8 8 L26 8" fill="none" stroke="#9aa3b5" stroke-width="2.5" stroke-dasharray="4 4" />
+    <path d="M8 26 A18 18 0 0 1 26 8" fill="none" stroke="#4a5cc8" stroke-width="6" />
+    <circle cx="8" cy="26" r="3.6" fill="#ffffff" stroke="#2b3642" stroke-width="3" />
+    <circle cx="26" cy="8" r="3.6" fill="#ffffff" stroke="#2b3642" stroke-width="3" />
+    <path d="M30 56 L30 44 L42 32 L56 32" fill="none" stroke="#2b3642" stroke-width="4" />
+  </g>
+</svg>

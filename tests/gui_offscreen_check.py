@@ -21,7 +21,8 @@ opens the same wizard preset; remembered settings.
 
 draw: Draw / Edit toolbars - every command registered with an icon; the side panels (exact values,
 anchors, corner types, inches, preview, Create, selection); simulated mouse gestures for each shape (drag,
-click-click, polyline, arc, Esc); Move/Rotate/Align/Mirror/Offset/Array/Boolean/Join dialogs; Sketch and
+click-click, polyline, arc, Esc); Move/Rotate/Align/Mirror/Offset/Array/Boolean/Join dialogs; Round Corners,
+Weld and Edit Nodes; Sketch and
 Edit Shape open Sketcher; screen->plane maths and the preview node against the real view.
 
 sim: the Simulate panel on a pocket + contour job: wood-stock mesh and toolpath lines in the Coin scene,
@@ -1275,6 +1276,25 @@ try:
         l1 = mk("polyline", points=[(0, 0), (10, 0)]); l2 = mk("polyline", points=[(10, 0), (10, 10)])
         run_edit(dt.JoinCommand(), [l1, l2], lambda d: None)
         assert len(sel()[0].Shape.Wires) == 1 and len(sel()[0].Shape.Edges) == 2
+        # vector extras: round corners -> editable sketch, weld, edit nodes of a non-sketch shape
+        rc = mk("rect", anchor="bl", x=120, y=10, w=30, h=20)
+        run_edit(dt.CornersCommand(), [rc], lambda d: d.fields["size"][1].setValue(mm(4.0)))
+        r_sk = sel()[0]
+        P("DRAW round corners:", r_sk.Label, len(r_sk.Geometry), round(r_sk.Shape.Wires[0].Length, 3))
+        assert r_sk.TypeId == "Sketcher::SketchObject" and len(r_sk.Geometry) == 8 and not rc.ViewObject.Visibility
+        w1, w2 = mk("circle", cx=130, cy=60, r=8), mk("circle", cx=138, cy=60, r=8)
+        Gui.Selection.clearSelection(); Gui.Selection.addSelection(w1); Gui.Selection.addSelection(w2)
+        dt.WeldCommand().Activated()
+        weld = sel()[0]
+        assert weld.Label == "Weld" and len(weld.Shape.Faces) == 1, weld.Label
+        Gui.Selection.clearSelection(); Gui.Selection.addSelection(weld)
+        dt.EditNodesCommand().Activated()
+        ed = Gui.ActiveDocument.getInEdit()
+        P("DRAW edit nodes:", ed.Object.Label if ed else None, ed and len(ed.Object.Geometry))
+        assert ed is not None and ed.Object.TypeId == "Sketcher::SketchObject" and len(ed.Object.Geometry) >= 2
+        Gui.ActiveDocument.resetEdit()
+        for _n in ("FreeShapeoko_Weld", "FreeShapeoko_RoundCorners", "FreeShapeoko_EditNodes"):
+            assert _n in commands.get_edit_commands(), _n
         # nothing selected -> friendly message, no exception
         Gui.Selection.clearSelection(); boxes.clear()
         dt.MoveCommand().Activated()

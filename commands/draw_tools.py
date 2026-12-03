@@ -6,7 +6,8 @@ unit-aware values and a live preview in the 3D view; you can also click-drag (or
 in Top view to place it. The shape is a constrained Sketcher sketch at Z = 0 (stock top) and ends up
 selected, ready for the toolpath wizards.
 
-Edit: Move, Rotate, Mirror, Align, Offset, Array, Join, Boolean (union / subtract / intersect).
+Edit: Move, Rotate, Mirror, Align, Offset, Array, Join, Boolean (union / subtract / intersect), Weld,
+Round / Chamfer Corners, Edit Nodes.
 
 The geometry lives in drawing.py (headless, tested); the view hook-up is pivy (Coin) and falls back to the
 panel alone if it is not available.
@@ -1006,6 +1007,86 @@ class BooleanCommand(_EditCmd):
         return [drawing.boolean(doc, objs, d.v("op"))]
 
 
+class CornersCommand(_EditCmd):
+    menu = "Round / Chamfer Corners..."
+    tip = "Fillet (round) or chamfer the corners of the selected shapes (Carbide Create's Fillet tool)"
+    icon = "FilletCorners.svg"
+
+    def dialog_for(self, objs):
+        d = self.dialog("Rounds or chamfers every corner where two straight lines meet. The result is an editable "
+                        "sketch; the original shape is hidden.")
+        d.add_combo("style", "Corner:", [("Round (fillet)", "round"), ("Chamfer (straight cut)", "chamfer")])
+        d.add_len("size", "Radius / size:", 3.0, "Fillet radius, or how far the chamfer cuts back each side",
+                  minimum=0.01)
+        d.add_combo("which", "Corners:", [("All corners", "all"), ("Outside (convex) corners", "convex"),
+                                          ("Inside (concave) corners", "concave")])
+        return d
+
+    def apply(self, doc, objs, d):
+        import vector_edit
+        out, done, skipped = vector_edit.round_corners(doc, objs, d.v("size"), d.v("style"), d.v("which"))
+        msg = "FreeShapeoko: %d corner(s) changed" % done
+        if skipped:
+            msg += ", %d skipped (the size did not fit the side next to it)" % skipped
+        App.Console.PrintMessage(msg + "\n")
+        return out
+
+
+class WeldCommand(_EditCmd):
+    menu = "Weld"
+    tip = "Merge overlapping closed shapes into one outline (Carbide Create's Weld)"
+    icon = "Weld.svg"
+    min_sel = 2
+    needs = "Select two or more closed shapes to weld."
+
+    def run(self):
+        import vector_edit
+        objs = self.selection()
+        if objs is None:
+            return
+        doc = objs[0].Document
+        doc.openTransaction(self.menu)
+        try:
+            feat = vector_edit.weld_objects(doc, objs)
+            doc.commitTransaction()
+        except Exception as e:
+            doc.abortTransaction()
+            QtGui.QMessageBox.information(None, self.menu, str(e))
+            return
+        Gui.Selection.clearSelection()
+        Gui.Selection.addSelection(feat)
+        return feat
+
+
+class EditNodesCommand(_EditCmd):
+    menu = "Edit Nodes"
+    tip = "Drag the points of any shape: sketches open in Sketcher, other shapes (welds, booleans, imports) are " \
+          "turned into an editable sketch first"
+    icon = "EditNodes.svg"
+
+    def run(self):
+        import vector_edit
+        objs = self.selection()
+        if objs is None:
+            return
+        o = objs[0]
+        doc = o.Document
+        doc.openTransaction(self.menu)
+        try:
+            sk = vector_edit.edit_nodes(doc, o)
+            doc.commitTransaction()
+        except Exception as e:
+            doc.abortTransaction()
+            QtGui.QMessageBox.information(None, self.menu, str(e))
+            return
+        Gui.Selection.clearSelection()
+        Gui.Selection.addSelection(sk)
+        if Gui.Control.activeDialog():
+            Gui.Control.closeDialog()
+        Gui.ActiveDocument.setEdit(sk.Name)
+        return sk
+
+
 DRAW_COMMANDS = [
     ("FreeShapeoko_DrawRect", DrawShapeCommand("rect", "Rectangle...", "Draw a rectangle (square, rounded, chamfered "
                                                "or cove corners) with exact values or click-drag", "DrawRect.svg")),
@@ -1027,6 +1108,8 @@ EDIT_COMMANDS = [
     ("FreeShapeoko_Mirror", MirrorCommand()), ("FreeShapeoko_Align", AlignCommand()),
     ("FreeShapeoko_Offset", OffsetCommand()), ("FreeShapeoko_Array", ArrayCommand()),
     ("FreeShapeoko_Join", JoinCommand()), ("FreeShapeoko_Boolean", BooleanCommand()),
+    ("FreeShapeoko_Weld", WeldCommand()), ("FreeShapeoko_RoundCorners", CornersCommand()),
+    ("FreeShapeoko_EditNodes", EditNodesCommand()),
 ]
 
 for _name, _cmd in DRAW_COMMANDS + EDIT_COMMANDS:
