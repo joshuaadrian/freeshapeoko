@@ -12,6 +12,7 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="top">
   <a class="brand" href="index.html"><img src="assets/icons/FreeShapeoko.svg" alt="" width="32" height="32"><span>FreeShapeoko</span></a>
+  <a class="ver" href="changelog.html"><!--ver-->v0.5.0<!--/ver--></a>
   <input type="checkbox" id="navtoggle" class="navtoggle" aria-label="Toggle menu">
   <label for="navtoggle" class="burger" aria-hidden="true">Menu</label>
   <nav class="main" aria-label="Main">
@@ -22,6 +23,7 @@
 <a href="reference.html">Reference</a>
 <a href="troubleshooting.html">Troubleshooting</a>
 <a href="contributing.html" aria-current="page">Contributing</a>
+<a href="changelog.html">Changelog</a>
   </nav>
   <nav class="ext" aria-label="Project links">
     <a href="https://github.com/joshuaadrian/freeshapeoko">GitHub</a>
@@ -49,6 +51,7 @@ python3 tests/test_post_processor.py
 python3 tests/test_machine_profiles.py
 python3 tests/test_wizards.py
 python3 tests/test_command_names.py
+python3 tests/test_version.py       # version in package.xml, docs, README and CHANGELOG agree
 python3 tests/test_lint.py          # needs flake8 installed</code></pre>
 <h3>Under FreeCAD (most of the suite)</h3>
 <p>Most test files import FreeCAD, so run them with FreeCAD's command-line program, one file at a time:</p>
@@ -75,15 +78,18 @@ flake8 . --count --show-source --statistics</code></pre>
 <li><strong>A command name must be registered once.</strong> FreeCAD keeps the first registration, so a placeholder with the same name hides the real command. <code>tests/test_command_names.py</code> checks this.</li>
 <li>Give it an icon in <code>Resources/icons</code> (shapes only, no text), a menu text and a tooltip, and add tests and a ROADMAP / README line.</li>
 </ul>
+<p>After you change a command, a tooltip or a menu, run <code>tests/gui_docs_shots.py</code> (see the docstring for the command line) and then <code>python3 tools/audit_docs_commands.py /tmp/fsdocs/commands.json</code>: it lists every command missing from the docs tables and every tooltip that has drifted.</p>
+<h2>Versions and releases</h2>
+<p>The version number is written once, in <code>freeshapeoko_version.py</code> (Semantic Versioning). <code>package.xml</code>, the docs, the README badge and <code>CHANGELOG.md</code> must match it; <code>tests/test_version.py</code> fails if they drift. Add a line to the <em>Unreleased</em> section of <code>CHANGELOG.md</code> in every pull request that changes behaviour. The steps for a release are in the <a href="release-process.html">release process</a>.</p>
 <h2>Developer notes</h2>
 <p>Older working notes (bug-fix write-ups, the Phase 2 summary and FreeCAD 1.1 API notes) are kept in <a href="https://github.com/joshuaadrian/freeshapeoko/tree/main/docs/dev"><code>docs/dev/</code></a> for reference. They describe the code as it was then; this site is the current documentation.</p>
 <h2>This documentation</h2>
-<p>The site is plain HTML and CSS in <code>/docs</code> (with <code>.nojekyll</code>). Screenshots are made by <code>tests/gui_docs_shots.py</code> from the add-on's real windows. Edit the HTML directly and check that links are relative, so the pages work under <code>/freeshapeoko/</code>. Every change, feature or fix updates these pages (and their screenshots where a window changed), the README and the site navigation in the same pull request.</p>
+<p>The site is plain HTML and CSS in <code>/docs</code> (with <code>.nojekyll</code>). Screenshots are made by <code>tests/gui_docs_shots.py</code> from the add-on's real windows. Edit the HTML directly (except <code>changelog.html</code>, which <code>python3 tools/stamp_docs_version.py</code> builds from <code>CHANGELOG.md</code>, and the version stamp it writes into every page) and check that links are relative, so the pages work under <code>/freeshapeoko/</code>. Every change, feature or fix updates these pages (and their screenshots where a window changed), the README and the site navigation in the same pull request.</p>
 
 </main>
 </div>
 <footer>
-  <p>FreeShapeoko is open source (LGPL-2.1-or-later).
+  <p><!--ver-->FreeShapeoko 0.5.0, released 2026-12-03.<!--/ver--> FreeShapeoko is open source (LGPL-2.1-or-later).
   <a href="https://github.com/joshuaadrian/freeshapeoko">Source</a>
   · <a href="https://github.com/joshuaadrian/freeshapeoko/issues">Issues</a>
   · <a href="https://joshuaadrian.github.io/freeshapeoko/">Docs</a>.

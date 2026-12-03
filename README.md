@@ -2,7 +2,7 @@
 
 A FreeCAD workbench for enhanced Carbide 3D Shapeoko CNC integration, bringing a workflow closer to Carbide Create Pro directly into FreeCAD.
 
-![FreeShapeoko Version](https://img.shields.io/badge/version-0.1.0-blue)
+![FreeShapeoko Version](https://img.shields.io/badge/version-0.5.0-blue)
 ![FreeCAD Compatibility](https://img.shields.io/badge/FreeCAD-1.1-orange)
 ![License](https://img.shields.io/badge/license-LGPL--2.1--or--later-green)
 [![Docs](https://img.shields.io/badge/docs-GitHub%20Pages-blue)](https://joshuaadrian.github.io/freeshapeoko/)
@@ -18,15 +18,17 @@ A FreeCAD workbench for enhanced Carbide 3D Shapeoko CNC integration, bringing a
 FreeShapeoko extends FreeCAD's powerful CAM capabilities with Shapeoko-specific features:
 
 - **Optimized GRBL Post-Processor**: Generates G-code that Carbide Motion and GRBL senders understand
-- **Complete Machine Support**: All Shapeoko models (1, 2, 3, Pro, 4, 5 Pro) with 15 presets + custom
-- **Comprehensive Tool Library**: 19 Carbide 3D imperial tools with verified specs for 3D finishing
+- **Complete Machine Support**: All Shapeoko models (1, 2, 3, Pro, 4, 5 Pro) with 14 presets + custom work areas
+- **Comprehensive Tool Library**: 21 Carbide 3D imperial bits plus two generic round-over bits (RO-125, RO-250), with geometry and recommended feeds and speeds (a few entries are flagged unverified below)
 - **Machine Profile System**: Save multiple machine configs with persistent storage and bounds checking
 - **Streamlined Workflow**: Task-based UI from design to G-code with plain-language operations
-- **Future Pro Features**: Roadmap includes V-carve wizard, 3D toolpaths, and direct machine control
+- **Pro-style Tools**: Draw and Edit toolbars, Pocket / Contour / V-Carve (with inlays) / Chamfer / Texture / Adaptive / Drilling wizards, 3D Relief, Rough and Finish, Simulate with collision checks, Nest Parts, Export to Carbide Motion and Shapeoko Control (tested against a fake controller only, not yet on a real machine)
 
 ## ✨ Features
 
-### Current (v0.1.0)
+### Current features
+
+Version <!--ver-->0.5.0<!--/ver--> (see the [changelog](CHANGELOG.md) and [releases](https://github.com/joshuaadrian/freeshapeoko/releases)). The add-on follows [Semantic Versioning](https://semver.org/); while the version starts with 0 it is in initial development and has not yet been verified on a real Shapeoko.
 
 #### ✅ FreeCAD Workbench
 - Fully compatible with FreeCAD Addon Manager
@@ -82,12 +84,13 @@ FreeShapeoko extends FreeCAD's powerful CAM capabilities with Shapeoko-specific 
 - Define any work area dimensions manually
 
 #### ✅ Comprehensive Tool Library
-**20 Carbide 3D imperial tools** with verified geometry and recommended feeds/speeds:
+**21 Carbide 3D imperial bits, plus two generic round-over bits**, with geometry and recommended feeds/speeds (`Resources/tools/carbide3d_tools.json`). Entries marked *unverified* are typical specifications that have not been checked against Carbide 3D's catalogue; check them before relying on them:
 
 **Square End Mills:**
 - #061 - 1/16" (fine detail)
+- #112 - 1/16" flat end mill (*unverified*)
 - #102 - 1/8" (detail work)
-- #122 - 3/16" (mid-size)
+- #122 - listed as 3/16" in its description, but stored as a 1/32" (0.79 mm) cutter (*unverified*: the entry is inconsistent)
 - #201 - 1/4" (most popular)
 
 **Ball End Mills:**
@@ -96,15 +99,15 @@ FreeShapeoko extends FreeCAD's powerful CAM capabilities with Shapeoko-specific 
 - #202 - 1/4" ball nose (3D contours)
 - #202Z - 1/4" ZrN coated (extended life)
 
-**V-Bits:**
-- #321 - 30° (fine detail)
-- #301 - 60° (most common, text)
-- #301Z - 60° ZrN coated
-- #302 - 90° (wider carves)
+**V-Bits** (angles are the included angle stored in the library):
+- #301 - 90° (wider carves, chamfers)
+- #301Z - ZrN coated, stored as 60° (*unverified*: differs from #301's 90°)
+- #302 - 60° (common for text)
+- #321 - 30° (fine detail, *unverified*)
 
 **Engraving:**
-- #501 - 20° (fine line work)
-- #502 - 30° (medium detail)
+- #501 - 60° (fine line work)
+- #502 - 40° (medium detail)
 
 **Specialty:**
 - #221 - 1/4" downcut spiral
@@ -133,6 +136,7 @@ All tools include complete geometry, ball radius for 3D operations, and FreeCAD 
 #### ✅ Commands
 - **New Shapeoko Project**: Create a new project (2D carving, 3D carving, V-carve), or add a Shapeoko job to the current document using the selected objects. Machine profile, stock, material and post-processor are all set here.
 - **Manage Machine Profiles**: Create and edit machine configurations
+- **Repair Shapeoko Jobs** (menu): fixes jobs in the open document whose stock is missing or invalid, or whose models include an empty sketch or zero-height box. The same repair runs automatically when a document finishes opening, with one Report-view line per repaired job.
 - **V-Carve...**: Carbide Create Pro-style V-carving of text, sketches and SVG artwork. Pick a V-bit, optionally set a start depth and a max depth (flat areas cleared with an end mill), see the estimated depth and warnings before you click OK. To change a V-carve later, select one of its operations and run V-Carve... again. When the max depth is deeper than the V-bit's cone, **Stepped V walls** (on by default) keep the wall at the bit's angle all the way down: the end mill clears terraces one cone height behind the V-bit, the V-bit contours the wall level by level (inset by depth x tan(half angle) + tip radius, so it never gouges past the shape), and a finishing pass repeats the full-depth contour.
 - **Flat-bottom V-Carve...**: the V-Carve wizard with Max depth and flat-area clearing already on
 - **Chamfer / Round-over...**: bevel the top edge of closed shapes (part edge or hole edge) with a V-bit or chamfer mill, or round it with a round-over bit - size it by the width on top or by the depth, and the wizard shows the other
@@ -152,7 +156,7 @@ All tools include complete geometry, ball radius for 3D operations, and FreeCAD 
 - **Export to Carbide Motion...** (Tools toolbar): saves one `.nc` file with all the job's toolpaths in order, ready for Carbide Motion: a header with the job, stock and zero, a comment for each toolpath and its bit, and M6 tool changes so Carbide Motion asks for each bit. Save it anywhere (Dropbox, a USB stick) to carry to the machine's computer; FreeShapeoko remembers the folder. If Carbide Motion is on this Mac it offers to open the file there.
 - **Nest Parts...** (Edit toolbar): packs the selected parts onto the stock with a gap between parts, a margin and a rotation step, biggest first. **True shape** (default) follows each part's outline, so parts tuck into each other's notches and holes; **Bounding box** packs their boxes. Parts that don't fit are listed. Toolpaths made from the parts move and turn with them (Rotate does the same).
 - **Simulate** (Carbide Create Pro's Simulate view): opens a docked panel and cuts a wood-coloured stock (colour and grain follow the job's material) in the 3D view as the toolpaths play. Tick or untick each toolpath to show or hide it (the picture and the time follow), click one to jump to where it starts, and the toolpath being cut is highlighted along with the current move and the bit. Play / pause, step one move back or forward, previous / next toolpath, a scrub bar and 1x-1000x speed. The list shows an **estimated run time per toolpath** and the **total** (cut moves at their feed rates, rapids at a configurable speed, dwells, plus an allowance for each bit change and spin-up). Flat, ball and V-bits are modelled as a height-map (no undercuts); acceleration is not, so real runs take longer. **Collision and gouge checks** run with the simulation and list each problem (click to jump to it; red dots mark it in the 3D view): rapids through uncut stock or skimming too low over it, cuts deeper than the bit's flutes, the shank in material, cuts below the stock bottom. The same checks warn when you Post and when a G-code file is loaded in Shapeoko Control (bits and stock come from the job when the cuts fit inside it). Safe clearance and bottom tolerance are settable; a **chipload check** also lists tool controllers whose feed (or plunge) is far from the feeds-and-speeds table for the job's material, router and bit (also a Post warning); the collet / holder is not modelled. **FreeCAD simulator...** in the panel still opens FreeCAD's own, G-code-exact CAM simulator.
-- **Check for Updates** (last button on the FreeShapeoko toolbar, also in the FreeShapeoko menu): updates the add-on from inside FreeCAD, always from `main`. The dialog shows the version (e.g. `0.1.0 (main @ abc1234)`), the branch and commit you're on, how many commits on main you're behind and the incoming commit subjects. **Update Now** fast-forwards `main` (`git merge --ff-only`) and offers **Restart FreeCAD Now**. Local changes? You're warned and can stash them first (restore with `git stash pop`). If you're on another branch that is already included in main, the dialog offers to switch to main and pull; if that branch still has unmerged work, it leaves the files alone and says updates resume once the work is merged into main. FreeShapeoko also checks quietly when the workbench opens and every 4 hours: when new commits exist on main and this copy can take them, the button's icon gets a **red dot** and reads "Update available (N new)" - no popups. Turn that off with FreeShapeoko ▸ **Check for Updates Automatically**. New packages are installed with `pip install --user` only if `requirements.txt` changed. For a zip / Addon Manager copy without git, the dialog can download the GitHub zip of main (current files are backed up to `FreeShapeoko-backups` in FreeCAD's user folder first) or open the Addon Manager. The repository is public, so an HTTPS clone and the zip download work without a GitHub login (the updater talks to `origin/main` and does not store credentials). If you cloned with SSH, git still needs an SSH key, or switch the remote to HTTPS. FreeShapeoko ▸ About FreeShapeoko... shows the version and branch.
+- **Check for Updates** (last button on the FreeShapeoko toolbar, also in the FreeShapeoko menu): updates the add-on from inside FreeCAD, always from `main`. The dialog shows the version (e.g. `0.1.0 (main @ abc1234)`), the branch and commit you're on, how many commits on main you're behind and the incoming commit subjects. **Update Now** fast-forwards `main` (`git merge --ff-only`) and offers **Restart FreeCAD Now**. Local changes? You're warned and can stash them first (restore with `git stash pop`). If you're on another branch that is already included in main, the dialog offers to switch to main and pull; if that branch still has unmerged work, it leaves the files alone and says updates resume once the work is merged into main. FreeShapeoko also checks quietly when the workbench opens and every 4 hours: when new commits exist on main and this copy can take them, the button's icon gets a **red dot** and reads "Update available (N new)" - no popups. Turn that off with FreeShapeoko ▸ **Check for Updates Automatically**. New packages are installed with `pip install --user` only if `requirements.txt` changed. For a zip / Addon Manager copy without git, the dialog can download the GitHub zip of main (current files are backed up to `FreeShapeoko-backups` in FreeCAD's user folder first) or open the Addon Manager. The repository is public, so an HTTPS clone and the zip download work without a GitHub login (the updater talks to `origin/main` and does not store credentials). If you cloned with SSH, git still needs an SSH key, or switch the remote to HTTPS. FreeShapeoko ▸ About FreeShapeoko... shows the version and branch. The dialog also shows the latest version on `main` (read from `package.xml` there); an update is still offered whenever main has new commits, even if the version number did not change. The workbench prints its version in the Report view when it activates.
 
 ### Coming Soon
 
@@ -215,7 +219,7 @@ FreeShapeoko is not yet in the official Addon Manager catalogue, so you add the 
 ### Creating Your First Shapeoko Project
 
 1. **Switch to FreeShapeoko workbench** from the workbench selector
-2. **Click "New Shapeoko Project"** (first toolbar button) or select from menu
+2. **Click "New Shapeoko Project"** (second Tools-toolbar button, after Workflow Guide) or select it from the FreeShapeoko menu
 3. **Choose your project type**:
    - **2D Carving Project**: For sketch-based designs, profile cuts, and pockets
    - **3D Carving Project**: For imported 3D models and surfacing operations
@@ -272,6 +276,10 @@ Configure the post-processor with these arguments:
 --precision=3 --imperial --safe-z=0.5 --spindle-wait=2.0
 ```
 
+## 🔖 Versions and releases
+
+FreeShapeoko uses [Semantic Versioning](https://semver.org/). The version lives in `freeshapeoko_version.py`; `package.xml`, the docs, the README badge and `CHANGELOG.md` must match it (`tests/test_version.py` checks). Releases are git tags named `vX.Y.Z` with a GitHub release. The steps are in the [release process](https://joshuaadrian.github.io/freeshapeoko/release-process.html).
+
 ## 📖 Usage Guide
 
 ### Understanding the Post-Processor
@@ -292,13 +300,13 @@ The FreeShapeoko GRBL post-processor is designed specifically for GRBL-based con
 
 ### Using Machine Presets
 
-Machine presets define the work area for your Shapeoko model. When you create a new Shapeoko job:
+Machine presets define the work area for your Shapeoko model. When you create a new Shapeoko project or add a job to a document:
 
 1. The correct work envelope is automatically set
 2. Stock dimensions are initialized to fit your machine
 3. The FreeShapeoko post-processor is selected
 
-You can manually load presets by opening the JSON files in `Resources/presets/` and copying dimensions to your Job's stock settings.
+The 14 presets live in `machine_profiles.py` (`MACHINE_PRESETS`); pick one in Manage Machine Profiles or New Shapeoko Project, or enter a custom work area. (`Resources/presets/` holds a few reference JSON files that the add-on does not read.)
 
 ### Importing Tools
 
@@ -354,42 +362,35 @@ python -m pytest tests/ -v --cov=post --cov=machine_profiles
 ### Project Structure
 ```
 FreeShapeoko/
-├── Init.py                     # Workbench initialization
-├── InitGui.py                  # GUI setup
-├── package.xml                 # Addon Manager metadata
-├── LICENSE                     # LGPL-2.1-or-later
-├── README.md                   # This file
-├── ROADMAP.md                  # Future plans
-├── commands/                   # Workbench commands
-│   ├── __init__.py
-│   ├── new_shapeoko_job.py     # New Job command
-│   ├── simulate_panel.py       # Simulate panel + 3D overlay
-│   ├── update_command.py       # Check for Updates button, dialog, badge, background check
-│   └── stub_commands.py        # Future feature stubs
-├── simulation.py               # Material-removal simulation, run-time estimate, wood shading
-├── updater.py                  # update logic (git fetch / ff-only / zip fallback), version string
-├── post/                       # Post-processors
-│   └── freeshapeoko_grbl_post.py
-├── Resources/
-│   ├── icons/                  # Workbench icon
-│   │   └── FreeShapeoko.svg
-│   ├── presets/                # Machine presets
-│   │   ├── shapeoko5pro.json
-│   │   ├── shapeoko4.json
-│   │   └── ...
-│   └── tools/                  # Tool library
-│       ├── carbide3d_tools.json
-│       └── import_tools.py
-├── docs/                       # The documentation website (GitHub Pages)
-│   └── dev/                    # Historical developer notes (not part of the site)
-├── tests/                      # Unit tests, offscreen GUI checks, manual scripts
-│   ├── test_post_processor.py
-│   ├── manual_full_workflow.py # Manual end-to-end check (freecadcmd)
-│   └── fixtures/
-│       └── sample_output.nc
-└── .github/
-    └── workflows/
-        └── test.yml            # CI configuration
+├── Init.py, InitGui.py         # Workbench initialization (FreeCAD exec()s these)
+├── freeshapeoko_version.py     # the version number (single source of truth)
+├── freeshapeoko_path.py        # where the add-on lives (works under exec())
+├── package.xml                 # Addon Manager metadata (version and date kept in sync by a test)
+├── CHANGELOG.md                # release notes (Keep a Changelog)
+├── README.md, ROADMAP.md, LICENSE
+├── updater.py                  # update logic (git fetch / ff-only / zip fallback), version helpers
+├── commands/                   # one module per command or wizard; __init__.py lists menus and toolbars
+│   ├── new_project.py          # New Shapeoko Project (also the FreeShapeoko_NewJob alias)
+│   ├── repair_jobs.py          # Repair Shapeoko Jobs
+│   ├── *_wizard.py             # Pocket, Contour, Drilling, V-Carve, Inlay, Relief, 3D wizards
+│   ├── draw_tools.py, select_tool.py, arrange_tools.py   # Draw and Edit toolbars
+│   ├── simulate_panel.py, machine_panel.py               # Simulate and Shapeoko Control
+│   └── update_command.py       # Check for Updates, About
+├── cam_ops.py, vcarve.py, relief.py, inlay.py, nesting.py, dogbone.py, ...   # toolpath and geometry code
+├── job_setup.py                # job and stock creation, repair of broken jobs
+├── simulation.py, collisions.py, feed_check.py       # simulation and checks
+├── carbide_motion.py, setup_sheet.py, tiling.py      # export and output
+├── machine/                    # GRBL driver, probing, work zero (Shapeoko Control)
+├── machine_profiles.py         # the 14 machine presets and profile storage
+├── post/freeshapeoko_grbl_post.py   # the GRBL post-processor
+├── Resources/                  # icons, stylesheets, tool library, presets
+├── data/                       # materials and routers for feeds and speeds
+├── docs/                       # the GitHub Pages site (plain HTML)
+│   └── dev/                    # historical developer notes (not part of the site)
+├── tools/stamp_docs_version.py # writes the version into the docs and README, builds docs/changelog.html
+├── tests/                      # unit tests, offscreen GUI checks, fake GRBL controller
+│   └── manual_full_workflow.py # manual end-to-end check (freecadcmd)
+└── .github/workflows/test.yml  # CI (plain-Python tests and lint)
 ```
 
 ### Contributing
@@ -405,7 +406,7 @@ Contributions are welcome! Areas where help is needed:
 ## 📋 Requirements
 
 - **FreeCAD**: 1.1 (developed and tested on 1.1.4; earlier versions are not supported)
-- **Python**: 3.9+ (included with FreeCAD)
+- **Python**: 3.10 or 3.11 (FreeCAD 1.1.4 bundles 3.11; CI also compiles the code on 3.12)
 - **Shapeoko CNC**: Any GRBL-based Carbide 3D Shapeoko or Nomad
 - **G-code Sender**: Carbide Motion, gSender, CNCjs, or any GRBL-compatible sender
 

@@ -43,6 +43,8 @@ jobs:
         python tests/test_post_processor.py -v
         python tests/test_machine_profiles.py -v
         python tests/test_wizards.py -v
+        python tests/test_command_names.py -v
+        python tests/test_version.py -v
         echo "✓ All unit tests passed on Python ${{ matrix.python-version }}"
         echo ""
         echo "Note: Integration tests (test_integration_freecad.py) require FreeCAD 1.1+"

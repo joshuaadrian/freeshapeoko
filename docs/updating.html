@@ -12,6 +12,7 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="top">
   <a class="brand" href="index.html"><img src="assets/icons/FreeShapeoko.svg" alt="" width="32" height="32"><span>FreeShapeoko</span></a>
+  <a class="ver" href="changelog.html"><!--ver-->v0.5.0<!--/ver--></a>
   <input type="checkbox" id="navtoggle" class="navtoggle" aria-label="Toggle menu">
   <label for="navtoggle" class="burger" aria-hidden="true">Menu</label>
   <nav class="main" aria-label="Main">
@@ -22,6 +23,7 @@
 <a href="reference.html">Reference</a>
 <a href="troubleshooting.html">Troubleshooting</a>
 <a href="contributing.html">Contributing</a>
+<a href="changelog.html">Changelog</a>
   </nav>
   <nav class="ext" aria-label="Project links">
     <a href="https://github.com/joshuaadrian/freeshapeoko">GitHub</a>
@@ -36,10 +38,12 @@
 
 <p>Update from inside FreeCAD with <strong>Check for Updates...</strong> (the last button on the FreeShapeoko toolbar, also in the FreeShapeoko menu).
 The updater <strong>only follows <code>main</code></strong>: it never moves you to another branch.</p>
+<div class="tablewrap"><table class="cmds"><thead><tr><th></th><th>Command</th><th>What it does (its tooltip)</th></tr></thead><tbody><tr><td class="icocell"><img class="ico" src="assets/icons/CheckUpdates.svg" alt="" width="28" height="28"></td><th scope="row">Check for Updates…</th><td>Check GitHub for a newer FreeShapeoko on main and update from here</td></tr><tr><td class="icocell"></td><th scope="row">Check for Updates Automatically</th><td>Look for new FreeShapeoko versions in the background (when the workbench opens and every few hours) and show a dot on the Check for Updates button</td></tr><tr><td class="icocell"></td><th scope="row">About FreeShapeoko…</th><td>Show the FreeShapeoko version</td></tr></tbody></table></div>
 <figure><img src="assets/screens/dialog-updates.png" alt="The Check for Updates dialog (real window; here it shows the not-a-git-checkout state of the demo profile)." style="max-width:680px"><figcaption>The Check for Updates dialog (real window; here it shows the not-a-git-checkout state of the demo profile).</figcaption></figure>
 <h2>What the dialog shows</h2>
 <ul>
-<li>The version (for example <code>0.1.0 (main @ abc1234)</code>), the branch and commit you are on, how many commits on <code>main</code> you are behind, and the subjects of the incoming commits.</li>
+<li>The version (for example <code>0.5.0 (main @ abc1234)</code>), the branch and commit you are on, how many commits on <code>main</code> you are behind, and the subjects of the incoming commits.</li>
+<li>The latest version on <code>main</code>, read from <code>package.xml</code> there: "Latest version on main: 0.5.0", or "New version on main: 0.6.0 (you have 0.5.0)". The update itself is decided by commits: new commits on main are offered even when the version number has not changed (the version is only bumped for a release).</li>
 <li><strong>Update Now</strong> fast-forwards <code>main</code> (<code>git merge --ff-only</code>), then offers <strong>Restart FreeCAD Now</strong>. Restart so the new code loads.</li>
 </ul>
 <h2>Background check</h2>
@@ -52,7 +56,9 @@ The updater <strong>only follows <code>main</code></strong>: it never moves you 
 <li><strong>Zip or Addon Manager copy (no git).</strong> The dialog can download the GitHub zip of <code>main</code>; your current files are first backed up to <code>FreeShapeoko-backups</code> in FreeCAD's user folder. Or it opens the Addon Manager.</li>
 <li><strong>No login needed.</strong> The repository is public. The updater talks to <code>origin/main</code> (it never stores or prompts for credentials) and, for a zip or Addon Manager copy, downloads the public zip of <code>main</code>. An HTTPS clone and that zip work without a GitHub account. If you cloned with SSH (<code>git@github.com:...</code>), git still needs an SSH key to fetch; you can switch the remote to HTTPS with <code>git remote set-url origin https://github.com/joshuaadrian/freeshapeoko.git</code>. You only need <code>git</code> for a git checkout.</li>
 </ul>
-<p><em>FreeShapeoko &rarr; About FreeShapeoko...</em> shows the version and branch.</p>
+<p><em>FreeShapeoko &rarr; About FreeShapeoko...</em> shows the version and branch. The version is also printed in the Report view when the workbench activates ("FreeShapeoko 0.5.0 workbench activated").</p>
+<h2>Versions</h2>
+<p>FreeShapeoko uses <a href="https://semver.org/">Semantic Versioning</a>. The current version is <strong><!--ver-->v0.5.0<!--/ver--></strong>; see the <a href="changelog.html">changelog</a> for what changed in each release. While the version starts with 0 the add-on is in initial development: a minor release (0.6.0) adds features and may change behaviour, a patch release (0.5.1) only fixes bugs, and 1.0.0 will mean it has been verified on a real Shapeoko. Releases are git tags (<code>v0.5.0</code>) with a <a href="https://github.com/joshuaadrian/freeshapeoko/releases">GitHub release</a>; the updater follows <code>main</code>, not releases.</p>
 <h2>Doing it by hand</h2>
 <pre><code>cd ~/Library/Application\ Support/FreeCAD/v1-1/Mod/FreeShapeoko   # or wherever your clone is
 git checkout main
@@ -62,7 +68,7 @@ git pull --ff-only</code></pre>
 </main>
 </div>
 <footer>
-  <p>FreeShapeoko is open source (LGPL-2.1-or-later).
+  <p><!--ver-->FreeShapeoko 0.5.0, released 2026-12-03.<!--/ver--> FreeShapeoko is open source (LGPL-2.1-or-later).
   <a href="https://github.com/joshuaadrian/freeshapeoko">Source</a>
   · <a href="https://github.com/joshuaadrian/freeshapeoko/issues">Issues</a>
   · <a href="https://joshuaadrian.github.io/freeshapeoko/">Docs</a>.

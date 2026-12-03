@@ -247,6 +247,10 @@ def _rest():
             P("cmd FAIL", cmd, traceback.format_exc()[-500:])
         P("cmd", cmd, "dialogs:", CUR["n"], "msgs:", LOGMSG[:3])
 
+    import updater  # noqa: E402
+    updater.current_branch = lambda path=None: "main"      # the docs show the usual install, not a dev worktree
+    P("updater", updater.__file__, sys.modules["commands.update_command"].updater is updater, updater.version_string())
+
     CASES = [
         ("FreeShapeoko_NewProject", "new-project", ()),
         ("FreeShapeoko_Pocket", "wizard-pocket", (board,)),
@@ -272,7 +276,6 @@ def _rest():
         ("FreeShapeoko_ToolWear", "dialog-tool-wear", ()),
         ("FreeShapeoko_ImportC2D", "dialog-import-c2d", ()),
         ("FreeShapeoko_ImportArtwork", "dialog-import-artwork", ()),
-        ("FreeShapeoko_NewJob", "dialog-new-job", ()),
         ("FreeShapeoko_CheckUpdates", "dialog-updates", ()),
         ("FreeShapeoko_Move", "edit-move", (board,)),
         ("FreeShapeoko_Rotate", "edit-rotate", (board,)),

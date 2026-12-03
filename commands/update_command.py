@@ -375,6 +375,12 @@ class UpdateDialog(QtGui.QDialog):
                      "Switch to main to update." % (behind, "" if behind == 1 else "s"))
         else:
             head += "\n\n%d new commit%s available on main." % (behind, "" if behind == 1 else "s")
+        rv = info.get("remote_version")
+        if rv:
+            if info.get("version_newer"):
+                head += "\n\nNew version on main: %s (you have %s)." % (rv, updater.package_version(self.path))
+            else:
+                head += "\n\nLatest version on main: %s." % rv
         self.status_label.setText(head)
 
         show_incoming = bool(info["can_update"] and behind)

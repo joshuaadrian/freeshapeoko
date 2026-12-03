@@ -12,6 +12,7 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="top">
   <a class="brand" href="index.html"><img src="assets/icons/FreeShapeoko.svg" alt="" width="32" height="32"><span>FreeShapeoko</span></a>
+  <a class="ver" href="changelog.html"><!--ver-->v0.5.0<!--/ver--></a>
   <input type="checkbox" id="navtoggle" class="navtoggle" aria-label="Toggle menu">
   <label for="navtoggle" class="burger" aria-hidden="true">Menu</label>
   <nav class="main" aria-label="Main">
@@ -22,6 +23,7 @@
 <a href="reference.html">Reference</a>
 <a href="troubleshooting.html">Troubleshooting</a>
 <a href="contributing.html">Contributing</a>
+<a href="changelog.html">Changelog</a>
   </nav>
   <nav class="ext" aria-label="Project links">
     <a href="https://github.com/joshuaadrian/freeshapeoko">GitHub</a>
@@ -95,13 +97,16 @@ mklink /D "%APPDATA%\FreeCAD\v1-1\Mod\FreeShapeoko" C:\path\to\freeshapeoko</cod
 <li>Click <strong>Workflow Guide</strong> (first button on the Tools toolbar) for a docked step list that ticks off what you have done.</li>
 </ol>
 <div class="note"><p>If the Draw and Edit icons are cut off at the right edge of the window, see the <a href="troubleshooting.html#toolbar-rows">toolbar row tip</a>.</p></div>
+<h2>Workbench commands</h2>
+<p>These menu and toolbar commands set up how the workbench looks and behaves.</p>
+<div class="tablewrap"><table class="cmds"><thead><tr><th></th><th>Command</th><th>What it does (its tooltip)</th></tr></thead><tbody><tr><td class="icocell"><img class="ico" src="assets/icons/Workflow.svg" alt="" width="28" height="28"></td><th scope="row">Workflow Guide</th><td>Step-by-step guide like Carbide Create: job, design, toolpaths, simulate, save G-code, run - shows where you are and what to do next</td></tr><tr><td class="icocell"><img class="ico" src="assets/icons/ToggleToolbars.svg" alt="" width="28" height="28"></td><th scope="row">Toggle Toolbar Mode</th><td>Toggle between simplified FreeShapeoko toolbars and full CAM toolbars</td></tr><tr><td class="icocell"></td><th scope="row">Wizards in Tasks Panel</th><td>Open FreeShapeoko wizards docked in the Tasks panel instead of as pop-up dialogs (the 3D view stays usable while a wizard is open)</td></tr></tbody></table></div>
 <h2>Uninstall</h2>
 <p>Delete the <code>FreeShapeoko</code> folder (or symlink) from <code>Mod</code>, remove <code>freeshapeoko_grbl_post.py</code> from the user <code>Macro</code> folder, and restart FreeCAD. Your machine profiles and settings live in <code>FreeShapeoko/</code> under FreeCAD's user data folder.</p>
 
 </main>
 </div>
 <footer>
-  <p>FreeShapeoko is open source (LGPL-2.1-or-later).
+  <p><!--ver-->FreeShapeoko 0.5.0, released 2026-12-03.<!--/ver--> FreeShapeoko is open source (LGPL-2.1-or-later).
   <a href="https://github.com/joshuaadrian/freeshapeoko">Source</a>
   · <a href="https://github.com/joshuaadrian/freeshapeoko/issues">Issues</a>
   · <a href="https://joshuaadrian.github.io/freeshapeoko/">Docs</a>.

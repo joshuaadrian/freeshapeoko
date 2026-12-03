@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Changelog - FreeShapeoko</title>
+<meta name="description" content="FreeShapeoko release notes: what changed in each version.">
+<link rel="icon" href="assets/icons/FreeShapeoko.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="brand" href="index.html"><img src="assets/icons/FreeShapeoko.svg" alt="" width="32" height="32"><span>FreeShapeoko</span></a>
+  <a class="ver" href="changelog.html"><!--ver-->v0.5.0<!--/ver--></a>
+  <input type="checkbox" id="navtoggle" class="navtoggle" aria-label="Toggle menu">
+  <label for="navtoggle" class="burger" aria-hidden="true">Menu</label>
+  <nav class="main" aria-label="Main">
+<a href="index.html">Home</a>
+<a href="install.html">Install</a>
+<a href="updating.html">Updating</a>
+<a href="quick-start.html">Quick start</a>
+<a href="reference.html">Reference</a>
+<a href="troubleshooting.html">Troubleshooting</a>
+<a href="contributing.html">Contributing</a>
+<a href="changelog.html" aria-current="page">Changelog</a>
+  </nav>
+  <nav class="ext" aria-label="Project links">
+    <a href="https://github.com/joshuaadrian/freeshapeoko">GitHub</a>
+    <a href="https://github.com/joshuaadrian/freeshapeoko/issues">Issues</a>
+  </nav>
+</header>
+<div class="wrap ">
+
+<main id="main">
+<h1>Changelog</h1>
+<p class="lead">What changed in each FreeShapeoko version. Current version: <strong><!--ver-->v0.5.0<!--/ver--></strong>, released 2026-12-03.</p>
+<p>The same list is in <a href="https://github.com/joshuaadrian/freeshapeoko/blob/main/CHANGELOG.md">CHANGELOG.md</a>. To see your own version, open FreeShapeoko → About FreeShapeoko. How releases are made: <a href="release-process.html">release process</a>.</p>
+<p>All notable changes to FreeShapeoko are listed here. The format follows <a href="https://keepachangelog.com/en/1.1.0/">Keep a Changelog</a> and the project uses <a href="https://semver.org/">Semantic Versioning</a>. While the major version is 0 the add-on is in initial development: a minor release adds features (and may change behaviour), a patch release only fixes bugs. 1.0.0 is reserved for the first release verified on a real Shapeoko. How to make a release: <a href="https://joshuaadrian.github.io/freeshapeoko/release-process.html">docs/release-process.html</a>.</p>
+<h2 id="unreleased"><a href="https://github.com/joshuaadrian/freeshapeoko/compare/v0.5.0...HEAD">Unreleased</a></h2>
+<h2 id="0.5.0-2026-12-03"><a href="https://github.com/joshuaadrian/freeshapeoko/releases/tag/v0.5.0">0.5.0</a> - 2026-12-03</h2>
+<p>The first tagged release. Everything built so far (pull requests #1 to #29, plus this versioning change) is in it; before this the version in <code>package.xml</code> stayed at 0.1.0 while the add-on grew. 0.5.0 matches the roadmap: its phases 1 to 5 (foundation, wizards, 3D, machine control, Carbide Create Pro parity extras) are built and tested against FreeCAD 1.1.4 and a fake GRBL controller. <strong>It has not yet been run on a real Shapeoko.</strong> Pull requests #4 and #5 were stacked on other branches and reached main through #3 and #6. #26 to #29 landed on main before this release was tagged, so they are part of 0.5.0: repo cleanup, stepped V walls, chamfer round-over, and wavy / V-bit texture.</p>
+<h3 id="added">Added</h3>
+<ul>
+<li><strong>Workbench and install</strong> (#1, #2): FreeCAD 1.1 workbench with Draw, Edit and Tools toolbars and a FreeShapeoko menu; Addon Manager <code>package.xml</code>; LGPL-2.1-or-later licence; loading that works with FreeCAD's <code>exec()</code> of <code>Init.py</code> / <code>InitGui.py</code>; Python 3.10 and 3.11 compatibility; CI.</li>
+<li><strong>Machines and tools</strong> (#1, #2, #3): 14 machine presets (Shapeoko 1, 2, 3, Pro, 4, 5 Pro in their sizes) plus custom work areas, machine profiles with bounds checking and per-profile post arguments, and a Carbide 3D imperial bit library (21 bits, plus two generic round-over bits added in #28) with feeds and speeds by material and router.</li>
+<li><strong>GRBL post-processor</strong> (#1): output for Carbide Motion and other GRBL senders (no G43 or canned cycles, M6 pause points, safe-Z, spindle dwell, precision and unit options).</li>
+<li><strong>New Shapeoko Project</strong> (#3): guided 2D carving, 3D carving and V-carve/sign projects, stock sizing, Imperial / Metric units, light theme, start page and optional start-up workbench.</li>
+<li><strong>2D wizards</strong> (#4, #6): SVG/DXF import, Contour (Profile), Pocket, Drilling, V-Carve and Flat-bottom V-Carve, Post and Save G-code with preflight checks, Post Settings, toolbar visibility toggle.</li>
+<li><strong>Phase 2 to 5 roadmap features</strong> (#5, #6): 3D Relief, 3D Rough and 3D Finish wizards, Adaptive clearing, Simulate with run-time estimate and collision, gouge and chipload checks, Shapeoko Control (jog, zero, BitZero probing, BitSetter tool changes, run G-code), Tiled Post, rotary setup, Workflow Guide, Tools &amp; Sharing (<code>.fsbundle</code>), Tool Wear, Trace Image, Text on Path, Chamfer, Texture, Carbide Create <code>.c2d</code> import, adaptive feed by load and adaptive corner feed, Custom G-code blocks, the Check for Updates button.</li>
+<li><strong>Select tool</strong> (#9, #10): click, drag, box select, Snap to Objects and Snap to Grid, align, distribute and Centre in Stock.</li>
+<li><strong>Rest Machining</strong> (#11), <strong>V-Carve Inlay</strong> (#12), <strong>Two-Sided Setup and Flip Side</strong> (#13) and <strong>Dogbone / T-bone corners</strong> (#14).</li>
+<li><strong>Setup Sheet</strong> (#15): printable HTML / PDF sheet with stock, zero, bit order and a checklist.</li>
+<li><strong>Nest Parts</strong> (#16, #18): packs parts onto the stock with spacing, margin and rotation steps, by true outline (default) or bounding box.</li>
+<li><strong>Export to Carbide Motion</strong> (#17): one <code>.nc</code> with every toolpath, a header, and tool changes Carbide Motion prompts for; save anywhere and optionally open in Carbide Motion.</li>
+<li><strong>Toolpaths follow rotated parts</strong> (#19): Rotate and Nest Parts turn the face copies, custom G-code and tabs.</li>
+<li><strong>Documentation site</strong> (#22, #23): GitHub Pages site in <code>docs/</code> (install, updating, quick start, one reference page per area, troubleshooting, contributing) with screenshots from the offscreen GUI harness.</li>
+<li><strong>Repair Shapeoko Jobs</strong> command, and automatic repair of jobs whose stock is missing or invalid when a document is restored (#25).</li>
+<li><strong>Stepped V walls</strong> (#27): when a V-carve's max depth is deeper than the V-bit's cone, the wall keeps the bit's angle all the way down (end mill terraces, V-bit contours level by level, optional finishing pass). On by default; untick it to cap the depth at the cone.</li>
+<li><strong>Chamfer / Round-over</strong> (#28): the Chamfer wizard now also takes a round-over bit, sized by the width on top or by the depth, with a live readout. Two generic bits (RO-125 1/8" and RO-250 1/4" radius) are in the library.</li>
+<li><strong>Texture: wavy grooves and V-bit support</strong> (#29): Texture can cut continuous wavy grooves as well as scoops, with a ball-end or a V-bit.</li>
+<li><strong>Versioning</strong> (this release): <code>freeshapeoko_version.py</code> as the single source of the version; the version in the Report line on workbench activation, About, the update dialog (which also shows the latest version on main), the docs header and footer and the README badge; this changelog and its docs page; the release process; <code>tests/test_version.py</code>.</li>
+</ul>
+<h3 id="changed">Changed</h3>
+<ul>
+<li><strong>New Shapeoko Job is now part of New Shapeoko Project</strong>, which can add a job to the open document (selected objects become the models). <code>FreeShapeoko_NewJob</code> stays registered as an alias that opens the same dialog (#24).</li>
+<li>The post-create "How would you like to start?" popups for 2D, 3D and V-carve projects are gone; a new project opens ready to use (#25).</li>
+<li>Stock sizes in the Report view are formatted (<code>304.8 × 203.2 × 19.05 mm (12 × 8 × 0.75 in)</code>, no long decimals) and the full traceback is shown when job creation fails (#24, #25).</li>
+<li>Docs audited against the code: command tables, README, ROADMAP and screenshots brought up to date, including the #26 to #29 features.</li>
+<li><strong>Repo cleanup</strong> (#26): dropped the committed <code>MagicMock</code> test artifact, stopped the profile test writing it, and moved historical developer notes to <code>docs/dev/</code>. Contributing now covers test isolation (<code>FREECAD_USER_HOME</code>, <code>FS_ICONS_OUT</code>) and the rule that every change updates the docs in the same pull request.</li>
+</ul>
+<h3 id="fixed">Fixed</h3>
+<ul>
+<li>Report view filled with bare <code>RuntimeError</code> lines while drawing; creating a shape no longer recomputes every toolpath (#8).</li>
+<li>CI hang in the post-processor tests (#7).</li>
+<li>V-Carve toolbar and menu opened a "Coming Soon" message because a stub command shadowed the real one; command names are now checked for duplicates (#21).</li>
+<li><code>creation of box failed</code> when creating a job from empty sketches or zero-height objects, and when opening a document that holds such a job (#24, #25).</li>
+<li>Strict lint: the code base is flake8-clean and CI fails on any finding (#20).</li>
+<li>Removed a leftover <code>Pocket Wizard (Coming Soon)</code> command that was registered but in no menu or toolbar.</li>
+</ul>
+</main>
+</div>
+<footer>
+  <p><!--ver-->FreeShapeoko 0.5.0, released 2026-12-03.<!--/ver--> FreeShapeoko is open source (LGPL-2.1-or-later).
+  <a href="https://github.com/joshuaadrian/freeshapeoko">Source</a>
+  · <a href="https://github.com/joshuaadrian/freeshapeoko/issues">Issues</a>
+  · <a href="https://joshuaadrian.github.io/freeshapeoko/">Docs</a>.
+  Screenshots on this site are taken from the add-on's own windows (offscreen render of the real dialogs on a demo job).</p>
+</footer>
+</body>
+</html>

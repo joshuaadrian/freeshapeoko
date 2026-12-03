@@ -1,0 +1,88 @@
+# Changelog
+
+All notable changes to FreeShapeoko are listed here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
+[Semantic Versioning](https://semver.org/). While the major version is 0 the add-on is in initial
+development: a minor release adds features (and may change behaviour), a patch release only fixes bugs.
+1.0.0 is reserved for the first release verified on a real Shapeoko. How to make a release:
+[docs/release-process.html](https://joshuaadrian.github.io/freeshapeoko/release-process.html).
+
+## [Unreleased]
+
+## [0.5.0] - 2026-12-03
+
+The first tagged release. Everything built so far (pull requests #1 to #29, plus this versioning change)
+is in it; before this the version in `package.xml` stayed at 0.1.0 while the add-on grew. 0.5.0 matches the
+roadmap: its phases 1 to 5 (foundation, wizards, 3D, machine control, Carbide Create Pro parity extras) are
+built and tested against FreeCAD 1.1.4 and a fake GRBL controller. **It has not yet been run on a real
+Shapeoko.** Pull requests #4 and #5 were stacked on other branches and reached main through #3 and #6.
+#26 to #29 landed on main before this release was tagged, so they are part of 0.5.0: repo cleanup, stepped V
+walls, chamfer round-over, and wavy / V-bit texture.
+
+### Added
+
+- **Workbench and install** (#1, #2): FreeCAD 1.1 workbench with Draw, Edit and Tools toolbars and a
+  FreeShapeoko menu; Addon Manager `package.xml`; LGPL-2.1-or-later licence; loading that works with
+  FreeCAD's `exec()` of `Init.py` / `InitGui.py`; Python 3.10 and 3.11 compatibility; CI.
+- **Machines and tools** (#1, #2, #3): 14 machine presets (Shapeoko 1, 2, 3, Pro, 4, 5 Pro in their sizes)
+  plus custom work areas, machine profiles with bounds checking and per-profile post arguments, and a Carbide 3D
+  imperial bit library (21 bits, plus two generic round-over bits added in #28) with feeds and speeds by material and router.
+- **GRBL post-processor** (#1): output for Carbide Motion and other GRBL senders (no G43 or canned cycles,
+  M6 pause points, safe-Z, spindle dwell, precision and unit options).
+- **New Shapeoko Project** (#3): guided 2D carving, 3D carving and V-carve/sign projects, stock sizing,
+  Imperial / Metric units, light theme, start page and optional start-up workbench.
+- **2D wizards** (#4, #6): SVG/DXF import, Contour (Profile), Pocket, Drilling, V-Carve and Flat-bottom
+  V-Carve, Post and Save G-code with preflight checks, Post Settings, toolbar visibility toggle.
+- **Phase 2 to 5 roadmap features** (#5, #6): 3D Relief, 3D Rough and 3D Finish wizards, Adaptive clearing,
+  Simulate with run-time estimate and collision, gouge and chipload checks, Shapeoko Control (jog, zero,
+  BitZero probing, BitSetter tool changes, run G-code), Tiled Post, rotary setup, Workflow Guide, Tools &
+  Sharing (`.fsbundle`), Tool Wear, Trace Image, Text on Path, Chamfer, Texture, Carbide Create `.c2d` import,
+  adaptive feed by load and adaptive corner feed, Custom G-code blocks, the Check for Updates button.
+- **Select tool** (#9, #10): click, drag, box select, Snap to Objects and Snap to Grid, align, distribute and
+  Centre in Stock.
+- **Rest Machining** (#11), **V-Carve Inlay** (#12), **Two-Sided Setup and Flip Side** (#13) and
+  **Dogbone / T-bone corners** (#14).
+- **Setup Sheet** (#15): printable HTML / PDF sheet with stock, zero, bit order and a checklist.
+- **Nest Parts** (#16, #18): packs parts onto the stock with spacing, margin and rotation steps, by true outline
+  (default) or bounding box.
+- **Export to Carbide Motion** (#17): one `.nc` with every toolpath, a header, and tool changes Carbide Motion
+  prompts for; save anywhere and optionally open in Carbide Motion.
+- **Toolpaths follow rotated parts** (#19): Rotate and Nest Parts turn the face copies, custom G-code and tabs.
+- **Documentation site** (#22, #23): GitHub Pages site in `docs/` (install, updating, quick start, one
+  reference page per area, troubleshooting, contributing) with screenshots from the offscreen GUI harness.
+- **Repair Shapeoko Jobs** command, and automatic repair of jobs whose stock is missing or invalid when a
+  document is restored (#25).
+- **Stepped V walls** (#27): when a V-carve's max depth is deeper than the V-bit's cone, the wall keeps the bit's angle all the way down (end mill terraces, V-bit contours level by level, optional finishing pass). On by default; untick it to cap the depth at the cone.
+- **Chamfer / Round-over** (#28): the Chamfer wizard now also takes a round-over bit, sized by the width on top or by the depth, with a live readout. Two generic bits (RO-125 1/8" and RO-250 1/4" radius) are in the library.
+- **Texture: wavy grooves and V-bit support** (#29): Texture can cut continuous wavy grooves as well as scoops, with a ball-end or a V-bit.
+- **Versioning** (this release): `freeshapeoko_version.py` as the single source of the version; the version in
+  the Report line on workbench activation, About, the update dialog (which also shows the latest version on
+  main), the docs header and footer and the README badge; this changelog and its docs page; the release
+  process; `tests/test_version.py`.
+
+### Changed
+
+- **New Shapeoko Job is now part of New Shapeoko Project**, which can add a job to the open document
+  (selected objects become the models). `FreeShapeoko_NewJob` stays registered as an alias that opens the same
+  dialog (#24).
+- The post-create "How would you like to start?" popups for 2D, 3D and V-carve projects are gone; a new
+  project opens ready to use (#25).
+- Stock sizes in the Report view are formatted (`304.8 × 203.2 × 19.05 mm (12 × 8 × 0.75 in)`, no long
+  decimals) and the full traceback is shown when job creation fails (#24, #25).
+- Docs audited against the code: command tables, README, ROADMAP and screenshots brought up to date, including the #26 to #29 features.
+- **Repo cleanup** (#26): dropped the committed `MagicMock` test artifact, stopped the profile test writing it, and moved historical developer notes to `docs/dev/`. Contributing now covers test isolation (`FREECAD_USER_HOME`, `FS_ICONS_OUT`) and the rule that every change updates the docs in the same pull request.
+
+### Fixed
+
+- Report view filled with bare `RuntimeError` lines while drawing; creating a shape no longer recomputes
+  every toolpath (#8).
+- CI hang in the post-processor tests (#7).
+- V-Carve toolbar and menu opened a "Coming Soon" message because a stub command shadowed the real one;
+  command names are now checked for duplicates (#21).
+- `creation of box failed` when creating a job from empty sketches or zero-height objects, and when opening
+  a document that holds such a job (#24, #25).
+- Strict lint: the code base is flake8-clean and CI fails on any finding (#20).
+- Removed a leftover `Pocket Wizard (Coming Soon)` command that was registered but in no menu or toolbar.
+
+[Unreleased]: https://github.com/joshuaadrian/freeshapeoko/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/joshuaadrian/freeshapeoko/releases/tag/v0.5.0

@@ -7,7 +7,10 @@ It provides enhanced workflow tools for Carbide 3D Shapeoko and Nomad machines.
 
 # SPDX-License-Identifier: LGPL-2.1-or-later
 
-__version__ = "0.1.0"
+try:
+    from freeshapeoko_version import __version__
+except Exception:  # pragma: no cover - FreeCAD execs this file; the module is next to it on sys.path
+    __version__ = "unknown"
 __author__ = "FreeShapeoko Contributors"
 __url__ = "https://github.com/joshuaadrian/freeshapeoko"
 
