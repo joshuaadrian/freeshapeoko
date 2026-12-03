@@ -130,8 +130,7 @@ All tools include complete geometry, ball radius for 3D operations, and FreeCAD 
 - **Integrated Workflow**: Complete guidance from design to G-code
 
 #### ✅ Commands
-- **New Shapeoko Project**: Create a new project with common starting points (2D carving, 3D carving, V-carve)
-- **New Shapeoko Job**: Creates a Path Job with machine profile and post-processor configured
+- **New Shapeoko Project**: Create a new project (2D carving, 3D carving, V-carve), or add a Shapeoko job to the current document using the selected objects. Machine profile, stock, material and post-processor are all set here.
 - **Manage Machine Profiles**: Create and edit machine configurations
 - **V-Carve...**: Carbide Create Pro-style V-carving of text, sketches and SVG artwork. Pick a V-bit, optionally set a start depth and a max depth (flat areas cleared with an end mill), see the estimated depth and warnings before you click OK. To change a V-carve later, select one of its operations and run V-Carve... again.
 - **Flat-bottom V-Carve...**: the V-Carve wizard with Max depth and flat-area clearing already on
@@ -225,7 +224,7 @@ FreeShapeoko is not yet in the official Addon Manager catalogue, so you add the 
 6. **Configure your operations** in the Path workbench as usual
 7. **Post-process** - the FreeShapeoko GRBL post-processor is already configured!
 
-Alternatively, use **"New Shapeoko Job"** to create a job without the guided workflow.
+To add a job to a document you already have open, run **New Shapeoko Project** and choose **Add a job to the current document**. Selected objects become the job models; if nothing is selected, usable shapes already in the document are used.
 
 ### Managing Machine Profiles
 

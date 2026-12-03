@@ -151,7 +151,11 @@ class ShapeokoModePanel(QtGui.QWidget):
             "2. Stock & Machine",
             "Set your material and machine type",
             [
-                ("New Shapeoko Job", self.new_job, "Create job with machine preset"),
+                (
+                    "New Shapeoko Project",
+                    self.new_project,
+                    "Add a job and set stock (or start a new document)",
+                ),
                 (
                     "Set Stock Size (Manual)",
                     self.set_stock,
@@ -295,7 +299,7 @@ class ShapeokoModePanel(QtGui.QWidget):
     def new_job(self):
         """Create new Shapeoko job."""
         try:
-            Gui.runCommand("FreeShapeoko_NewJob")
+            Gui.runCommand("FreeShapeoko_NewProject")
             self.workflow.set_step(ShapeokoWorkflowManager.STEP_STOCK)
         except Exception as e:
             QtGui.QMessageBox.warning(

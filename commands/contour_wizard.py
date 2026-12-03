@@ -44,7 +44,7 @@ class ContourWizardCommand:
             QtGui.QMessageBox.warning(
                 None,
                 "No Job",
-                "Please create a Path Job first (New Shapeoko Project or New Shapeoko Job)."
+                "Please create a Path Job first (New Shapeoko Project)."
             )
             return
 

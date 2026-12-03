@@ -714,6 +714,22 @@ try:
         check(job, "REOPEN")
         fails = [l for l in open(LOGPATH) if l.startswith(("NEW", "REOPEN")) and "FAIL" in l]
         assert not fails, fails
+        # Flat 2D sketches and an empty sketch must not raise "creation of box failed"
+        import job_setup
+        doc2 = App.newDocument("FlatJob"); App.setActiveDocument(doc2.Name)
+        sk = doc2.addObject("Sketcher::SketchObject", "Rect")
+        pts = [App.Vector(0, 0, 0), App.Vector(60, 0, 0), App.Vector(60, 40, 0), App.Vector(0, 40, 0)]
+        for i in range(4):
+            sk.addGeometry(Part.LineSegment(pts[i], pts[(i + 1) % 4]))
+        empty = doc2.addObject("Sketcher::SketchObject", "Empty")
+        doc2.recompute()
+        job2 = NewProjectCommand()._create_job_with_stock(
+            doc2, {"length": 100, "width": 80, "height": 19.05},
+            models=job_setup.job_models_from_document(doc2),
+        )
+        P("FLATJOB stock", float(job2.Stock.Length), float(job2.Stock.Width), float(job2.Stock.Height))
+        assert abs(float(job2.Stock.Height) - 19.05) < 1e-6, job2.Stock.Height
+        App.closeDocument(doc2.Name)
         P("NEWOK")
     elif which == "draw":
         # Draw / Edit toolbars: side panels, values, previews, gestures (simulated events), edit dialogs.
