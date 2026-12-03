@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>FreeShapeoko Weld</title>
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <path d="M32 17.2 A18 18 0 1 0 32 46.8 A18 18 0 1 0 32 17.2 Z" fill="#4a5cc8" stroke="#2b3642" stroke-width="4" />
+    <path d="M32 17.2 A18 18 0 0 1 32 46.8" fill="none" stroke="#dde2f8" stroke-width="2" stroke-dasharray="3 4" />
+  </g>
+</svg>

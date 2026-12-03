@@ -274,6 +274,7 @@ def _rest():
         ("FreeShapeoko_Array", "edit-array", (board,)),
         ("FreeShapeoko_Boolean", "edit-boolean", (board, tri)),
         ("FreeShapeoko_Join", "edit-join", (board,)),
+        ("FreeShapeoko_RoundCorners", "edit-round-corners", (board,)),
     ]
 
     # the Draw tools open a task panel instead of a dialog: grab its form
