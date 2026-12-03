@@ -65,24 +65,6 @@ class StubCommand:
         return True
 
 
-class VCarveWizardCommand(StubCommand):
-    """
-    Stub command for V-Carve wizard.
-    """
-
-    def __init__(self):
-        super().__init__(
-            "V-Carve Wizard",
-            "Simplified V-carving workflow inspired by Carbide Create Pro",
-            "• Select text or vector paths for V-carving<br>"
-            "• Automatically configure V-bit tool and depth<br>"
-            "• Generate optimized single-line or area V-carve paths<br>"
-            "• Support for Carbide 3D V-bits (#301, #302, etc.)<br>"
-            "• Preview carving depth and appearance",
-            "VCarve.svg",
-        )
-
-
 class PocketWizardCommand(StubCommand):
     """
     Stub command for Pocket wizard.
@@ -159,8 +141,9 @@ class MachineControlCommand(StubCommand):
         )
 
 
-# Register all stub commands
-Gui.addCommand("FreeShapeoko_VCarveWizard", VCarveWizardCommand())
+# Register the stub commands. A name registered here must not be registered by a real module: FreeCAD keeps
+# the first registration, so a stub shadows the real command (V-Carve once opened "Coming Soon" this way;
+# tests/test_command_names.py guards it). V-Carve is implemented in commands/vcarve_wizard.py.
 Gui.addCommand("FreeShapeoko_PocketWizard", PocketWizardCommand())
 # 3D Rough/Finish are implemented in commands/advanced_wizards.py
 # Machine Control is implemented in commands/machine_panel.py
