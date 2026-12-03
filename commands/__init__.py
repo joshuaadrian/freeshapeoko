@@ -42,6 +42,7 @@ try:
     import commands.export_carbide_motion
     import commands.workflow_panel
     import commands.share_settings
+    import commands.materials_editor
     import commands.tool_wear_dialog
     import commands.toolbar_visibility
     import commands.update_command  # noqa: F401
@@ -158,6 +159,7 @@ def get_menu_commands():
         "FreeShapeoko_RepairJobs",
         "FreeShapeoko_ManageProfiles",
         "FreeShapeoko_ShareSettings",
+        "FreeShapeoko_Materials",
         "FreeShapeoko_ToolWear",
         "Separator",
         "FreeShapeoko_ImportArtwork",

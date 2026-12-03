@@ -8,7 +8,7 @@ import sys
 
 import FreeCAD as App  # noqa: F401
 import FreeCADGui as Gui
-from PySide import QtGui
+from PySide import QtGui, QtCore
 
 import freeshapeoko_path
 if freeshapeoko_path.mod_path() not in sys.path:
@@ -37,9 +37,12 @@ class ShareDialog(QtGui.QDialog):
         add.clicked.connect(lambda: self.add_row())
         rem = QtGui.QPushButton("Remove selected")
         rem.clicked.connect(self.remove_row)
+        feeds = QtGui.QPushButton("Feeds...")
+        feeds.setToolTip("This bit's own feeds and speeds, per material")
+        feeds.clicked.connect(self.edit_feeds)
         save = QtGui.QPushButton("Save tools")
         save.clicked.connect(self.save_tools)
-        for b in (add, rem, save):
+        for b in (add, rem, feeds, save):
             row.addWidget(b)
         row.addStretch(1)
         tl.addLayout(row)
@@ -91,7 +94,34 @@ class ShareDialog(QtGui.QDialog):
                 self.table.setCellWidget(r, c, combo)
             else:
                 self.table.setItem(r, c, QtGui.QTableWidgetItem("" if v in (None, "") else str(v)))
+        self.set_feeds(r, t.get("feeds") or {})
         return r
+
+    def set_feeds(self, r, feeds):
+        it = self.table.item(r, 0)
+        it.setData(QtCore.Qt.UserRole, dict(feeds))
+        n = len(feeds)
+        it.setToolTip("Own feeds for %d material(s)" % n if n else "Feeds from the material library")
+
+    def get_feeds(self, r):
+        it = self.table.item(r, 0)
+        return dict(it.data(QtCore.Qt.UserRole) or {}) if it is not None else {}
+
+    def edit_feeds(self, accept=None):
+        """Open the per-material feeds editor for the selected tool. *accept* (tests) edits the dialog and
+        returns True instead of showing it."""
+        r = self.table.currentRow()
+        if r < 0:
+            self.result.setText("Select a tool row first.")
+            return None
+        import commands.materials_editor as me
+        d = me.ToolFeedsDialog(self._cell(r, 1) or self._cell(r, 0) or "tool", self.get_feeds(r), self)
+        if not (accept(d) if accept else d.exec_()):
+            return None
+        feeds = d.feeds()
+        self.set_feeds(r, feeds)
+        self.result.setText("Feeds set for %d material(s); press Save tools to keep them." % len(feeds))
+        return feeds
 
     def remove_row(self):
         r = self.table.currentRow()
@@ -114,6 +144,8 @@ class ShareDialog(QtGui.QDialog):
                         g[key] = typ(float(self._cell(r, c)))
                 t = {"part_number": self._cell(r, 0), "name": self._cell(r, 1) or self._cell(r, 0),
                      "type": self.table.cellWidget(r, 2).currentText(), "geometry": g, "custom": True}
+                if self.get_feeds(r):
+                    t["feeds"] = self.get_feeds(r)
             except ValueError:
                 bad.append(r + 1)
                 continue

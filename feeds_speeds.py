@@ -44,8 +44,110 @@ def _load(name):
     return _cache[name]
 
 
+# Custom materials live in <FreeCAD user config>/FreeShapeoko/user_materials.json:
+#   {"materials": {"walnut": {"name": "Walnut", "color": [92, 64, 51], "notes": "...", "based_on": "hardwood",
+#                             "feed_scale": 0.9, "bits": {"201": {"rpm": ..., "feed_mm_min": ..., ...}}}}}
+# A custom material starts from the bits of the built-in it is based on (feeds and plunges times feed_scale) and
+# its own "bits" entries replace those per part number. A custom material with a built-in's id overrides it.
+USER_MATERIALS_PATH = None          # tests point this at a temporary file
+BIT_FIELDS = ("rpm", "feed_mm_min", "plunge_mm_min", "depth_per_pass_mm", "stepover_pct")
+USER_SOURCE = "Your settings"
+
+
+def user_materials_path():
+    if USER_MATERIALS_PATH:
+        return USER_MATERIALS_PATH
+    import FreeCAD as App
+    d = os.path.join(App.getUserConfigDir(), "FreeShapeoko")
+    os.makedirs(d, exist_ok=True)
+    return os.path.join(d, "user_materials.json")
+
+
+def load_user_materials(path=None):
+    """{id: material} from the user file ({} when there is none or it can't be read)."""
+    try:
+        with open(path or user_materials_path(), "r", encoding="utf-8") as f:
+            mats = json.load(f).get("materials", {})
+        return {str(k): v for k, v in mats.items() if valid_material(v)}
+    except (OSError, ValueError, AttributeError, ImportError):
+        return {}
+
+
+def save_user_materials(materials, path=None):
+    bad = [k for k, v in materials.items() if not valid_material(v)]
+    if bad:
+        raise ValueError("Material(s) need a name: %s" % ", ".join(bad))
+    with open(path or user_materials_path(), "w", encoding="utf-8") as f:
+        json.dump({"materials": materials}, f, indent=2)
+    reload()
+
+
+def valid_bit(e):
+    try:
+        return all(float(e[k]) > 0 for k in BIT_FIELDS)
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
+def valid_material(m):
+    return isinstance(m, dict) and str(m.get("name", "")).strip() != "" and \
+        all(valid_bit(e) for e in (m.get("bits") or {}).values())
+
+
+def material_id_for(name, taken=()):
+    """A file-safe id from a display name, unique among *taken*."""
+    base = re.sub(r"[^a-z0-9]+", "_", str(name).lower()).strip("_") or "material"
+    mid, n = base, 2
+    while mid in taken:
+        mid, n = "%s_%d" % (base, n), n + 1
+    return mid
+
+
+def _resolve_user(mid, m, builtin):
+    base_id = m.get("based_on") if m.get("based_on") in builtin else None
+    if base_id is None and mid in builtin:
+        base_id = mid
+    base = builtin.get(base_id) or builtin[_load("materials.json").get("default_material", "softwood")]
+    scale = float(m.get("feed_scale", 1.0) or 1.0)
+    bits = {}
+    for part, e in base["bits"].items():
+        e = dict(e)
+        e["feed_mm_min"] = e["feed_mm_min"] * scale
+        e["plunge_mm_min"] = e["plunge_mm_min"] * scale
+        if scale != 1.0:
+            e["derived"] = list(e.get("derived", [])) + ["feed_scale"]
+        bits[part] = e
+    for part, e in (m.get("bits") or {}).items():
+        e = dict(e)
+        e.setdefault("source", "user")
+        e.setdefault("derived", [])
+        bits[str(part)] = e
+    out = {"name": m["name"], "color": m.get("color", base.get("color", [200, 200, 200])),
+           "notes": m.get("notes", ""), "bits": bits, "custom": True, "based_on": base_id}
+    return out
+
+
 def materials_data():
-    return _load("materials.json")
+    """The built-in materials (data/materials.json) with the user's custom materials merged in."""
+    if "_merged" not in _cache:
+        data = dict(_load("materials.json"))
+        builtin = data["materials"]
+        mats = dict(builtin)
+        for mid, m in load_user_materials().items():
+            mats[mid] = _resolve_user(mid, m, builtin)
+        data["materials"] = mats
+        data["sources"] = dict(data.get("sources", {}), user=USER_SOURCE)
+        _cache["_merged"] = data
+    return _cache["_merged"]
+
+
+def builtin_materials():
+    return _load("materials.json")["materials"]
+
+
+def reload():
+    """Forget the merged material list (after the user file changes)."""
+    _cache.pop("_merged", None)
 
 
 def routers_data():
@@ -107,6 +209,19 @@ def _tool_info(tool):
     return part, float(dia), int(flutes), tool.get("type", "EndMill")
 
 
+def tool_feeds(tool, material_id):
+    """A tool's own feeds and speeds for a material (custom tools can carry them under "feeds", keyed by
+    material id, with "*" for any material), or None."""
+    if not isinstance(tool, dict):
+        return None
+    feeds = tool.get("feeds") or {}
+    for key in (material_id, "*"):
+        e = feeds.get(key)
+        if valid_bit(e):
+            return {k: float(e[k]) for k in BIT_FIELDS}
+    return None
+
+
 def _base_part(part):
     return re.sub(r"[A-Za-z]+$", "", part or "")
 
@@ -138,7 +253,13 @@ def recommend(material_id, router_id, tool=None):
     bits = mat["bits"]
 
     derived_fields = []
-    if base in bits:
+    own = tool_feeds(tool, material_id)
+    if own is not None:
+        e = own
+        feed, plunge = e["feed_mm_min"], e["plunge_mm_min"]
+        doc, step, rpm0 = e["depth_per_pass_mm"], e["stepover_pct"], e["rpm"]
+        source = "user"
+    elif base in bits:
         e = bits[base]
         feed, plunge = e["feed_mm_min"], e["plunge_mm_min"]
         doc, step, rpm0 = e["depth_per_pass_mm"], e["stepover_pct"], e["rpm"]

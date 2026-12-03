@@ -1550,6 +1550,62 @@ try:
         bad_file = os.path.join(tmp, "x.json")
         json.dump({"a": 1}, open(bad_file, "w"))
         assert d.import_from(bad_file) is None and "not a FreeShapeoko bundle" in d.result.text()
+        # per-tool feeds: set them on MY-3, save, reload, and the recommendation uses them
+        import feeds_speeds
+        import commands.materials_editor as me
+        d.table.selectRow(0)
+
+        def set_feeds(fd):
+            fd.table.add("softwood", {"rpm": 17000, "feed_mm_min": 800.0, "plunge_mm_min": 200.0,
+                                      "depth_per_pass_mm": 0.5, "stepover_pct": 30})
+            return True
+        feeds = d.edit_feeds(accept=set_feeds)
+        assert feeds and abs(feeds["softwood"]["feed_mm_min"] - 800.0) < 1e-9, feeds
+        d.save_tools()
+        d.load_tools()
+        mine = [t for t in sharing.load_user_tools(tp) if t["part_number"] == "MY-3"][0]
+        assert mine["feeds"]["softwood"]["rpm"] == 17000 and d.get_feeds(0), mine
+        rec = feeds_speeds.recommend("softwood", "vfd_65mm", mine)
+        P("SHARE tool feeds:", rec["feed_mm_min"], rec["source"])
+        assert rec["feed_mm_min"] == 800.0 and rec["source"] == feeds_speeds.USER_SOURCE
+        # Materials & Feeds: customise a built-in, add a new one, save, it reaches the material list
+        assert "FreeShapeoko_Materials" in commands.get_menu_commands()
+        res = me.MaterialsCommand().GetResources()
+        assert os.path.exists(res["Pixmap"]) and not QtGui.QIcon(res["Pixmap"]).isNull()
+        mp = os.path.join(tmp, "user_materials.json")
+        old_mp = feeds_speeds.USER_MATERIALS_PATH
+        feeds_speeds.USER_MATERIALS_PATH = mp
+        feeds_speeds.reload()
+        try:
+            md = me.MaterialsDialog(path=mp)
+            assert md.current == "softwood" and md.bits.editTriggers() == \
+                QtGui.QAbstractItemView.EditTrigger.NoEditTriggers
+            assert md.duplicate() == "softwood" and "softwood" in md.user        # customise the built-in
+            md.bits.item(0, 2).setText("10")                                   # feed of the first bit, display
+            mid = md.new("Black Walnut", based_on="hardwood")
+            md.scale.setValue(80.0)
+            md.bits.add("201")
+            md.bits.add("")                                                    # bad row: no part number
+            assert md.save(), md.result.text()
+            P("MAT saved:", md.result.text())
+            assert "Bit rows 2" in md.result.text()
+            saved = feeds_speeds.load_user_materials(mp)
+            assert mid == "black_walnut" and saved[mid]["feed_scale"] == 0.8 and list(saved[mid]["bits"]) == ["201"]
+            first = list(feeds_speeds.builtin_materials()["softwood"]["bits"])[0]
+            fsw = saved["softwood"]["bits"][first]["feed_mm_min"]
+            other = list(feeds_speeds.builtin_materials()["softwood"]["bits"])[1]
+            ref = feeds_speeds.builtin_materials()["softwood"]["bits"][other]
+            assert all(saved["softwood"]["bits"][other][k] == ref[k] for k in feeds_speeds.BIT_FIELDS)  # exact
+            assert abs(fsw - md.bits.um.display_to_mm(10.0)) < 1e-6, fsw
+            assert ("black_walnut", "Black Walnut") in feeds_speeds.list_materials()
+            md.list.setCurrentRow(md.ids().index("softwood"))
+            assert md.btn_delete.text() == "Restore built-in"
+            md.delete()
+            assert "softwood" not in md.user and md.save()
+            assert "softwood" not in feeds_speeds.load_user_materials(mp)
+        finally:
+            feeds_speeds.USER_MATERIALS_PATH = old_mp
+            feeds_speeds.reload()
         exceptions = [l for l in open(LOGPATH) if "Traceback" in l]
         assert not exceptions, exceptions
         P("SHAREOK")
