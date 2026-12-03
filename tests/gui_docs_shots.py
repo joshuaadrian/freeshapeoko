@@ -252,6 +252,7 @@ def _rest():
         ("FreeShapeoko_Adaptive", "wizard-adaptive", (board,)),
         ("FreeShapeoko_Drilling", "wizard-drilling", ()),
         ("FreeShapeoko_Relief", "wizard-relief", (ring,)),
+        ("FreeShapeoko_ApplyTemplate", "dialog-apply-template", (board, tri)),
         ("FreeShapeoko_Components3D", "dialog-3d-components", ()),
         ("FreeShapeoko_TextOnPath", "wizard-text-on-path", (ring,)),
         ("FreeShapeoko_TraceImage", "wizard-trace-image", ()),
@@ -319,6 +320,18 @@ def _rest():
         if shot in skip or (only and shot not in only):
             continue
         P("START", cmd)
+        if shot == "dialog-apply-template":
+            import templates as _tp
+            try:                               # a saved template, without leaving its toolpaths in the demo
+                ops = [cam_ops.create_pocket(job, [board], cam_ops.find_tool("201"), 3.0, name="Pocket")[0],
+                       cam_ops.create_profile(job, [tri], cam_ops.find_tool("201"), 6.0, name="Cutout")[0]]
+                _tp.save(_tp.capture(job, "Coaster: pocket and cutout", "1/4 in end mill"))
+                for o in ops:
+                    job.Proxy.removeOperation(o) if hasattr(job.Proxy, "removeOperation") else None
+                    doc.removeObject(o.Name)
+                doc.recompute()
+            except Exception:
+                P("template setup FAIL", traceback.format_exc()[-500:])
         if shot == "dialog-3d-components":
             import relief as _rl
             try:

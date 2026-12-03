@@ -43,6 +43,7 @@ try:
     import commands.workflow_panel
     import commands.share_settings
     import commands.materials_editor
+    import commands.template_commands
     import commands.tool_wear_dialog
     import commands.toolbar_visibility
     import commands.update_command  # noqa: F401
@@ -161,6 +162,8 @@ def get_menu_commands():
         "FreeShapeoko_ShareSettings",
         "FreeShapeoko_Materials",
         "FreeShapeoko_ToolWear",
+        "FreeShapeoko_SaveTemplate",
+        "FreeShapeoko_ApplyTemplate",
         "Separator",
         "FreeShapeoko_ImportArtwork",
         "FreeShapeoko_ImportC2D",
