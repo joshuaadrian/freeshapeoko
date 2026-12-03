@@ -74,7 +74,7 @@ class TestNestJob(DrawBase):
 
     def test_nest_places_everything_apart_inside_the_stock(self):
         self.doc.UndoMode = 1                                            # as in the GUI
-        plan, unplaced = self.n.plan(self.parts, self.box, spacing=5.0, margin=4.0, rotation_step=90)
+        plan, unplaced = self.n.plan(self.parts, self.box, spacing=5.0, margin=4.0, rotation_step=90, mode="box")
         self.assertEqual(unplaced, [])
         rotated = self.n.apply(self.doc, plan)
         self.assertIn(self.parts[2], rotated)
@@ -96,19 +96,117 @@ class TestNestJob(DrawBase):
     def test_too_many_parts_reports_the_rest(self):
         extra = [self.make("rect", anchor="bl", x=0, y=0, w=90, h=45) for _ in range(5)]
         self.doc.recompute()
-        plan, unplaced = self.n.plan(extra, self.box, spacing=5.0, margin=2.0, rotation_step=0)
+        plan, unplaced = self.n.plan(extra, self.box, spacing=5.0, margin=2.0, rotation_step=0, mode="box")
         self.assertEqual(len(plan), 4)
         self.assertEqual(len(unplaced), 1)
         with self.assertRaises(ValueError):
+            self.n.plan(extra, self.box, margin=60.0, mode="box")
+        with self.assertRaises(ValueError):
             self.n.plan(extra, self.box, margin=60.0)
+        with self.assertRaises(ValueError):
+            self.n.plan(extra, self.box, mode="hex")
 
     def test_toolpaths_follow_moved_parts(self):
         op, _ = self.cam.create_pocket(self.job, [self.parts[3]], self.cam.find_tool("201"), 2.0, name="CirclePocket")
-        plan, _u = self.n.plan([self.parts[3]], self.box, spacing=0, margin=10.0, rotation_step=0)
+        plan, _u = self.n.plan([self.parts[3]], self.box, spacing=0, margin=10.0, rotation_step=0, mode="box")
         self.n.apply(self.doc, plan)
         xs = [c.Parameters["X"] for c in op.Path.Commands if "X" in c.Parameters]
         self.assertLess(max(xs), 10.0 + 30.0)                         # circle now at 10..40 in X
         self.assertGreater(min(xs), 10.0)
+
+
+def _triangle(doc, name, legs):
+    import Part
+    o = doc.addObject("Part::Feature", name)
+    o.Shape = Part.Face(Part.makePolygon([App.Vector(0, 0, 0), App.Vector(legs, 0, 0), App.Vector(0, legs, 0),
+                                          App.Vector(0, 0, 0)]))
+    return o
+
+
+class TestRaster(unittest.TestCase):
+    def setUp(self):
+        import nesting
+        self.n = nesting
+
+    def test_rasterise_fills_and_keeps_holes(self):
+        sq = [((0, 0), (10, 0), (10, 10), (0, 10), (0, 0))]
+        hole = [((3, 3), (7, 3), (7, 7), (3, 7), (3, 3))]
+        m = self.n.rasterise([(sq[0], True), (hole[0], True)], 0, 0, 1.0, 10, 10)
+        self.assertTrue(m[0, 0] and m[9, 9] and m[1, 5])
+        self.assertFalse(m[5, 5])                                   # hole stays free
+        self.assertEqual(int(m.sum()), 100 - 9)                   # hole cells the outline doesn't touch
+
+    def test_dilate_grows_by_the_gap(self):
+        import numpy as np
+        m = np.zeros((3, 3), dtype=bool)
+        m[1, 1] = True
+        d = self.n.dilate(m, 2)
+        self.assertEqual(d.shape, (7, 7))
+        self.assertTrue(d[3, 1] and d[3, 5] and d[1, 3] and d[5, 3])
+        self.assertFalse(d[0, 0])
+
+    def test_pack_raster_interlocks(self):
+        import numpy as np
+        t = np.tril(np.ones((40, 40), dtype=bool))[::-1]            # right triangle, legs along the bottom-left
+        opts = [(0, t), (180, t[::-1, ::-1])]
+        placed, unplaced = self.n.pack_raster([("a", opts), ("b", opts)], 48, 48, 2)
+        self.assertEqual(unplaced, [])
+        self.assertEqual({placed["a"][0], placed["b"][0]}, {0, 180})
+
+
+class TestTrueShapeNesting(DrawBase):
+    def setUp(self):
+        super().setUp()
+        import nesting
+        self.n = nesting
+
+    def test_triangles_pair_up_where_boxes_cannot(self):
+        tris = [_triangle(self.doc, "Tri%d" % i, 80.0) for i in range(2)]
+        self.doc.recompute()
+        box = App.BoundBox(0, 0, -10, 100, 100, 0)
+        _p, un_box = self.n.plan(tris, box, spacing=2.0, margin=2.0, rotation_step=90, mode="box")
+        self.assertEqual(len(un_box), 1)                            # two 80 x 80 boxes don't fit
+        plan, unplaced = self.n.plan(tris, box, spacing=2.0, margin=2.0, rotation_step=90)
+        self.assertEqual(unplaced, [])
+        self.n.apply(self.doc, plan)
+        self.assertGreaterEqual(self.n.min_gap(tris), 2.0 - 0.05)
+        import snapping
+        for o in tris:
+            b = snapping.tight_box(o.Shape)
+            self.assertTrue(b.XMin >= 2.0 - 1e-3 and b.YMin >= 2.0 - 1e-3 and b.XMax <= 98.0 + 1e-3
+                            and b.YMax <= 98.0 + 1e-3, (b.XMin, b.YMin, b.XMax, b.YMax))
+
+    def test_circles_keep_the_true_gap_and_beat_boxes(self):
+        circles = [self.make("circle", cx=0, cy=0, r=10) for _ in range(14)]
+        self.doc.recompute()
+        box = App.BoundBox(0, 0, -10, 90, 90, 0)
+        _p, un_box = self.n.plan(circles, box, spacing=1.0, margin=0.0, rotation_step=0, mode="box")
+        plan, unplaced = self.n.plan(circles, box, spacing=1.0, margin=0.0, rotation_step=0)
+        self.assertLessEqual(len(unplaced), len(un_box))
+        self.n.apply(self.doc, plan)
+        placed = [o for o in circles if o in plan]
+        self.assertGreaterEqual(self.n.min_gap(placed), 1.0 - 0.05)
+
+    def test_fifty_parts_in_reasonable_time(self):
+        import time
+        parts = []
+        for i in range(50):
+            k = i % 3
+            if k == 0:
+                parts.append(self.make("rect", anchor="bl", x=0, y=0, w=40 + i % 5 * 10, h=25))
+            elif k == 1:
+                parts.append(self.make("circle", cx=0, cy=0, r=12 + i % 4 * 3))
+            else:
+                parts.append(_triangle(self.doc, "T%d" % i, 50.0))
+        self.doc.recompute()
+        stock = App.BoundBox(0, 0, -18, 1220, 610, 0)                  # 4 x 2 ft sheet
+        t0 = time.time()
+        plan, unplaced = self.n.plan(parts, stock, spacing=6.35, margin=10.0, rotation_step=90)
+        took = time.time() - t0
+        self.assertLess(took, 30.0, took)
+        self.assertEqual(unplaced, [])
+        self.n.apply(self.doc, plan)
+        self.assertGreaterEqual(self.n.min_gap(parts), 6.35 - 0.05)
 
 
 if __name__ == "__main__":

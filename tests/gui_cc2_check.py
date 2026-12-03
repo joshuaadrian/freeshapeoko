@@ -168,6 +168,7 @@ def run(P, LOGPATH):
     doc.recompute()
 
     def answer_nest(self):
+        assert self.v("mode") == "shape", self.v("mode")              # true-shape nesting is the default
         self.fields["spacing"][1].setValue(self.um.mm_to_display(5.0))
         self.fields["margin"][1].setValue(self.um.mm_to_display(5.0))
         return 1
