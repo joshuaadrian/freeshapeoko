@@ -99,6 +99,12 @@ class ReliefCommand(_Base):
         d.add_combo("combine", "Combine:", [("Add", "add"), ("Subtract", "subtract"), ("Merge (highest)", "merge")],
                     "With an existing relief: Add stacks heights, Subtract carves them out, Merge keeps the "
                     "higher surface. Without one, Subtract carves into the stock top.")
+        inside = d.add_check("inside_only", "Carve only inside the shapes (leave the rest of the stock as it is)",
+                             True)
+        inside.setToolTip("On: the stock top stays untouched around the shapes, so a dome on a circle is cut "
+                          "inside that circle only. Off: the surroundings are cut down to the start level, "
+                          "leaving the relief standing like a model carved out of a block. Applies to the "
+                          "first relief of a job; later ones combine with the existing surface.")
         d.add_check("limit", "Limit to stock top", True)
         d.add_combo("quality", "Resolution:", QUALITY, "Grid detail of the 3D model (finer = smoother, slower)")
         if existing is not None:
@@ -106,7 +112,7 @@ class ReliefCommand(_Base):
                                 existing.Label)
             note.setWordWrap(True)
             d.form.addRow(note)
-        d.add_check("toolpaths", "Create toolpaths now (3D Rough + 3D Finish with defaults)", False)
+        d.add_check("toolpaths", "Create toolpaths now (3D Rough + 3D Finish with defaults)", True)
         d.add_tool("rough", "Roughing bit:", ("EndMill",), "201", primary=True)
         d.add_tool("ball", "Finishing ball-nose bit:", ("BallEnd",), "101")
         d.add_feeds()
@@ -126,7 +132,8 @@ class ReliefCommand(_Base):
             return relief.wizard_kwargs(d.v("profile"), d.v("height"), d.v("angle"), d.v("base"),
                                         d.v("top_at_stock"), d.v("start"), d.v("combine"), d.v("limit"),
                                         d.v("ramp_dir"), cell_scale or d.v("quality"),
-                                        revolve_profile=drawn if rp == "drawn" else rp)
+                                        revolve_profile=drawn if rp == "drawn" else rp,
+                                        inside_only=d.v("inside_only"))
 
         def do_preview():
             try:
@@ -164,10 +171,19 @@ class ReliefCommand(_Base):
             ops = []
             if d.v("toolpaths"):
                 feed, plunge = d.feeds()
-                rough, _ = cam_ops.create_3d_rough(job, d.tool("rough"), feed=feed, plunge=plunge)
-                finish, _ = cam_ops.create_3d_finish(job, d.tool("ball"), feed=feed, plunge=plunge,
-                                                     quality="normal")
+                QtGui.QApplication.setOverrideCursor(QtCore.Qt.WaitCursor)
+                try:
+                    App.Console.PrintMessage("FreeShapeoko: making the 3D Rough and 3D Finish toolpaths "
+                                             "(this takes a little while)...\n")
+                    rough, _ = cam_ops.create_3d_rough(job, d.tool("rough"), feed=feed, plunge=plunge)
+                    finish, _ = cam_ops.create_3d_finish(job, d.tool("ball"), feed=feed, plunge=plunge,
+                                                         quality="normal")
+                finally:
+                    QtGui.QApplication.restoreOverrideCursor()
                 ops = [rough, finish]
+            else:
+                App.Console.PrintMessage("FreeShapeoko: the relief has no toolpaths yet, so the Simulator has "
+                                         "nothing to cut. Run 3D Rough and 3D Finish on it next.\n")
             App.Console.PrintMessage("FreeShapeoko: relief '%s' peak %.2f mm, top Z %.2f%s\n" % (
                 obj.Label, info["peak_height"], info["top_z"], " (clipped)" if info["clipped"] else ""))
             if info["clipped"]:
