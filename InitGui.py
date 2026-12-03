@@ -381,3 +381,13 @@ try:
         repair_document(_d)
 except Exception as _e:
     App.Console.PrintLog(f"FreeShapeoko: toolpath display repair unavailable: {_e}\n")
+
+# Prevent or repair 'creation of box failed' when a saved job has no stock
+# or an unusable model (empty sketch, zero-height box).
+try:
+    import job_setup
+    job_setup.install_restore_hooks()
+    for _d in App.listDocuments().values():
+        job_setup.repair_document_jobs(_d)
+except Exception as _e:
+    App.Console.PrintLog(f"FreeShapeoko: job stock repair unavailable: {_e}\n")

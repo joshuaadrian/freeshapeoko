@@ -104,13 +104,6 @@ class NewProjectCommand:
                 doc, stock_dims, material_id, router_id, profile=profile,
             )
 
-            if project_type == "2d_carving":
-                self._open_2d_workflow(doc)
-            elif project_type == "3d_carving":
-                self._open_3d_workflow(doc)
-            elif project_type == "vcarve":
-                self._open_vcarve_workflow(doc)
-
             doc.recompute()
             try:
                 Gui.SendMsgToActiveView("ViewFit")
@@ -149,54 +142,6 @@ class NewProjectCommand:
         except Exception as e:
             job_setup.log_exception("Error creating Shapeoko job", e)
             raise
-
-    def _open_2d_workflow(self, doc):
-        """Open the 2D carving workflow (sketch or import)."""
-        # Ask whether to sketch or import 2D artwork
-        box = QtGui.QMessageBox()
-        box.setWindowTitle("2D Carving Setup")
-        box.setText("How would you like to create your 2D design?")
-        sketch_btn = box.addButton("Create Sketch", QtGui.QMessageBox.AcceptRole)
-        import_btn = box.addButton("Import SVG/DXF", QtGui.QMessageBox.ActionRole)
-        box.addButton("Later", QtGui.QMessageBox.RejectRole)
-        box.setDefaultButton(sketch_btn)
-        box.exec_()
-        clicked = box.clickedButton()
-
-        try:
-            if clicked == sketch_btn:
-                Gui.runCommand("Sketcher_NewSketch")
-            elif clicked == import_btn:
-                Gui.runCommand("FreeShapeoko_ImportArtwork")
-        except Exception:
-            App.Console.PrintMessage("Create a sketch or import artwork to begin your 2D design\n")
-
-    def _open_3d_workflow(self, doc):
-        """Open the 3D carving workflow (import model)."""
-        QtGui.QMessageBox.information(
-            None,
-            "3D Carving Setup",
-            "<h3>Import Your 3D Model</h3>"
-            "<p>To begin 3D carving:</p>"
-            "<ol>"
-            "<li>Use <b>File → Import</b> to load your 3D model (STL, STEP, etc.)</li>"
-            "<li>Then create toolpath operations in the Path workbench</li>"
-            "</ol>"
-        )
-
-    def _open_vcarve_workflow(self, doc):
-        """Open the V-carve workflow (text/vector)."""
-        QtGui.QMessageBox.information(
-            None,
-            "V-Carve Setup",
-            "<h3>V-Carve Project</h3>"
-            "<p>To create V-carved text or designs:</p>"
-            "<ol>"
-            "<li>Create a sketch with text (Draft → ShapeString) or import vectors</li>"
-            "<li>Use Path → Engrave or Deburr operations with a V-bit</li>"
-            "</ol>"
-            "<p><i>A simplified V-carve wizard is planned for v0.3.0</i></p>"
-        )
 
 
 class NewProjectDialog(QtGui.QDialog):

@@ -102,6 +102,39 @@ def validate_stock_dims(length, width, height, default_height=None):
     return length_mm, width_mm, height_mm
 
 
+def format_mm(value, places=2):
+    """Format a millimetre value, trimming trailing zeros (304.8, 19.05, 100)."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return str(value)
+    text = "%.*f" % (places, number)
+    if "." in text:
+        text = text.rstrip("0").rstrip(".")
+    return text
+
+
+def format_stock_size(length, width, height, units=None):
+    """Human-readable L × W × H in mm, plus inches when inch units are active."""
+    mm_text = "%s × %s × %s mm" % (
+        format_mm(length), format_mm(width), format_mm(height),
+    )
+    if units is None:
+        try:
+            from units_manager import get_units_manager
+            units = get_units_manager().get_units()
+        except Exception:
+            units = "metric"
+    if units == "imperial":
+        inch_text = "%s × %s × %s in" % (
+            format_mm(float(length) / 25.4, 3),
+            format_mm(float(width) / 25.4, 3),
+            format_mm(float(height) / 25.4, 3),
+        )
+        return "%s (%s)" % (mm_text, inch_text)
+    return mm_text
+
+
 def bbox_is_usable(bbox):
     """True if a BoundBox has finite coordinates (flat/zero-thickness is OK)."""
     if bbox is None:
@@ -372,7 +405,268 @@ def create_shapeoko_job(doc, stock_dims, models=None, profile=None,
     check_stock_bounds(job, profile)
     doc.recompute()
     App.Console.PrintMessage(
-        "Created Shapeoko job, stock %s × %s × %s mm (top at Z=0)\n"
-        % (length, width, height)
+        "Created Shapeoko job, stock %s (top at Z=0)\n"
+        % format_stock_size(length, width, height)
     )
     return job
+
+
+DEFAULT_STOCK_LENGTH_MM = 304.8
+DEFAULT_STOCK_WIDTH_MM = 203.2
+
+_HOOKS_INSTALLED = False
+_OBSERVER = None
+
+
+def iter_jobs(doc):
+    """Path Job objects in *doc* (have Operations, Stock and Model)."""
+    if doc is None:
+        return
+    for obj in doc.Objects:
+        if hasattr(obj, "Operations") and hasattr(obj, "Stock") and hasattr(obj, "Model"):
+            yield obj
+
+
+def stock_dims_of(stock):
+    """Validated (L, W, H) in mm from a stock object, or None if unusable."""
+    if not stock:
+        return None
+    try:
+        if all(hasattr(stock, prop) for prop in ("Length", "Width", "Height")):
+            return validate_stock_dims(stock.Length, stock.Width, stock.Height)
+    except Exception:
+        pass
+    try:
+        shape = stock.Shape
+        if shape is None or shape.isNull():
+            return None
+        if hasattr(shape, "isValid") and not shape.isValid():
+            return None
+        bbox = shape.BoundBox
+        if not bbox_is_usable(bbox):
+            return None
+        if min(bbox.XLength, bbox.YLength, bbox.ZLength) <= MIN_STOCK_MM:
+            return None
+        return validate_stock_dims(bbox.XLength, bbox.YLength, bbox.ZLength)
+    except Exception:
+        return None
+
+
+def is_valid_stock(stock):
+    return stock_dims_of(stock) is not None
+
+
+def suggested_stock_dims(doc=None, job=None):
+    """Best available L×W×H: last-used, a valid sibling stock, or defaults."""
+    try:
+        from machine_profiles import get_profile_manager
+        last = get_profile_manager().get_last_stock_dimensions() or {}
+        if last.get("length") and last.get("width"):
+            return validate_stock_dims(
+                last["length"], last["width"], last.get("height"),
+            )
+    except Exception:
+        pass
+    if job is not None:
+        dims = stock_dims_of(getattr(job, "Stock", None))
+        if dims:
+            return dims
+    if doc is not None:
+        for other in iter_jobs(doc):
+            if other is job:
+                continue
+            dims = stock_dims_of(getattr(other, "Stock", None))
+            if dims:
+                return dims
+        for obj in doc.Objects:
+            label = getattr(obj, "Label", "") or ""
+            name = getattr(obj, "Name", "") or ""
+            if "Placeholder" in name or "Placeholder" in label:
+                try:
+                    return validate_stock_dims(obj.Length, obj.Width, obj.Height)
+                except Exception:
+                    pass
+    return validate_stock_dims(
+        DEFAULT_STOCK_LENGTH_MM, DEFAULT_STOCK_WIDTH_MM, default_stock_thickness(),
+    )
+
+
+def _set_model_group(model, keep):
+    try:
+        model.Group = keep
+        return
+    except Exception:
+        pass
+    for obj in list(model.Group):
+        if obj not in keep:
+            try:
+                model.removeObject(obj)
+            except Exception:
+                pass
+    have = list(model.Group)
+    for obj in keep:
+        if obj not in have:
+            try:
+                model.addObject(obj)
+            except Exception:
+                pass
+
+
+def drop_unusable_models(job, doc):
+    """Take unusable models out of job.Model (objects stay in the document).
+
+    Returns (dropped_count, added_placeholder).
+    """
+    model = getattr(job, "Model", None)
+    if not model or not hasattr(model, "Group"):
+        return 0, False
+    keep = []
+    dropped = []
+    for obj in list(model.Group):
+        if is_usable_model(obj):
+            keep.append(obj)
+        else:
+            dropped.append(obj)
+    added = False
+    if not keep:
+        length, width, height = suggested_stock_dims(doc, job)
+        keep = [make_placeholder_box(doc, length, width, height)]
+        added = True
+    if dropped or added:
+        _set_model_group(model, keep)
+    return len(dropped), added
+
+
+def repair_job(job, doc=None):
+    """Fix unusable models and missing or invalid stock on one Path Job.
+
+    Returns True if anything was changed. Logs one Report line when it does.
+    """
+    if job is None:
+        return False
+    doc = doc or getattr(job, "Document", None) or App.ActiveDocument
+    changes = []
+    dropped, added = drop_unusable_models(job, doc)
+    if dropped:
+        changes.append("dropped %d unusable model(s)" % dropped)
+    if added:
+        changes.append("added a stock placeholder")
+    if not is_valid_stock(getattr(job, "Stock", None)):
+        length, width, height = suggested_stock_dims(doc, job)
+        _set_box_stock(job, doc, length, width, height)
+        changes.append(
+            "set box stock %s (top at Z=0)" % format_stock_size(length, width, height)
+        )
+    if not changes:
+        return False
+    App.Console.PrintMessage(
+        "FreeShapeoko: repaired job '%s' (%s)\n" % (job.Label, "; ".join(changes))
+    )
+    try:
+        doc.recompute()
+    except Exception:
+        pass
+    return True
+
+
+def repair_document_jobs(doc):
+    """Repair every Path Job in *doc*. Returns the number of jobs changed."""
+    if doc is None:
+        return 0
+    count = 0
+    for job in list(iter_jobs(doc)):
+        try:
+            if repair_job(job, doc):
+                count += 1
+        except Exception as exc:
+            log_exception(
+                "FreeShapeoko: could not repair job '%s'" % getattr(job, "Label", "?"),
+                exc,
+            )
+    return count
+
+
+class _JobRepairObserver(object):
+    """After a document finishes restoring, repair jobs Path could not stock."""
+
+    def slotFinishRestoreDocument(self, doc):
+        try:
+            repair_document_jobs(doc)
+        except Exception as exc:
+            App.Console.PrintLog(
+                "FreeShapeoko: job repair observer error: %s\n" % exc
+            )
+
+
+def install_restore_hooks():
+    """Patch Path Job.setupStock and observe document restore.
+
+    If the workbench is already loaded, this runs before a later File Open or
+    last-document restore, so setupStock can set a validated box instead of
+    calling CreateFromBase on an empty sketch (preventing 'creation of box
+    failed'). If Path has already thrown, slotFinishRestoreDocument still
+    leaves the job usable.
+    """
+    global _HOOKS_INSTALLED, _OBSERVER
+    try:
+        try:
+            from Path.Main import Job as PathJob
+        except (ImportError, AttributeError):
+            import PathScripts.PathJob as PathJob
+        cls = PathJob.ObjectJob
+        if not getattr(cls.setupStock, "_freeshapeoko_patched", False):
+            original = cls.setupStock
+
+            def _safe_setup_stock(self, obj):
+                try:
+                    if not is_valid_stock(getattr(obj, "Stock", None)):
+                        repair_job(
+                            obj,
+                            getattr(obj, "Document", None) or App.ActiveDocument,
+                        )
+                except Exception as exc:
+                    log_exception(
+                        "FreeShapeoko: could not pre-repair job stock", exc
+                    )
+                try:
+                    return original(self, obj)
+                except Exception as exc:
+                    try:
+                        repair_job(
+                            obj,
+                            getattr(obj, "Document", None) or App.ActiveDocument,
+                        )
+                    except Exception as exc2:
+                        log_exception(
+                            "FreeShapeoko: could not repair job after "
+                            "stock restore failed",
+                            exc2,
+                        )
+                    if is_valid_stock(getattr(obj, "Stock", None)):
+                        App.Console.PrintWarning(
+                            "FreeShapeoko: Path could not restore stock "
+                            "for job '%s' (%s); the job was repaired "
+                            "after the error.\n"
+                            % (getattr(obj, "Label", "?"), exc)
+                        )
+                        return
+                    raise
+
+            _safe_setup_stock._freeshapeoko_patched = True
+            cls.setupStock = _safe_setup_stock
+        _HOOKS_INSTALLED = True
+    except Exception as exc:
+        App.Console.PrintLog(
+            "FreeShapeoko: could not install stock restore hook: %s\n" % exc
+        )
+
+    if _OBSERVER is None:
+        try:
+            _OBSERVER = _JobRepairObserver()
+            App.addDocumentObserver(_OBSERVER)
+        except Exception as exc:
+            _OBSERVER = None
+            App.Console.PrintLog(
+                "FreeShapeoko: could not install job repair observer: %s\n" % exc
+            )
+    return _HOOKS_INSTALLED

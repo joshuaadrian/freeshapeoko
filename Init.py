@@ -20,3 +20,10 @@ try:
     App.addImportType("Carbide Create project (*.c2d)", "c2d_import")
 except Exception as e:  # pragma: no cover
     App.Console.PrintLog("FreeShapeoko: could not register .c2d import: {}\n".format(e))
+
+# Patch Path Job.setupStock before a document is restored (File Open, recovery).
+try:
+    import job_setup
+    job_setup.install_restore_hooks()
+except Exception as e:  # pragma: no cover
+    App.Console.PrintLog("FreeShapeoko: could not install job restore hooks: {}\n".format(e))
