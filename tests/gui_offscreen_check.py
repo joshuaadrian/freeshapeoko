@@ -530,8 +530,35 @@ try:
         rel_obj = relief.find_relief(job)
         P("REL display", rel_obj.ViewObject.DisplayMode)
         assert rel_obj.ViewObject.DisplayMode == "Shaded", rel_obj.ViewObject.DisplayMode   # no mesh edges drawn
-        exceptions = [l for l in open(LOGPATH) if "Traceback" in l or "Error" in l]
+        # The bound solid is assigned to Job.Stock while the 3D ops run; Path's Job view
+        # provider then reads Stock.ViewObject.Proxy. A plain Part::Feature has no Proxy
+        # and raises. The Job provider must also be attached so that access is exercised.
+        from commands.op_view import attach_job_view_provider
+        attach_job_view_provider(job)
+        old_stock = job.Stock
+        for op in ops:
+            bname = getattr(op, cam_ops.BOUND_PROP, None)
+            bound = doc.getObject(bname) if bname else None
+            assert bound is not None, (op.Label, bname)
+            vo = bound.ViewObject
+            assert vo is not None
+            assert hasattr(vo, "Proxy"), "ReliefBound must have ViewObject.Proxy for the Job GUI"
+            _proxy = vo.Proxy  # must not raise AttributeError
+            job.Stock = bound  # fires Job.updateData; must not pyException
+        job.Stock = old_stock
+        exceptions = [l for l in open(LOGPATH) if "Traceback" in l or "pyException" in l or "AttributeError" in l]
         P("REL exceptions:", exceptions or "none")
+        assert not exceptions, exceptions
+        # CAM solid is not selectable (and hidden); only the carved display mesh is shown
+        assert rel_obj.ViewObject.Selectable is False
+        assert rel_obj.ViewObject.Visibility is False
+        dname = getattr(rel_obj, relief.DISPLAY_PROP, "")
+        disp = doc.getObject(dname) if dname else None
+        assert disp is not None and disp.ViewObject.Visibility is True, dname
+        dbb = disp.Mesh.BoundBox
+        P("REL display mesh", dname, dbb)
+        # 25 mm circle at (50, 50) on 100 x 100 stock: the mesh stays over the circle, not the sheet
+        assert dbb.XMin >= 20 and dbb.XMax <= 80 and dbb.YMin >= 20 and dbb.YMax <= 80, (dbb.XMin, dbb.XMax, dbb.YMin, dbb.YMax)
         # 3D Components: a second component, then edit the first one's height in the dialog and rebuild
         import commands.relief_components as rc
         b = doc.addObject("Part::Feature", "Bump")

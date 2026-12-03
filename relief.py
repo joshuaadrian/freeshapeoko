@@ -36,6 +36,8 @@ REVOLVE_PROFILES = ("round", "cone", "cove", "ogee")
 COMPONENTS_PROP = "ReliefComponents"
 COMBINE = ("add", "subtract", "merge")
 GRID_PROP = "ReliefGrid"
+DISPLAY_PROP = "ReliefDisplay"
+DISPLAY_PREFIX = "ReliefView"
 MIN_THICKNESS = 0.1
 RELIEF_COLOR = (0.82, 0.66, 0.44)
 SEW_TOL = 1e-4
@@ -364,6 +366,47 @@ def grid_to_solid(xs, ys, Z, zbottom):
     return solid
 
 
+def carved_display_triangles(xs, ys, Z, z_top, tol=1e-6):
+    """(N, 3, 3) top-surface triangles of grid cells that dip below the stock top.
+
+    Cells that stay at the stock top (the uncarved surroundings of an inside-only relief) are
+    left out, so the stock grid is not covered and those huge coarse faces are not hovered.
+    """
+    nx, ny = len(xs) - 1, len(ys) - 1
+    if nx < 1 or ny < 1:
+        return np.zeros((0, 3, 3))
+    X, Y = np.meshgrid(xs, ys, indexing="ij")
+    V = np.stack([X, Y, Z], axis=-1)
+    carved = Z < float(z_top) - tol
+    cell = carved[:-1, :-1] | carved[1:, :-1] | carved[1:, 1:] | carved[:-1, 1:]
+    if not cell.any():
+        return np.zeros((0, 3, 3))
+    ii, jj = np.meshgrid(np.arange(nx), np.arange(ny), indexing="ij")
+    flip = ((ii + jj) % 2 == 0)
+    a, b, c, d = V[:-1, :-1], V[1:, :-1], V[1:, 1:], V[:-1, 1:]
+    t1 = np.where(flip[..., None, None], np.stack([a, b, c], axis=2), np.stack([a, b, d], axis=2))
+    t2 = np.where(flip[..., None, None], np.stack([a, c, d], axis=2), np.stack([b, c, d], axis=2))
+    return np.concatenate([t1[cell], t2[cell]], axis=0)
+
+
+def _relief_shown_objects(obj):
+    """The relief and Path job-model clones of it (the clone is what the 3D view often shows)."""
+    out = [obj]
+    try:
+        import job_setup
+        for job in job_setup.iter_jobs(obj.Document):
+            for clone in list(getattr(getattr(job, "Model", None), "Group", [])):
+                try:
+                    base = job.Proxy.baseObject(job, clone)
+                except Exception:
+                    continue
+                if base is obj and clone is not obj:
+                    out.append(clone)
+    except Exception:
+        pass
+    return out
+
+
 # ---------------------------------------------------------------------------------------
 # document level
 # ---------------------------------------------------------------------------------------
@@ -585,24 +628,92 @@ def create_relief(job, objs, name="Relief", record=True, target=None, **kw):
         set_components(obj, comps)
     doc.recompute()
     cam_ops.prepare_3d_model(job, obj)
-    style_view(obj)
+    # The first component's inside_only flag owns the surroundings, even if a later
+    # combine is added without the flag (it only applies when there is no existing relief).
+    hide = is_inside_only(obj)
+    style_view(obj, hide_solid=hide)
+    update_display(obj, xs, ys, Z, dict(info, inside_only=hide))
     info["object"] = obj
     return obj, info
 
 
-def style_view(obj):
+def style_view(obj, hide_solid=False):
     """Show the relief as a smooth shaded surface. The default "Flat Lines" mode draws every edge of
-    the tens of thousands of triangles, which looks like a dense dark mesh smeared over the stock."""
+    the tens of thousands of triangles, which looks like a dense dark mesh smeared over the stock.
+
+    The CAM solid (and its job-model clone) is never selectable in the 3D view: hovering the
+    uncarved stock would otherwise highlight huge coarse faces (e.g. Face75). When hide_solid
+    is True (an inside-only relief), they are hidden too, and update_display() shows only the
+    carved patch so the stock grid and rulers stay visible. Pick the relief in the tree.
+    """
     if not getattr(App, "GuiUp", False):
         return
-    try:
-        vo = obj.ViewObject
-        vo.DisplayMode = "Shaded"
-        vo.ShapeColor = RELIEF_COLOR
-        vo.Transparency = 0
-        vo.LineWidth = 1.0
-    except Exception as e:  # view provider missing or a property renamed: cosmetic only
-        App.Console.PrintLog("FreeShapeoko: could not style the relief view: %s\n" % e)
+    for o in _relief_shown_objects(obj):
+        try:
+            vo = o.ViewObject
+            if vo is None:
+                continue
+            vo.DisplayMode = "Shaded"
+            vo.ShapeColor = RELIEF_COLOR
+            vo.Transparency = 0
+            vo.LineWidth = 1.0
+            vo.Selectable = False
+            if hide_solid:
+                vo.Visibility = False
+        except Exception as e:  # view provider missing or a property renamed: cosmetic only
+            App.Console.PrintLog("FreeShapeoko: could not style the relief view: %s\n" % e)
+
+
+def update_display(obj, xs, ys, Z, info):
+    """Create or refresh the visible carved-region mesh; hide or drop it when the relief covers
+    the whole stock (Carve only inside the shapes is off)."""
+    doc = obj.Document
+    name = getattr(obj, DISPLAY_PROP, "") if DISPLAY_PROP in getattr(obj, "PropertiesList", []) else ""
+    disp = doc.getObject(name) if name else None
+    if not info.get("inside_only"):
+        if disp is not None:
+            try:
+                if getattr(App, "GuiUp", False) and disp.ViewObject:
+                    disp.ViewObject.Visibility = False
+            except Exception:
+                pass
+        return None
+    tris = carved_display_triangles(xs, ys, Z, info.get("stock_top", 0.0))
+    if len(tris) == 0:
+        return None
+    import Mesh
+    mesh = Mesh.Mesh([App.Vector(float(p[0]), float(p[1]), float(p[2])) for t in tris for p in t])
+    if disp is None:
+        disp = doc.addObject("Mesh::Feature", DISPLAY_PREFIX)
+        disp.Label = (obj.Label or "Relief") + " (view)"
+        if DISPLAY_PROP not in obj.PropertiesList:
+            obj.addProperty("App::PropertyString", DISPLAY_PROP, "Relief",
+                            "Visible carved-region mesh (internal)")
+            obj.setEditorMode(DISPLAY_PROP, 2)
+        setattr(obj, DISPLAY_PROP, disp.Name)
+    disp.Mesh = mesh
+    if getattr(App, "GuiUp", False) and disp.ViewObject:
+        try:
+            vo = disp.ViewObject
+            vo.DisplayMode = "Shaded"
+            vo.ShapeColor = RELIEF_COLOR
+            vo.Visibility = True
+            vo.Selectable = True
+            if hasattr(vo, "Transparency"):
+                vo.Transparency = 0
+        except Exception as e:
+            App.Console.PrintLog("FreeShapeoko: could not style the relief display mesh: %s\n" % e)
+    return disp
+
+
+def is_display(obj):
+    """True if *obj* is the visible carved-region mesh of a relief (not a job model)."""
+    if obj is None:
+        return False
+    if (getattr(obj, "Name", "") or "").startswith(DISPLAY_PREFIX):
+        return True
+    typ = getattr(obj, "TypeId", "") or ""
+    return typ.startswith("Mesh::") and " (view)" in (getattr(obj, "Label", "") or "")
 
 
 def _jsonable(kw):
