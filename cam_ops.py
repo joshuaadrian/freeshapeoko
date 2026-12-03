@@ -324,6 +324,32 @@ def faces_from_objects(objs):
     return faces
 
 
+def open_wires_from_objects(objs):
+    """Open wires from sketches or Part objects (closed outlines are ignored)."""
+    import Part
+    wires = []
+    for obj in objs:
+        shape = getattr(obj, "Shape", None)
+        if shape is None or shape.isNull():
+            continue
+        found = False
+        for w in shape.Wires:
+            if not w.isClosed():
+                wires.append(w.copy())
+                found = True
+        if found or shape.Wires:
+            continue
+        if not shape.Edges:
+            continue
+        try:
+            w = Part.Wire(Part.__sortEdges__(list(shape.Edges)))
+        except Exception:
+            continue
+        if not w.isClosed():
+            wires.append(w)
+    return wires
+
+
 def face_feature(doc, faces, name="ClearingArea", inset=0.0):
     """Hidden Part::Feature holding faces (optionally inset by `inset` mm). None if empty."""
     import Part
@@ -615,27 +641,100 @@ def create_rest_pocket(job, source_objs, small_tool, depth_mm, stepdown_mm=None,
     return op, rec, earlier
 
 
+def normalize_profile_side(side):
+    """Map a contour side name to (Profile.Side enum value, UseComp).
+
+    FreeCAD 1.1's Profile.Side enumeration is only 'Inside' and 'Outside' — it has no 'On'.
+    On-the-line cuts are UseComp=False (the tool centre follows the path; Side is hidden and
+    kept at 'Outside', which only matters if OffsetExtra is non-zero).
+    """
+    key = (side or "Outside")
+    if not isinstance(key, str):
+        key = "Outside"
+    low = key.strip().lower().replace("_", " ").replace("-", " ")
+    if low in ("on", "on line", "online"):
+        return "Outside", False
+    if low == "inside":
+        return "Inside", True
+    return "Outside", True
+
+
+def apply_profile_side(op, side):
+    """Set Side and UseComp on a Profile without writing the invalid enum value 'On'."""
+    enum_side, use_comp = normalize_profile_side(side)
+    if "Side" in op.PropertiesList:
+        op.Side = enum_side
+    if "UseComp" in op.PropertiesList:
+        op.UseComp = use_comp
+    return enum_side, use_comp
+
+
+def _engrave_on_line(job, wires, tool, depth_mm, name, feed, plunge, start_depth_mm, stepdown_mm):
+    """Follow open (or closed) wires with the tool centre, using Path Engrave."""
+    import Part
+    import Path.Op.Engrave as PathEngrave
+    rec = rec_for(job, tool, {"feed_mm_min": feed, "plunge_mm_min": plunge})
+    tc = get_or_create_tc(job, tool, rec)
+    doc = job.Document
+    feat = doc.addObject("Part::Feature", name + "Lines")
+    feat.Shape = Part.makeCompound(wires) if len(wires) > 1 else wires[0]
+    if getattr(feat, "ViewObject", None) is not None:
+        feat.ViewObject.Visibility = False
+    doc.recompute()
+    op = new_op(PathEngrave.Create, name, job, tc)
+    op.Base = [(feat, tuple("Edge{}".format(i + 1) for i in range(len(feat.Shape.Edges))))]
+    set_depths(op, -abs(start_depth_mm) if start_depth_mm else 0.0, -abs(depth_mm),
+               stepdown_mm or rec["depth_per_pass_mm"])
+    return finalize(job, op), rec
+
+
 def create_profile(job, source_objs, tool, depth_mm, side="Outside", stepdown_mm=None,
-                   name="Profile", feed=None, plunge=None, start_depth_mm=0.0):
-    """2D Profile (contour) of closed sketches, faces or wires. side: Outside, Inside or On (on the line,
-    no tool compensation)."""
+                   name="Profile", feed=None, plunge=None, start_depth_mm=0.0, offset_mm=0.0):
+    """2D Profile (contour) of sketches, faces or wires. side: Outside, Inside or On (on the line,
+    no cutter-radius compensation).
+
+    FreeCAD 1.1's Profile.Side enum is only Inside / Outside; 'On' is UseComp=False (the tool
+    centre follows the path). Open paths only support On Line, and use an Engrave operation so
+    the bit follows the line — Profile's open-edge mode errors when Final Depth matches the
+    wire's Z and is otherwise unreliable.
+    """
     import Path.Op.Profile as PathProfile
     faces = faces_from_objects(source_objs)
-    if not faces:
-        raise RuntimeError("Select closed shapes to profile")
+    opens = open_wires_from_objects(source_objs)
+    if not faces and not opens:
+        raise RuntimeError("Select a shape to profile")
+    _enum_side, use_comp = normalize_profile_side(side)
+    if opens and not faces:
+        if use_comp:
+            raise RuntimeError("Inside and Outside contours need a closed shape; use On Line for an open path")
+        return _engrave_on_line(job, opens, tool, depth_mm, name, feed, plunge, start_depth_mm, stepdown_mm)
+    if opens:
+        App.Console.PrintWarning(
+            "FreeShapeoko: open path(s) skipped in '{}'; use On Line on the open path on its own.\n".format(name))
     area = face_feature(job.Document, faces, name + "Area")
     if area is None:
         raise RuntimeError("No profileable faces found")
     rec = rec_for(job, tool, {"feed_mm_min": feed, "plunge_mm_min": plunge})
     tc = get_or_create_tc(job, tool, rec)
-    op = new_op(PathProfile.Create, name, job, tc)
-    op.Base = face_base(area)
-    op.Side = "Inside" if side == "Inside" else "Outside"
-    if "UseComp" in op.PropertiesList:
-        op.UseComp = side != "On"
-    set_depths(op, -abs(start_depth_mm) if start_depth_mm else 0.0, -abs(depth_mm),
-               stepdown_mm or rec["depth_per_pass_mm"])
-    return finalize(job, op), rec
+    op = None
+    try:
+        op = new_op(PathProfile.Create, name, job, tc)
+        op.Base = face_base(area)
+        apply_profile_side(op, side)
+        if "OffsetExtra" in op.PropertiesList:
+            op.OffsetExtra = float(offset_mm or 0.0)
+        set_depths(op, -abs(start_depth_mm) if start_depth_mm else 0.0, -abs(depth_mm),
+                   stepdown_mm or rec["depth_per_pass_mm"])
+        return finalize(job, op), rec
+    except Exception:
+        if op is not None:
+            try:
+                if op in getattr(job.Operations, "Group", []):
+                    job.Operations.Group = [o for o in job.Operations.Group if o is not op]
+                job.Document.removeObject(op.Name)
+            except Exception:
+                pass
+        raise
 
 
 def flat_bottom_inset(max_depth_mm, vbit):

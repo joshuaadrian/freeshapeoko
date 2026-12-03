@@ -44,6 +44,14 @@ development: a minor release adds features (and may change behaviour), a patch r
 
 ### Fixed
 
+- **On Line contours work in FreeCAD 1.1.** The Contour wizard (and a .c2d import or template that
+  asked for an on-the-line cut) set the CAM Profile operation's `Side` to `'On'`, but FreeCAD 1.1's
+  `Side` enumeration is only Inside and Outside — so a Polyline plus a ball-nose contour failed with
+  `'On' is not part of the enumeration in ...Profile.Side`. On Line now turns cutter compensation off
+  (`UseComp=False`) on a closed shape, and uses an Engrave operation so an open path is followed at
+  the given depth. A failed contour no longer leaves a half-built Profile in the document; that leftover
+  was what logged `Profile.ERROR: Check edge selection and Final Depth requirements for profiling open
+  edge(s)` when a later toolpath (for example Texture on a rectangle) recomputed the job.
 - **No traceback when 3D Rough / Finish bound a relief to the carved region.** The hidden solid used as a
   temporary job stock is now a `Part::FeaturePython` with a view-provider Proxy, so the Job GUI's
   `updateData` can read `Stock.ViewObject.Proxy` (a plain `Part::Feature` has none and raised
