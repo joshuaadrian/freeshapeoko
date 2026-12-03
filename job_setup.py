@@ -187,6 +187,8 @@ def is_usable_model(obj):
     label = (getattr(obj, "Label", "") or "") + " " + (getattr(obj, "Name", "") or "")
     if "StockPlaceholder" in label:
         return False
+    if (getattr(obj, "Name", "") or "").startswith("ReliefBound"):
+        return False  # hidden solid that limits a 3D relief toolpath; not a model
     try:
         import stock_grid
         if stock_grid.is_helper(obj):      # guide lines, stock grid and rulers are never models

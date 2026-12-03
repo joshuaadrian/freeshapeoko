@@ -36,6 +36,11 @@ development: a minor release adds features (and may change behaviour), a patch r
 - **The relief is drawn as a smooth shaded surface** instead of FreeCAD's "Flat Lines" mode, which drew every edge
   of its tens of thousands of triangles as a dense dark mesh (long streaks across the whole stock and diagonals
   from its corners) over the stock.
+- **3D Rough and 3D Finish on an inside-only relief stay over the shapes.** They used to raster the entire
+  stock (a 3.3 in circle on a 12 × 8 in sheet took about three hours of estimated machine time). The passes are
+  now limited to the outline offset by the bit radius plus a small margin, and they stop at the lowest point of
+  the carved surface instead of the stock bottom, so the same job is about fifteen minutes. Turn off "Carve only
+  inside the shapes" and the toolpaths still cover the whole stock. Docs: Toolpaths reference.
 
 ### Fixed
 
