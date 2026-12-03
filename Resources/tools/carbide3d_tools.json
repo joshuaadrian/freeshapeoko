@@ -526,6 +526,58 @@
       "notes": "ZrN coated 60° V-bit for extended tool life",
       "verified": true,
       "freecad_shape": "v-bit"
+    },
+    {
+      "name": "Generic 1/8\" Radius Round-Over Bit",
+      "part_number": "RO-125",
+      "type": "RoundOver",
+      "material": "Carbide",
+      "geometry": {
+        "diameter": 9.525,
+        "radius": 3.175,
+        "tip_diameter": 3.175,
+        "length": 50.8,
+        "flutes": 2,
+        "shank_diameter": 6.35,
+        "cutting_edge_height": 3.175
+      },
+      "feeds_speeds": {
+        "material": "hardwood",
+        "speed_rpm": 16000,
+        "feed_rate_mm_min": 1000,
+        "plunge_rate_mm_min": 300,
+        "stepover_percent": 50,
+        "depth_per_pass_mm": 1.5
+      },
+      "notes": "Generic bearing-less CNC round-over bit (not a Carbide 3D part). Edit the radius and tip in Tools & Sharing to match yours.",
+      "verified": false,
+      "freecad_shape": "endmill"
+    },
+    {
+      "name": "Generic 1/4\" Radius Round-Over Bit",
+      "part_number": "RO-250",
+      "type": "RoundOver",
+      "material": "Carbide",
+      "geometry": {
+        "diameter": 15.875,
+        "radius": 6.35,
+        "tip_diameter": 3.175,
+        "length": 50.8,
+        "flutes": 2,
+        "shank_diameter": 6.35,
+        "cutting_edge_height": 6.35
+      },
+      "feeds_speeds": {
+        "material": "hardwood",
+        "speed_rpm": 16000,
+        "feed_rate_mm_min": 1000,
+        "plunge_rate_mm_min": 300,
+        "stepover_percent": 50,
+        "depth_per_pass_mm": 1.5
+      },
+      "notes": "Generic bearing-less CNC round-over bit (not a Carbide 3D part). Edit the radius and tip in Tools & Sharing to match yours.",
+      "verified": false,
+      "freecad_shape": "endmill"
     }
   ]
 }

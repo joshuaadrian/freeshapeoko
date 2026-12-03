@@ -16,7 +16,7 @@ if freeshapeoko_path.mod_path() not in sys.path:
 
 import sharing
 
-TYPES = ["EndMill", "BallEnd", "VBit", "Chamfer", "Surfacing", "Drill"]
+TYPES = ["EndMill", "BallEnd", "VBit", "Chamfer", "RoundOver", "Surfacing", "Drill"]
 COLS = ["Part #", "Name", "Type", "Diameter (mm)", "Flutes", "Flute length (mm)", "Shank (mm)", "Angle (deg)"]
 
 

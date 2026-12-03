@@ -124,7 +124,7 @@ def _eff(h, r):
     return max(r * 0.9 - 0.75 * h.cell, 0.0)
 
 
-_TAPERED = ("VBit", "Chamfer", "BallEnd")
+_TAPERED = ("VBit", "Chamfer", "BallEnd", "RoundOver")
 
 
 def _inside_tapered(h, bit, xs, ys, zs):

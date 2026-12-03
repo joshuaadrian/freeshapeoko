@@ -437,28 +437,58 @@ class FlatVCarveCommand(_Base):
 
 
 class ChamferCommand(_Base):
-    menu = "Chamfer..."
-    tip = "Bevel the top edges of the selected shapes with a V-bit or chamfer mill (like Carbide Create Pro's " \
-          "Chamfer toolpath)"
+    menu = "Chamfer / Round-over..."
+    tip = "Bevel the top edges of the selected shapes with a V-bit or chamfer mill, or round them over with a " \
+          "round-over bit (like Carbide Create Pro's Chamfer toolpath)"
     icon = "Chamfer.svg"
 
     def run(self, job, sel):
-        d = WizardDialog(self.menu, "Bevels the top edge of the selected closed shapes. Outside: the shape is the "
-                         "part (cut it out afterwards or before); Inside: the shape is a hole or pocket.", job)
-        d.add_tool("bit", "Bit:", ("VBit", "Chamfer"), "301", primary=True)
-        d.add_len("width", "Chamfer width:", 2.0, "Width of the bevel on the top surface", minimum=0.05)
+        d = WizardDialog(self.menu, "Bevels or rounds the top edge of the selected closed shapes. Outside: the "
+                         "shape is the part (cut it out afterwards or before); Inside: the shape is a hole or "
+                         "pocket.", job)
+        d.add_tool("bit", "Bit:", ("VBit", "Chamfer", "RoundOver"), "301", primary=True)
+        d.add_combo("by", "Size by:", [("Width on the top surface", "width"), ("Depth of the cut", "depth")])
+        d.add_len("width", "Edge size:", 2.0, "Width of the bevel on the top surface (or its depth)", minimum=0.05)
         d.add_combo("side", "Edge:", [("Outside of shape (part edge)", "Outside"),
                                       ("Inside of shape (hole / pocket edge)", "Inside")])
         d.add_len("stepdown", "Stepdown:", 3.0, "Deeper chamfers are cut in passes", minimum=0.0)
         d.add_feeds()
+        result = QtGui.QLabel()
+        result.setWordWrap(True)
+        d.form.addRow(result)
+
+        def sync(*_a):
+            bit = d.tool("bit")
+            if not bit:
+                return
+            try:
+                depth, width, _off, capped = cam_ops.chamfer_size(bit, d.v("width"), d.v("by"))
+            except Exception as e:
+                result.setText(str(e))
+                return
+            um = d.um
+            places = um.get_decimal_places()
+            kind = "Round-over" if bit.get("type") in cam_ops.ROUNDOVER_TYPES else "Chamfer"
+            txt = "{}: {:.{p}f}{u} wide on the top, {:.{p}f}{u} deep.".format(
+                kind, um.mm_to_display(width), um.mm_to_display(depth), p=places, u=um.get_unit_label())
+            if capped:
+                txt += " The bit cannot go further, so the edge is smaller than asked."
+            result.setText(txt)
+            result.setStyleSheet("QLabel { color: %s; }" % ("#b00020" if capped else "#2c5aa0"))
+
+        d.tool_boxes["bit"][0].currentIndexChanged.connect(sync)
+        d.fields["by"][1].currentIndexChanged.connect(sync)
+        d.fields["width"][1].valueChanged.connect(sync)
         d.finish()
+        sync()
         if not d.exec_():
             return
         try:
             feed, plunge = d.feeds()
             op, used = cam_ops.create_chamfer(job, sel, d.tool("bit"), d.v("width"), d.v("side"),
-                                              d.v("stepdown") or None, feed=feed, plunge=plunge)
+                                              d.v("stepdown") or None, feed=feed, plunge=plunge, by=d.v("by"))
             _done([op])
+            return op
         except Exception as e:
             _error("Chamfer", e)
 

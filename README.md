@@ -112,6 +112,7 @@ FreeShapeoko extends FreeCAD's powerful CAM capabilities with Shapeoko-specific 
 - #251 - 1/4" compression (plywood/MDF)
 - #278 - 1/4" O-flute (plastics/aluminum)
 - #601 - 90° chamfer mill
+- Generic 1/8" and 1/4" radius round-over bits (RO-125, RO-250)
 - #701 - 1" surfacing/fly cutter
 
 All tools include complete geometry, ball radius for 3D operations, and FreeCAD shape mappings for proper CAM integration.
@@ -134,7 +135,7 @@ All tools include complete geometry, ball radius for 3D operations, and FreeCAD 
 - **Manage Machine Profiles**: Create and edit machine configurations
 - **V-Carve...**: Carbide Create Pro-style V-carving of text, sketches and SVG artwork. Pick a V-bit, optionally set a start depth and a max depth (flat areas cleared with an end mill), see the estimated depth and warnings before you click OK. To change a V-carve later, select one of its operations and run V-Carve... again.
 - **Flat-bottom V-Carve...**: the V-Carve wizard with Max depth and flat-area clearing already on
-- **Chamfer...**: bevel the top edge of closed shapes (part edge or hole edge) with a V-bit or chamfer mill - set the bevel width, the depth is worked out from the bit angle
+- **Chamfer / Round-over...**: bevel the top edge of closed shapes (part edge or hole edge) with a V-bit or chamfer mill, or round it with a round-over bit - size it by the width on top or by the depth, and the wizard shows the other
 - **Texture...**: decorative hand-tooled texture - rows of short ball-nose scoops across a shape (depth, row spacing and angle, scoop length, randomness, repeatable seed)
 - **Text on Path...**: select a line, arc, circle or sketch and place text along it (each letter follows the curve); carve or pocket the letters with the usual wizards
 - **Trace Image...**: turn a PNG / JPG / BMP logo into closed outline shapes (threshold, invert, despeckle, smoothing, width and position) for the pocket / V-carve / contour wizards
