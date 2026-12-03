@@ -360,12 +360,13 @@ def _error(title, e):
     QtGui.QMessageBox.critical(None, title, str(e))
 
 
-def _done(ops):
+def _done(ops, verb="created"):
     Gui.Selection.clearSelection()
     for op in ops:
         if op is not None:
             Gui.Selection.addSelection(op)
-            App.Console.PrintMessage("FreeShapeoko: created {} ({} moves)\n".format(op.Label, len(op.Path.Commands)))
+            App.Console.PrintMessage("FreeShapeoko: {} {} ({} moves)\n".format(
+                verb, op.Label, len(op.Path.Commands)))
 
 
 class _Base:
@@ -618,37 +619,97 @@ class TraceImageCommand(_Base):
 class TextureCommand(_Base):
     menu = "Texture..."
     tip = "Decorative texture across the selected area: hand-tooled scoops or wavy grooves, with a ball-end " \
-          "or V-bit (like Carbide Create Pro's Texture toolpath)"
+          "or V-bit (like Carbide Create Pro's Texture toolpath). Select a Texture toolpath to edit it."
     icon = "Texture.svg"
 
+    def Activated(self):
+        job = cam_ops.find_job()
+        sel = Gui.Selection.getSelection()
+        if not sel:
+            QtGui.QMessageBox.information(
+                None, self.menu, "Select closed shapes to texture, or a Texture toolpath to edit it.")
+            return
+        self.run(job, sel)
+
     def run(self, job, sel):
-        d = WizardDialog(self.menu, "Covers the selected closed shapes with a decorative texture: rows of short "
-                         "scoops (hand-tooled look) or continuous wavy grooves. The bit stays inside the outline. "
-                         "Change the seed for a different pattern.", job)
+        editing = cam_ops.texture_op(sel)
+        fallback_note = None
+        if editing is not None:
+            settings, fallback_note = cam_ops.read_texture_settings(editing)
+            sources = list(settings.get("sources") or [])
+            if not sources:
+                QtGui.QMessageBox.warning(
+                    None, "Edit Texture", "The shapes this texture was made from no longer exist.")
+                return
+            title = "Edit Texture"
+            intro = ("Reopens the settings for this Texture toolpath and rebuilds it in place. "
+                     "Cancel leaves the toolpath unchanged.")
+        else:
+            sources = list(sel)
+            settings = {
+                "pattern": "scoops", "depth": 1.0, "spacing": 2.5, "stroke": 12.0,
+                "randomness": 0.5, "angle": 0.0, "seed": 1, "feed": None, "plunge": None,
+                "tool": None,
+            }
+            title = self.menu
+            intro = ("Covers the selected closed shapes with a decorative texture: rows of short "
+                     "scoops (hand-tooled look) or continuous wavy grooves. The bit stays inside the outline. "
+                     "Change the seed for a different pattern. Select a Texture toolpath and run this "
+                     "command again to edit it.")
+        if fallback_note:
+            App.Console.PrintMessage(fallback_note + "\n")
+        default_part = "101"
+        if settings.get("tool") and settings["tool"].get("part_number"):
+            default_part = settings["tool"].get("part_number")
+        d = WizardDialog(title, intro, job)
         d.add_combo("pattern", "Pattern:", [("Scoops (hand-tooled)", "scoops"), ("Waves (wavy grooves)", "waves")])
-        d.add_tool("bit", "Bit:", ("BallEnd", "EndMill", "VBit"), "101", primary=True)
-        d.add_len("depth", "Depth:", 1.0, "Deepest point of a scoop or groove", minimum=0.01)
-        d.add_len("spacing", "Row spacing:", 2.5, "Distance between rows", minimum=0.1)
-        d.add_len("stroke", "Scoop length / wavelength:", 12.0,
+        box = d.fields["pattern"][1]
+        for i in range(box.count()):
+            if box.itemData(i) == settings.get("pattern"):
+                box.setCurrentIndex(i)
+                break
+        d.add_tool("bit", "Bit:", ("BallEnd", "EndMill", "VBit"), default_part, primary=True)
+        d.add_len("depth", "Depth:", settings.get("depth", 1.0), "Deepest point of a scoop or groove", minimum=0.01)
+        d.add_len("spacing", "Row spacing:", settings.get("spacing", 2.5), "Distance between rows", minimum=0.1)
+        d.add_len("stroke", "Scoop length / wavelength:", settings.get("stroke", 12.0),
                   "Length of one scoop, or of one full wave", minimum=0.5)
-        d.add_pct("random", "Randomness:", 50, "0 % = regular rows, 100 % = very irregular")
+        d.add_pct("random", "Randomness:", float(settings.get("randomness", 0.0)) * 100.0,
+                  "0 % = regular rows, 100 % = very irregular")
         d.fields["random"][1].setRange(0.0, 100.0)
-        d.add_pct("angle", "Row angle:", 0, "Direction of the rows")
+        d.add_pct("angle", "Row angle:", settings.get("angle", 0.0), "Direction of the rows")
         d.fields["angle"][1].setRange(-180.0, 180.0)
         d.fields["angle"][1].setSuffix(" \u00b0")
-        d.add_pct("seed", "Pattern seed:", 1, "Another number gives another random pattern")
+        d.add_pct("seed", "Pattern seed:", settings.get("seed", 1), "Another number gives another random pattern")
         d.fields["seed"][1].setRange(0.0, 99999.0)
         d.fields["seed"][1].setSuffix("")
         d.add_feeds()
         d.finish()
+        if editing is not None and settings.get("feed") and settings.get("plunge"):
+            d.feed.setValue(feeds_speeds.feed_to_display(d.um, settings["feed"]))
+            d.plunge.setValue(feeds_speeds.feed_to_display(d.um, settings["plunge"]))
         if not d.exec_():
             return
         try:
             feed, plunge = d.feeds()
-            op, _n = cam_ops.create_texture(job, sel, d.tool("bit"), d.v("depth"), d.v("spacing"), d.v("stroke"),
-                                            d.v("random") / 100.0, d.v("angle"), int(d.v("seed")),
-                                            feed=feed, plunge=plunge, pattern=d.v("pattern"))
-            _done([op])
+            doc = job.Document
+            verb = "updated" if editing is not None else "created"
+            doc.openTransaction("Edit Texture" if editing is not None else "Texture")
+            try:
+                if editing is not None:
+                    op, _n = cam_ops.rebuild_texture(
+                        job, editing, sources, d.tool("bit"), d.v("depth"), d.v("spacing"), d.v("stroke"),
+                        d.v("random") / 100.0, d.v("angle"), int(d.v("seed")),
+                        feed=feed, plunge=plunge, pattern=d.v("pattern"))
+                else:
+                    op, _n = cam_ops.create_texture(
+                        job, sources, d.tool("bit"), d.v("depth"), d.v("spacing"), d.v("stroke"),
+                        d.v("random") / 100.0, d.v("angle"), int(d.v("seed")),
+                        feed=feed, plunge=plunge, pattern=d.v("pattern"))
+                doc.commitTransaction()
+            except Exception:
+                doc.abortTransaction()
+                raise
+            _done([op], verb=verb)
             return op
         except Exception as e:
             _error("Texture", e)

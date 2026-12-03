@@ -11,6 +11,13 @@ development: a minor release adds features (and may change behaviour), a patch r
 
 ### Added
 
+- **Editable textures**: select a Texture toolpath and run **Texture...** again to reopen the wizard with its
+  settings and regenerate the cuts in the same operation (name, order and tool controller stay unless you change
+  the bit). Cancel leaves the toolpath unchanged. Settings are stored on the toolpath; older textures are filled
+  from the toolpath comment when possible, or from defaults and the stored tool, with a note in the Report view.
+  Move and Rotate still take the texture with its shapes, and a toolpath template saved after an edit keeps the
+  new settings. Docs: Toolpaths reference and README.
+
 - **Grid and rulers over the stock**: a new project (and adding a job to an open document) now draws a grid over
   the stock top, with minor and major lines (1/4 in and 1 in, or 10 mm and 50 mm in metric) counted from the work
   zero, an X ruler along the front edge and a Y ruler along the left edge with ticks and numbers that read the

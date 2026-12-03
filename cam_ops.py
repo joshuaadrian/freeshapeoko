@@ -19,6 +19,7 @@ SPDX-License-Identifier: LGPL-2.1-or-later
 import json
 import math
 import os
+import re
 from contextlib import contextmanager
 
 import FreeCAD as App
@@ -1155,11 +1156,219 @@ def _wave_gcode(area, umin, umax, vmin, vmax, depth_mm, spacing_mm, wavelength, 
     return lines, n
 
 
-def create_texture(job, source_objs, tool, depth_mm=1.0, spacing_mm=None, stroke_mm=12.0, randomness=0.5,
-                   angle_deg=0.0, seed=1, name="Texture", feed=None, plunge=None, pattern="scoops"):
-    """Texture toolpath (Custom op) over the selected closed shapes; pattern "scoops" or "waves" (see
-    texture_gcode). Returns (op, stroke count)."""
-    import Path.Op.Custom as PathCustom
+# Texture toolpath settings stored on the Custom op so the wizard can re-open and rebuild it.
+TEXTURE_COMMENT_RE = re.compile(
+    r"Texture \((\w+)\): .*?([\d.]+) mm deep, rows ([\d.]+) mm apart at (-?[\d.]+) deg, seed (\d+)")
+TEXTURE_PROP_GROUP = "FreeShapeoko"
+# (type, name, doc)
+TEXTURE_PROPS = (
+    ("App::PropertyEnumeration", "TexturePattern", "Pattern: scoops (hand-tooled) or waves (wavy grooves)"),
+    ("App::PropertyDistance", "TextureDepth", "Deepest point of a scoop or groove"),
+    ("App::PropertyDistance", "TextureSpacing", "Distance between rows"),
+    ("App::PropertyDistance", "TextureStroke", "Length of one scoop, or of one full wave"),
+    ("App::PropertyFloat", "TextureRandomness", "0 = regular rows, 1 = very irregular"),
+    ("App::PropertyAngle", "TextureAngle", "Direction of the rows"),
+    ("App::PropertyInteger", "TextureSeed", "Another number gives another random pattern"),
+    ("App::PropertyLinkList", "TextureSources", "Shapes this texture was made from"),
+)
+
+
+def _qty(value, default=0.0):
+    if value is None:
+        return default
+    return float(getattr(value, "Value", value))
+
+
+def is_texture_op(obj):
+    """True if *obj* is a Texture toolpath made by create_texture (new properties, recipe or comment)."""
+    if obj is None or not hasattr(obj, "Gcode"):
+        return False
+    props = getattr(obj, "PropertiesList", []) or []
+    if "TexturePattern" in props or "TextureSources" in props:
+        return True
+    if RECIPE_PROP in props:
+        try:
+            if (json.loads(getattr(obj, RECIPE_PROP) or "") or {}).get("fn") == "create_texture":
+                return True
+        except (TypeError, ValueError, AttributeError):
+            pass
+    return (getattr(obj, "Comment", "") or "").startswith("Texture (")
+
+
+def texture_op(objs):
+    """First selected Texture toolpath, or None."""
+    for o in objs or []:
+        if is_texture_op(o):
+            return o
+    return None
+
+
+def tool_from_controller(tc):
+    """Library tool dict for a tool controller, or None."""
+    if tc is None:
+        return None
+    for t in load_tools():
+        if feeds_speeds.tc_matches(tc, t.get("name")):
+            return t
+    return None
+
+
+def _sources_from_names(doc, names):
+    out = []
+    for n in names or []:
+        o = doc.getObject(n) if doc is not None and n else None
+        if o is not None:
+            out.append(o)
+    return out
+
+
+def _settings_from_recipe(op, recipe):
+    """Map a create_texture recipe to a settings dict (partial if the recipe is short)."""
+    args = list(recipe.get("args") or [])
+    kw = dict(recipe.get("kwargs") or {})
+    rename = {"depth_mm": "depth", "spacing_mm": "spacing", "stroke_mm": "stroke",
+              "angle_deg": "angle", "source_objs": "sources"}
+    keys = ("tool", "depth", "spacing", "stroke", "randomness", "angle", "seed")
+    out = {}
+    for i, key in enumerate(keys):
+        if i < len(args):
+            out[key] = args[i]
+    for k, v in kw.items():
+        out[rename.get(k, k)] = v
+    doc = getattr(op, "Document", None)
+    out["sources"] = _sources_from_names(doc, recipe.get("geometry") or [])
+    return out
+
+
+def write_texture_props(op, source_objs, pattern, depth_mm, spacing_mm, stroke_mm, randomness, angle_deg, seed):
+    """Store the wizard settings on *op* as FreeCAD properties."""
+    for typ, name, doc in TEXTURE_PROPS:
+        if name not in op.PropertiesList:
+            op.addProperty(typ, name, TEXTURE_PROP_GROUP, doc)
+    op.TexturePattern = list(TEXTURE_PATTERNS)
+    op.TexturePattern = pattern if pattern in TEXTURE_PATTERNS else "scoops"
+    op.TextureDepth = float(depth_mm)
+    op.TextureSpacing = float(spacing_mm)
+    op.TextureStroke = float(stroke_mm)
+    op.TextureRandomness = float(randomness)
+    op.TextureAngle = float(angle_deg)
+    op.TextureSeed = int(seed)
+    op.TextureSources = list(source_objs or [])
+    return op
+
+
+def read_texture_settings(op):
+    """Settings for the Texture wizard from *op*.
+
+    Returns (settings, note). *note* is a Report-view message when the op predates the
+    stored properties and some values had to come from the comment or from defaults.
+    """
+    tc = getattr(op, "ToolController", None)
+    s = {
+        "pattern": "scoops",
+        "depth": 1.0,
+        "spacing": 2.5,
+        "stroke": 12.0,
+        "randomness": 0.5,
+        "angle": 0.0,
+        "seed": 1,
+        "feed": _qty(getattr(tc, "HorizFeed", None), None) if tc is not None else None,
+        "plunge": _qty(getattr(tc, "VertFeed", None), None) if tc is not None else None,
+        "tool": tool_from_controller(tc),
+        "sources": [],
+    }
+    props = getattr(op, "PropertiesList", []) or []
+    if "TexturePattern" in props:
+        s["pattern"] = getattr(op, "TexturePattern", "scoops") or "scoops"
+        if s["pattern"] not in TEXTURE_PATTERNS:
+            s["pattern"] = "scoops"
+        if "TextureDepth" in props:
+            s["depth"] = _qty(op.TextureDepth, s["depth"])
+        if "TextureSpacing" in props:
+            s["spacing"] = _qty(op.TextureSpacing, s["spacing"])
+        if "TextureStroke" in props:
+            s["stroke"] = _qty(op.TextureStroke, s["stroke"])
+        if "TextureRandomness" in props:
+            s["randomness"] = float(op.TextureRandomness)
+        if "TextureAngle" in props:
+            s["angle"] = _qty(op.TextureAngle, s["angle"])
+        if "TextureSeed" in props:
+            s["seed"] = int(op.TextureSeed)
+        if "TextureSources" in props:
+            s["sources"] = list(op.TextureSources or [])
+        return s, None
+
+    recipe = None
+    if RECIPE_PROP in props:
+        try:
+            raw = getattr(op, RECIPE_PROP, "") or ""
+            rec = json.loads(raw) if raw else None
+            if rec and rec.get("fn") == "create_texture":
+                recipe = rec
+        except (TypeError, ValueError, AttributeError):
+            recipe = None
+    if recipe:
+        got = _settings_from_recipe(op, recipe)
+        for k, v in got.items():
+            if v is not None and k in s:
+                s[k] = v
+        if s["pattern"] not in TEXTURE_PATTERNS:
+            s["pattern"] = "scoops"
+        if isinstance(s.get("seed"), float):
+            s["seed"] = int(s["seed"])
+        if isinstance(s.get("tool"), dict) and s.get("tool"):
+            pass
+        return s, None
+
+    comment = getattr(op, "Comment", "") or ""
+    m = TEXTURE_COMMENT_RE.search(comment)
+    if m:
+        if m.group(1) in TEXTURE_PATTERNS:
+            s["pattern"] = m.group(1)
+        s["depth"] = float(m.group(2))
+        s["spacing"] = float(m.group(3))
+        s["angle"] = float(m.group(4))
+        s["seed"] = int(m.group(5))
+        note = ("FreeShapeoko: this Texture was made before settings were stored on the toolpath; "
+                "the wizard is filled from its comment and tool, with default scoop length / wavelength "
+                "and randomness.")
+        return s, note
+    note = ("FreeShapeoko: this Texture has no stored settings; the wizard is filled with defaults "
+            "and the stored tool.")
+    return s, note
+
+
+def _update_texture_recipe(op, source_objs, tool, depth_mm, spacing_mm, stroke_mm, randomness,
+                           angle_deg, seed, feed, plunge, pattern, name):
+    """Keep the toolpath-template recipe in sync after an in-place rebuild."""
+    rid = None
+    if RECIPE_PROP in op.PropertiesList:
+        try:
+            rid = (json.loads(getattr(op, RECIPE_PROP, "") or "") or {}).get("id")
+        except (TypeError, ValueError, AttributeError):
+            rid = None
+    import uuid
+    text = json.dumps({
+        "id": rid or uuid.uuid4().hex,
+        "fn": "create_texture",
+        "geom": "objs",
+        "geometry": [o.Name for o in (source_objs or [])],
+        "args": [tool, depth_mm, spacing_mm, stroke_mm, randomness, angle_deg, seed],
+        "kwargs": {"feed": feed, "plunge": plunge, "pattern": pattern, "name": name},
+    })
+    if RECIPE_PROP not in op.PropertiesList:
+        op.addProperty("App::PropertyString", RECIPE_PROP, "FreeShapeoko",
+                       "How this toolpath was made (used by toolpath templates)")
+        try:
+            op.setEditorMode(RECIPE_PROP, 2)
+        except Exception:
+            pass
+    setattr(op, RECIPE_PROP, text)
+
+
+def _texture_lines(job, source_objs, tool, depth_mm, spacing_mm, stroke_mm, randomness, angle_deg,
+                   seed, feed, plunge, pattern):
+    """Build G-code and a tool controller for a texture. Returns (tc, lines, n, comment, spacing)."""
     faces = faces_from_objects(source_objs)
     if not faces:
         raise RuntimeError("Select closed sketches, faces or text to texture")
@@ -1174,11 +1383,46 @@ def create_texture(job, source_objs, tool, depth_mm=1.0, spacing_mm=None, stroke
                              top_z + 5.0, top_z + 3.0, tc.HorizFeed.Value, tc.VertFeed.Value, pattern=pattern)
     if not n:
         raise RuntimeError("The area is too small for this bit (it stays inside the outline)")
+    comment = "Texture ({}): {} strokes, {:.2f} mm deep, rows {:.2f} mm apart at {:g} deg, seed {}".format(
+        pattern, n, depth_mm, spacing_mm, angle_deg, seed)
+    return tc, lines, n, comment, spacing_mm
+
+
+def create_texture(job, source_objs, tool, depth_mm=1.0, spacing_mm=None, stroke_mm=12.0, randomness=0.5,
+                   angle_deg=0.0, seed=1, name="Texture", feed=None, plunge=None, pattern="scoops"):
+    """Texture toolpath (Custom op) over the selected closed shapes; pattern "scoops" or "waves" (see
+    texture_gcode). Returns (op, stroke count). Settings are stored on the op so the Texture wizard
+    can re-open and rebuild it in place."""
+    import Path.Op.Custom as PathCustom
+    tc, lines, n, comment, spacing_mm = _texture_lines(
+        job, source_objs, tool, depth_mm, spacing_mm, stroke_mm, randomness, angle_deg, seed,
+        feed, plunge, pattern)
     op = new_op(PathCustom.Create, name, job, tc)
     op.Source = "Text"
     op.Gcode = lines
-    op.Comment = "Texture ({}): {} strokes, {:.2f} mm deep, rows {:.2f} mm apart at {:g} deg, seed {}".format(
-        pattern, n, depth_mm, spacing_mm, angle_deg, seed)
+    op.Comment = comment
+    write_texture_props(op, source_objs, pattern, depth_mm, spacing_mm, stroke_mm, randomness,
+                        angle_deg, seed)
+    return finalize(job, op), n
+
+
+def rebuild_texture(job, op, source_objs, tool, depth_mm=1.0, spacing_mm=None, stroke_mm=12.0, randomness=0.5,
+                    angle_deg=0.0, seed=1, feed=None, plunge=None, pattern="scoops"):
+    """Regenerate a Texture toolpath into the same operation (name, order and tool controller stay
+    unless the bit changes). Returns (op, stroke count)."""
+    if op is None:
+        raise RuntimeError("No Texture toolpath to update")
+    tc, lines, n, comment, spacing_mm = _texture_lines(
+        job, source_objs, tool, depth_mm, spacing_mm, stroke_mm, randomness, angle_deg, seed,
+        feed, plunge, pattern)
+    op.ToolController = tc
+    op.Source = "Text"
+    op.Gcode = lines
+    op.Comment = comment
+    write_texture_props(op, source_objs, pattern, depth_mm, spacing_mm, stroke_mm, randomness,
+                        angle_deg, seed)
+    _update_texture_recipe(op, source_objs, tool, depth_mm, spacing_mm, stroke_mm, randomness,
+                           angle_deg, seed, feed, plunge, pattern, op.Label)
     return finalize(job, op), n
 
 
