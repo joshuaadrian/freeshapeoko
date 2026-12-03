@@ -395,6 +395,22 @@ def toolpath_followers(job, moved, designs):
         seen.add(name)
         owner = None
         feats = []
+        sources = list(getattr(op, "TextureSources", None) or []) if "TextureSources" in getattr(
+            op, "PropertiesList", []) else []
+        if sources:
+            for src in sources:
+                src_name = getattr(src, "Name", None)
+                if isinstance(src_name, str) and src_name in moved_names:
+                    owner = src
+                    break
+            if owner is not None:
+                out["custom"].append(op)
+                for d in chain + list(op.InListRecursive):
+                    if hasattr(d, "Positions") and d not in out["tags"]:
+                        out["tags"].append(d)
+                continue
+            # sources exist but none were moved: do not fall through to bbox matching
+            continue
         base = getattr(op, "Base", None)
         if isinstance(base, (list, tuple)) and base:
             feats = [b[0] for b in base if getattr(b[0], "TypeId", "") == "Part::Feature"]

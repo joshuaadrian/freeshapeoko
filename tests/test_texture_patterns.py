@@ -94,5 +94,139 @@ class TestTextureToolpaths(DrawBase):
             self.cam.create_texture(self.job, [self.rect], self.cam.find_tool("101"), pattern="plaid")
 
 
+class TestTextureEdit(DrawBase):
+    def setUp(self):
+        super().setUp()
+        self.rect = self.make("rect", anchor="bl", x=30, y=20, w=40, h=30)
+        self.doc.recompute()
+        self.doc.UndoMode = 1
+        self.ball = self.cam.find_tool("101")
+
+    def test_create_stores_settings_and_edit_updates_same_op(self):
+        op, n = self.cam.create_texture(self.job, [self.rect], self.ball, depth_mm=0.8, spacing_mm=4.0,
+                                        stroke_mm=10.0, randomness=0.3, angle_deg=0.0, seed=7, pattern="scoops")
+        self.assertTrue(self.cam.is_texture_op(op))
+        self.assertIs(self.cam.texture_op([self.rect, op]), op)
+        self.assertEqual(op.TexturePattern, "scoops")
+        self.assertAlmostEqual(self.cam._qty(op.TextureDepth), 0.8, places=4)
+        self.assertAlmostEqual(self.cam._qty(op.TextureSpacing), 4.0, places=4)
+        self.assertAlmostEqual(self.cam._qty(op.TextureStroke), 10.0, places=4)
+        self.assertAlmostEqual(op.TextureRandomness, 0.3, places=4)
+        self.assertAlmostEqual(self.cam._qty(op.TextureAngle), 0.0, places=4)
+        self.assertEqual(int(op.TextureSeed), 7)
+        self.assertEqual(list(op.TextureSources), [self.rect])
+        settings, note = self.cam.read_texture_settings(op)
+        self.assertIsNone(note)
+        self.assertEqual(settings["pattern"], "scoops")
+        self.assertEqual(settings["sources"], [self.rect])
+        self.assertEqual(settings["tool"].get("part_number"), "101")
+
+        count = len(self.job.Operations.Group)
+        old_gcode = list(op.Gcode)
+        name, tc = op.Name, op.ToolController
+        order = list(self.job.Operations.Group)
+        op2, n2 = self.cam.rebuild_texture(self.job, op, [self.rect], self.ball, depth_mm=1.5, spacing_mm=4.0,
+                                           stroke_mm=10.0, randomness=0.3, angle_deg=0.0, seed=7, pattern="waves")
+        self.assertIs(op2, op)
+        self.assertEqual(op.Name, name)
+        self.assertIs(op.ToolController, tc)
+        self.assertEqual(len(self.job.Operations.Group), count)
+        self.assertEqual(list(self.job.Operations.Group), order)
+        self.assertEqual(op.TexturePattern, "waves")
+        self.assertAlmostEqual(self.cam._qty(op.TextureDepth), 1.5, places=4)
+        self.assertNotEqual(list(op.Gcode), old_gcode)
+        self.assertIn("(waves)", op.Comment)
+        self.assertGreater(n2, 0)
+        self.assertGreater(len(op.Gcode), 10)
+
+    def test_old_op_fallback_from_comment(self):
+        op, _n = self.cam.create_texture(self.job, [self.rect], self.ball, depth_mm=1.25, spacing_mm=3.5,
+                                         stroke_mm=8.0, randomness=0.4, angle_deg=15.0, seed=9, pattern="waves")
+        for name in ("TexturePattern", "TextureDepth", "TextureSpacing", "TextureStroke",
+                     "TextureRandomness", "TextureAngle", "TextureSeed", "TextureSources"):
+            if name in op.PropertiesList:
+                op.removeProperty(name)
+        if self.cam.RECIPE_PROP in op.PropertiesList:
+            op.removeProperty(self.cam.RECIPE_PROP)
+        self.assertTrue(self.cam.is_texture_op(op))
+        settings, note = self.cam.read_texture_settings(op)
+        self.assertTrue(note)
+        self.assertIn("comment", note)
+        self.assertEqual(settings["pattern"], "waves")
+        self.assertAlmostEqual(settings["depth"], 1.25, places=4)
+        self.assertAlmostEqual(settings["spacing"], 3.5, places=4)
+        self.assertAlmostEqual(settings["angle"], 15.0, places=4)
+        self.assertEqual(settings["seed"], 9)
+        self.assertAlmostEqual(settings["stroke"], 12.0, places=4)          # default: comment has no stroke
+        self.assertAlmostEqual(settings["randomness"], 0.5, places=4)      # default
+        self.assertEqual(settings["tool"].get("part_number"), "101")
+
+    def test_old_op_fallback_defaults_when_comment_missing(self):
+        op, _n = self.cam.create_texture(self.job, [self.rect], self.ball, depth_mm=0.9, spacing_mm=4.0,
+                                         stroke_mm=10.0, seed=3, pattern="scoops")
+        for name in ("TexturePattern", "TextureDepth", "TextureSpacing", "TextureStroke",
+                     "TextureRandomness", "TextureAngle", "TextureSeed", "TextureSources"):
+            if name in op.PropertiesList:
+                op.removeProperty(name)
+        if self.cam.RECIPE_PROP in op.PropertiesList:
+            op.removeProperty(self.cam.RECIPE_PROP)
+        op.Comment = ""
+        settings, note = self.cam.read_texture_settings(op)
+        self.assertTrue(note)
+        self.assertIn("defaults", note)
+        self.assertEqual(settings["pattern"], "scoops")
+        self.assertEqual(settings["tool"].get("part_number"), "101")
+
+    def test_edit_undo_restores_gcode(self):
+        op, _n = self.cam.create_texture(self.job, [self.rect], self.ball, depth_mm=0.8, spacing_mm=4.0,
+                                         stroke_mm=10.0, randomness=0.3, seed=7, pattern="scoops")
+        old = list(op.Gcode)
+        self.doc.openTransaction("Edit Texture")
+        self.cam.rebuild_texture(self.job, op, [self.rect], self.ball, depth_mm=1.5, spacing_mm=4.0,
+                                 stroke_mm=10.0, randomness=0.3, seed=7, pattern="waves")
+        self.doc.commitTransaction()
+        self.assertEqual(op.TexturePattern, "waves")
+        self.assertNotEqual(list(op.Gcode), old)
+        self.doc.undo()
+        self.assertEqual(list(op.Gcode), old)
+        if "TexturePattern" in op.PropertiesList:
+            self.assertEqual(op.TexturePattern, "scoops")
+
+    def test_move_follows_texture_sources(self):
+        import select_move as sm
+        op, _n = self.cam.create_texture(self.job, [self.rect], self.ball, depth_mm=0.8, spacing_mm=5.0,
+                                         stroke_mm=10.0, randomness=0.0, seed=1, pattern="scoops")
+        old = list(op.Gcode)
+        x0 = min(x for x, _y, _z in _moves(op))
+        sm.move_objects([self.rect], 10.0, 5.0)
+        self.assertNotEqual(list(op.Gcode), old)
+        x1 = min(x for x, _y, _z in _moves(op))
+        self.assertAlmostEqual(x1, x0 + 10.0, places=3)
+
+    def test_template_captures_edited_settings(self):
+        import templates
+        import tempfile
+        prev = templates.TEMPLATES_DIR
+        templates.TEMPLATES_DIR = tempfile.mkdtemp(prefix="fs_tex_tpl_")
+        try:
+            op, _n = self.cam.create_texture(self.job, [self.rect], self.ball, depth_mm=0.8, spacing_mm=4.0,
+                                             stroke_mm=10.0, randomness=0.3, seed=7, pattern="scoops",
+                                             name="TexA")
+            self.cam.rebuild_texture(self.job, op, [self.rect], self.ball, depth_mm=1.2, spacing_mm=4.0,
+                                     stroke_mm=10.0, randomness=0.3, seed=7, pattern="waves")
+            _path, t = templates.save_job(self.job, "Tex", "edited texture")
+            other = self.make("rect", anchor="bl", x=90, y=20, w=40, h=30)
+            self.doc.recompute()
+            made, skipped = templates.apply(self.job, t, {0: [other]})
+            self.assertEqual(skipped, [])
+            self.assertEqual(len(made), 1)
+            new_op = made[0]
+            self.assertEqual(new_op.TexturePattern, "waves")
+            self.assertAlmostEqual(self.cam._qty(new_op.TextureDepth), 1.2, places=4)
+            self.assertEqual(list(new_op.TextureSources), [other])
+        finally:
+            templates.TEMPLATES_DIR = prev
+
+
 if __name__ == "__main__":
     unittest.main()
