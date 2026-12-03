@@ -274,26 +274,25 @@ def min_gap(objs):
 
 
 def apply(doc, placement, name="Nest"):
-    """Rotate and move each part to its planned spot, one undo step. Toolpaths of moved (not rotated) parts
-    follow; returns the parts that were rotated (their toolpaths need re-making)."""
-    import FreeCAD as App
+    """Turn and move each part to its planned spot, one undo step. The toolpaths made from each part
+    (face copies, custom G-code, tabs) are matched first, then turn and move with it. Returns the parts
+    that were turned."""
     import select_move
     import snapping
+    follow = {o: select_move.followers_of([o]) for o in placement}
     rotated = []
     doc.openTransaction(name)
     try:
         for o, (a, x, y) in placement.items():
             if a:
                 c = o.Shape.BoundBox.Center
-                rot = App.Placement(App.Vector(), App.Rotation(App.Vector(0, 0, 1), a), App.Vector(c.x, c.y, 0))
-                o.Placement = rot.multiply(o.Placement)
+                select_move.rotate_objects([o], a, (c.x, c.y), recompute=False, follow=follow[o])
                 rotated.append(o)
-        doc.recompute()
-        for o, (a, x, y) in placement.items():
+                o.recompute()
             b = snapping.tight_box(o.Shape)
             dx, dy = x - b.XMin, y - b.YMin
             if abs(dx) > EPS or abs(dy) > EPS:
-                select_move.move_objects([o], dx, dy, recompute=False, toolpaths=not a)
+                select_move.move_objects([o], dx, dy, recompute=False, follow=follow[o])
         doc.recompute()
         doc.commitTransaction()
     except Exception:

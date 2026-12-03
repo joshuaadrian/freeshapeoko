@@ -231,6 +231,30 @@ def run(P, LOGPATH):
             cmp.RemString("LastFolder")
     P("CC2 carbide motion OK")
 
+    # ---- Rotate: toolpaths turn with the shape
+    import commands.draw_tools as dtl
+    rs = doc.addObject("Part::Feature", "RotSq")
+    rs.Shape = Part.Face(Part.makePolygon([App.Vector(100, 60, 0), App.Vector(140, 60, 0), App.Vector(140, 70, 0),
+                                           App.Vector(100, 70, 0), App.Vector(100, 60, 0)]))
+    doc.recompute()
+    rp, _r = cam_ops.create_pocket(job, [rs], cam_ops.find_tool("201"), 1.0, name="RotPocket")
+    doc.recompute()
+
+    class _D:
+        def v(self, k):
+            return {"angle": 90.0, "own": True}[k]
+    doc.openTransaction("Rotate")
+    dtl.RotateCommand().apply(doc, [rs], _D())
+    doc.commitTransaction()
+    doc.recompute()
+    ys = [c.Parameters["Y"] for c in rp.Path.Commands if c.Name in ("G1", "G01") and "Y" in c.Parameters]
+    P("CC2 rotate follow: pocket Y", round(min(ys), 2), round(max(ys), 2))
+    assert max(ys) - min(ys) > 25.0, "the pocket turned with its shape (40 mm long side now along Y)"
+    for o in [rp]:
+        job.Operations.Group = [x for x in job.Operations.Group if x is not o]
+    doc.recompute()
+    P("CC2 rotate follow OK")
+
     aw.WizardDialog.exec_ = orig_exec
     exceptions = [l for l in open(LOGPATH) if "Traceback" in l]
     assert not exceptions, exceptions

@@ -38,8 +38,7 @@ class NestCommand:
     def dialog(self, job, parts):
         d = WizardDialog(self.menu, "Packs {} part(s) onto the stock, biggest first. True shape lets parts sit in "
                          "each other's notches and holes; Bounding box packs their outline boxes. "
-                         "Toolpaths follow parts that only move; re-make the toolpaths of parts that get "
-                         "turned.".format(len(parts)), job)
+                         "Toolpaths made from the parts move and turn with them.".format(len(parts)), job)
         d.add_combo("mode", "Nest by:", [("True shape (outline)", "shape"), ("Bounding box", "box")])
         d.add_len("spacing", "Gap between parts:", 6.35, "At least the bit diameter for cut-out profiles",
                   minimum=0.0)
