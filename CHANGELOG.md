@@ -53,6 +53,9 @@ development: a minor release adds features (and may change behaviour), a patch r
   When Carve only inside the shapes is on, that solid is hidden and only a display mesh of the carved
   region is shown, so the stock grid and rulers stay visible; pick the relief in the tree (or click
   the carved mesh).
+- **Raster roughing on a relief is logged as information, not a warning.** The Report line now reads
+  that raster is used because it is faster than Adaptive on a detailed 3D surface, so it no longer
+  looks like an error.
 
 - **New Project no longer logs a repair**: creating a job used to go through the restore-hook repair
   path (Path calls `setupStock` before the stock exists, so a brand-new job looked broken). A new

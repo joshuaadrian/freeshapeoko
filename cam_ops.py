@@ -1503,8 +1503,8 @@ def create_3d_rough(job, tool, final_depth_mm=None, stepdown_mm=None, stepover_p
             final = model_zmin(job)
     strategy = (strategy or "adaptive").lower()
     if strategy == "adaptive" and heavy_model(job) and ocl_available():
-        App.Console.PrintWarning("FreeShapeoko: the model has thousands of faces (relief / mesh), where "
-                                 "Adaptive takes minutes; using Raster layers instead.\n")
+        App.Console.PrintMessage("FreeShapeoko: using raster roughing for this relief "
+                                 "(faster than Adaptive on detailed 3D surfaces).\n")
         strategy = "raster"
     if strategy == "raster" and ocl_available():
         import Path.Op.Surface as PathSurface
