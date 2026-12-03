@@ -3,13 +3,13 @@
   QT_QPA_PLATFORM=offscreen /Applications/FreeCAD.app/Contents/MacOS/FreeCAD tests/gui_icons_check.py
 
 Loads each command's Pixmap with QIcon, renders it at 16/24/32/64 px and checks the pixmap is not
-empty and not fully transparent. Also writes a contact sheet to /tmp/fs_icons/sheet.png.
-Results: /tmp/fs_icons/icons.out
+empty and not fully transparent. Also writes a contact sheet to $FS_ICONS_OUT/sheet.png.
+Results: $FS_ICONS_OUT/icons.out (FS_ICONS_OUT defaults to /tmp/fs_icons; set it to keep parallel runs apart)
 """
 import os
 import sys
 import traceback
-OUT = "/tmp/fs_icons"
+OUT = os.environ.get("FS_ICONS_OUT") or "/tmp/fs_icons"
 os.makedirs(OUT, exist_ok=True)
 LOG = open(os.path.join(OUT, "icons.out"), "w")
 

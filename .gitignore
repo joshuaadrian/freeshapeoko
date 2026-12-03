@@ -30,3 +30,6 @@ tests/output/
 dist/
 build/
 *.egg-info/
+
+# Test-run artifact (a MagicMock FreeCAD config dir turned into a folder)
+MagicMock/
