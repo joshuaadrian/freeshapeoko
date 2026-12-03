@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>FreeShapeoko DistributeV</title>
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <rect x="20" y="4" width="24" height="12" rx="2" fill="#dde2f8" stroke="#2b3642" stroke-width="4" />
+    <rect x="20" y="26" width="24" height="12" rx="2" fill="#dde2f8" stroke="#2b3642" stroke-width="4" />
+    <rect x="20" y="48" width="24" height="12" rx="2" fill="#dde2f8" stroke="#2b3642" stroke-width="4" />
+    <polyline points="52,17 52,25" stroke="#4a5cc8" stroke-width="5" fill="none" />
+    <polyline points="52,39 52,47" stroke="#4a5cc8" stroke-width="5" fill="none" />
+  </g>
+</svg>
