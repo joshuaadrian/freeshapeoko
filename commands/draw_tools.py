@@ -40,6 +40,9 @@ PREVIEW_Z = 0.05          # a hair above the stock top so the preview never z-fi
 # Screen -> stock-top plane
 # ---------------------------------------------------------------------------------------------
 
+GUIDE_PX = 8          # clicks within this many pixels of a guide line snap onto it
+
+
 def screen_to_plane(view, xy, z=0.0):
     """(x, y) pixel position in `view` -> point on the plane Z = z (works for ortho and perspective)."""
     p = view.getPoint(int(xy[0]), int(xy[1]))
@@ -175,6 +178,16 @@ class ViewHook:
             pt = screen_to_plane(self.view, xy)
         except Exception:
             pt = None
+        if pt is not None:
+            try:                                   # clicks near a guide line land on it
+                import guides
+                b = screen_to_plane(self.view, (xy[0] + 1, xy[1]))
+                tol = max((pt - b).Length * GUIDE_PX, 0.05)
+                x, y, hit = guides.snap_point(App.ActiveDocument, pt.x, pt.y, tol)
+                if hit:
+                    pt = App.Vector(x, y, pt.z)
+            except Exception:
+                pass
         return pt, (xy[0], xy[1])
 
     def _button(self, cb):

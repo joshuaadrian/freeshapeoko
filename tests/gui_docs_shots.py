@@ -275,6 +275,7 @@ def _rest():
         ("FreeShapeoko_TiledPost", "dialog-tiled-post", ()),
         ("FreeShapeoko_ManageProfiles", "dialog-machine-profiles", ()),
         ("FreeShapeoko_ShareSettings", "dialog-share", ()),
+        ("FreeShapeoko_Layers", "dialog-layers", ()),
         ("FreeShapeoko_Materials", "dialog-materials", ()),
         ("FreeShapeoko_ToolWear", "dialog-tool-wear", ()),
         ("FreeShapeoko_ImportC2D", "dialog-import-c2d", ()),
@@ -331,6 +332,20 @@ def _rest():
         if shot in skip or (only and shot not in only):
             continue
         P("START", cmd)
+        if shot == "dialog-layers":
+            import layers as _ly
+            import guides as _gd
+            try:                               # two layers and two guides on the demo, removed afterwards
+                _l1 = _ly.create_layer(doc, "Cutout")
+                _ly.move_to_layer([board, tri], _l1)
+                _l2 = _ly.create_layer(doc, "V-carve")
+                _ly.move_to_layer([ring, hole], _l2)
+                _ly.set_locked(_l1, True)
+                _gd.add_guide(doc, "x", 150.0)
+                _gd.add_guide(doc, "y", 100.0)
+                CUR["cleanup"] = lambda: ([_ly.delete_layer(x) for x in (_l1, _l2)], _gd.clear_guides(doc))
+            except Exception:
+                P("layers setup FAIL", traceback.format_exc()[-500:])
         if shot == "dialog-apply-template":
             import templates as _tp
             try:                               # a saved template, without leaving its toolpaths in the demo
@@ -361,6 +376,11 @@ def _rest():
         if shot == "wizard-vcarve-stepped":
             _vc.clear_last()
         wd.cancel()
+        if CUR.get("cleanup"):
+            try:
+                CUR.pop("cleanup")()
+            except Exception:
+                P("cleanup FAIL", traceback.format_exc()[-300:])
 
     P("PHASE2 DONE", TOTAL["n"])
     _dt.Gui = Gui

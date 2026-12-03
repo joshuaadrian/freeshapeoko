@@ -125,7 +125,8 @@ KIND_TEXT = {"end": "endpoint", "mid": "midpoint", "center": "centre", "grid": "
 
 
 class Snapper:
-    def __init__(self, moving, others, job=None, grid=False, grid_mm=DEFAULT_GRID_MM, objects=True):
+    def __init__(self, moving, others, job=None, grid=False, grid_mm=DEFAULT_GRID_MM, objects=True, guides=None):
+        self.guides = list(guides or [])          # [(axis, value)] guide lines (guides.py)
         self.grid = bool(grid)
         self.grid_mm = float(grid_mm) if grid_mm and grid_mm > 0 else DEFAULT_GRID_MM
         self.objects = bool(objects)
@@ -187,11 +188,37 @@ class Snapper:
         y = round((self.box.YMin + dy) / s) * s
         return x - self.box.XMin, y - self.box.YMin, (x, y)
 
+    def guide_snap(self, dx, dy, tol):
+        """The selection's box edges or centre lines onto guide lines, each direction on its own:
+        (ndx, ndy, (x, y)) or None."""
+        if not self.guides or self.box is None or tol <= 0:
+            return None
+        b = self.box
+        xs = (b.XMin, (b.XMin + b.XMax) / 2.0, b.XMax)
+        ys = (b.YMin, (b.YMin + b.YMax) / 2.0, b.YMax)
+        bx = by = None
+        for axis, v in self.guides:
+            for x in (xs if axis == "x" else ys):
+                d = v - (x + (dx if axis == "x" else dy))
+                if abs(d) <= tol:
+                    if axis == "x" and (bx is None or abs(d) < abs(bx[0])):
+                        bx = (d, v)
+                    if axis == "y" and (by is None or abs(d) < abs(by[0])):
+                        by = (d, v)
+        if bx is None and by is None:
+            return None
+        ndx = dx + bx[0] if bx else dx
+        ndy = dy + by[0] if by else dy
+        return ndx, ndy, (bx[1] if bx else None, by[1] if by else None)
+
     def snap(self, dx, dy, tol):
         if self.objects:
             hit = self.object_snap(dx, dy, tol)
             if hit is not None:
                 return hit[1], hit[2], hit[3], hit[4]
+        g = self.guide_snap(dx, dy, tol)
+        if g is not None:
+            return g[0], g[1], "guide", g[2]
         if self.grid:
             ndx, ndy, at = self.grid_snap(dx, dy)
             return ndx, ndy, "grid", at

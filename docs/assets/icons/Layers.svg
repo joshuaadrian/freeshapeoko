@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>FreeShapeoko Layers &amp; Guides</title>
+  <g stroke="#2b3642" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M32 42 L58 30 L32 18 L6 30 Z" fill="#dde2f8" transform="translate(0 12)" />
+    <path d="M32 42 L58 30 L32 18 L6 30 Z" fill="#4a5cc8" />
+    <path d="M10 6 L10 58" fill="none" stroke="#00abd9" stroke-width="2.5" stroke-dasharray="4 4" />
+  </g>
+</svg>

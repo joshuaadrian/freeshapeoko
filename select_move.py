@@ -62,14 +62,21 @@ def _visible(obj):
     return False
 
 
-def is_design_object(obj, job=None, members=None):
-    """True for a visible, flat shape the user drew or imported (not stock, job, toolpaths, 3D models)."""
+def is_design_object(obj, job=None, members=None, include_hidden=False, include_locked=False):
+    """True for a visible, flat shape the user drew or imported (not stock, job, toolpaths, 3D models, guide
+    lines, or shapes on a locked layer)."""
     try:
         tid = obj.TypeId
     except Exception:
         return False
     if tid.startswith(NON_DESIGN_PREFIX):
         return False
+    import guides
+    import layers
+    if guides.is_guide(obj) or (not include_locked and layers.is_locked(obj)):
+        return False
+    if not include_hidden and layers.is_hidden(obj):
+        return False                    # on a hidden layer (checked directly, not through the 3D view)
     members = members if members is not None else _job_members(job)
     if obj.Name in members:
         return False
@@ -78,7 +85,7 @@ def is_design_object(obj, job=None, members=None):
         return False
     if shape.BoundBox.ZLength > FLAT_Z:
         return False
-    if not _visible(obj):
+    if not include_hidden and not _visible(obj):
         return False
     if tid == "Part::Feature" and any(o.TypeId.startswith("Path::") for o in obj.InList):
         return False                    # the face copy a toolpath was made from, not a drawn shape
