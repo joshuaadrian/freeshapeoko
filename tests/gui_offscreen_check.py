@@ -253,6 +253,15 @@ try:
                 seen["hidden_after"] = (self.fields["max_depth"][1].isHidden(), self.tool_boxes["flat"][0].isHidden())
                 seen["line_row_hidden"] = self.fields["line_depth"][1].isHidden()
                 seen["info_capped"] = self.info.text()
+                seen["stepped_hidden_shallow"] = self.fields["stepped_walls"][1].isHidden()
+                self.fields["max_depth"][1].setValue(self.um.mm_to_display(8.0))
+                seen["stepped_deep"] = (self.fields["stepped_walls"][1].isHidden(),
+                                        self.fields["stepped_walls"][1].isChecked(), self.info.text(),
+                                        self.settings()["stepped_walls"])
+                self.fields["stepped_walls"][1].setChecked(False)
+                seen["stepped_off_info"] = self.info.text()
+                self.fields["stepped_walls"][1].setChecked(True)
+                self.fields["max_depth"][1].setValue(self.um.mm_to_display(2.0))
                 self.fields["quality"][1].setCurrentIndex(list(vcarve.QUALITY).index("fine"))
             elif len(seen["titles"]) == 2:
                 seen["edit_max"] = self.v("max_depth")
@@ -285,6 +294,11 @@ try:
         assert seen["hidden_before"] and seen["hidden_after"] == (False, False) and not seen["line_row_hidden"]
         assert "too wide" in seen["info_uncapped"] and "flat floor" in seen["info_capped"]
         assert "V reaches" in seen["vbit_info"][0]
+        assert seen["stepped_hidden_shallow"]
+        hidden_deep, checked_deep, info_deep, setting_deep = seen["stepped_deep"]
+        assert not hidden_deep and checked_deep and setting_deep, seen["stepped_deep"]
+        assert "Walls will be stepped to" in info_deep and "passes" in info_deep, info_deep
+        assert "limited to that" in seen["stepped_off_info"], seen["stepped_off_info"]
         assert abs(seen["edit_max"] - 2.0) < 0.02 and seen["edit_quality"] == "fine"
         assert seen["preset"] == (True, True)
         assert abs(vcarve.load_last()["max_depth"] - 1.0) < 0.02

@@ -2950,6 +2950,296 @@ class TestVCarveWizard(unittest.TestCase):
         self.assertEqual(vcarve.load_last()["vbit"], vcarve.DEFAULTS["vbit"])
 
 
+@unittest.skipUnless(FREECAD_AVAILABLE, "FreeCAD not available")
+class TestVCarveSteppedWalls(unittest.TestCase):
+    """Stepped V walls: max depth deeper than the V-bit's cone. An end mill clears terraces one cone height
+    behind the V-bit, the V-bit cuts every wall level at its own angle, nothing gouges, the shank never cuts."""
+
+    setUp = TestAdvancedOps.setUp
+    tearDown = TestAdvancedOps.tearDown
+    _rect_sketch = TestVCarveWizard._rect_sketch
+    _zmin = TestVCarveWizard._zmin
+
+    DEEP = {"use_max_depth": True, "max_depth": 8.0, "clear_flats": True, "flat_tool": "201",
+            "wall_stepdown": 1.0, "finishing_pass": True}
+
+    def _fmt_in(self, mm):
+        return "{:.3f} in".format(mm / 25.4)
+
+    def _vbit(self):
+        return self.cam.find_tool("301")
+
+    def _build(self, rect=(30, 30, 70, 70), **over):
+        import vcarve
+        sq = self._rect_sketch(*rect)
+        settings = dict(self.DEEP)
+        settings.update(over)
+        ops, info = vcarve.build(self.job, [sq], settings)
+        return sq, ops, info
+
+    def test_default_and_analysis_text(self):
+        import vcarve
+        self.assertTrue(vcarve.DEFAULTS["stepped_walls"])
+        self.assertTrue(vcarve.merged({})["stepped_walls"])
+        faces, _w, _s = vcarve.split_sources([self._rect_sketch(0, 0, 101.6, 101.6)])
+        # Joshua's case: 4 in square, #301, max depth 0.500 in, 0.039 in wall stepdown, finishing pass
+        a = vcarve.analyze(faces, self._vbit(), {"use_max_depth": True, "max_depth": 12.7, "clear_flats": True,
+                                                 "wall_stepdown": 0.039 * 25.4, "finishing_pass": True},
+                           self.job, fmt=self._fmt_in)
+        self.assertTrue(a["stepped_walls"])
+        self.assertEqual(a["wall_passes"], 13)
+        self.assertAlmostEqual(a["wall_depth_mm"], 12.7, 6)
+        self.assertAlmostEqual(a["planned_depth_mm"], 12.7, 6)
+        self.assertTrue(a["uses_flat_clearing"])
+        self.assertEqual(len(a["warnings"]), 1, a["warnings"])
+        self.assertIn("Walls will be stepped to 0.500 in in 13 passes", a["warnings"][0])
+        self.assertIn("finishing pass", a["warnings"][0])
+        self.assertNotIn("limited to that", a["warnings"][0])
+        self.assertEqual(a["terraces"], len(vcarve.terrace_plan(self.cam.wall_pass_depths(12.7, 0.039 * 25.4), 3.05)))
+        # within the cone: nothing changes, no stepping, no warning
+        a2 = vcarve.analyze(faces, self._vbit(), {"use_max_depth": True, "max_depth": 2.0, "clear_flats": True},
+                            self.job)
+        self.assertFalse(a2["stepped_walls"])
+        self.assertEqual(a2["warnings"], [])
+        # option off: the old limit applies
+        a3 = vcarve.analyze(faces, self._vbit(), {"use_max_depth": True, "max_depth": 12.7, "clear_flats": True,
+                                                  "stepped_walls": False}, self.job, fmt=self._fmt_in)
+        self.assertFalse(a3["stepped_walls"])
+        self.assertAlmostEqual(a3["planned_depth_mm"], 3.05, delta=0.01)
+        self.assertEqual(len(a3["warnings"]), 1)
+        self.assertIn("deeper than this bit's V can reach", a3["warnings"][0])
+        # no flat clearing: cannot step, says why
+        a4 = vcarve.analyze(faces, self._vbit(), {"use_max_depth": True, "max_depth": 12.7, "clear_flats": False},
+                            self.job)
+        self.assertFalse(a4["stepped_walls"])
+        self.assertTrue(any("Stepped V walls need" in w for w in a4["warnings"]))
+        # a wall stepdown deeper than the cone is pulled back to the cone height
+        a5 = vcarve.analyze(faces, self._vbit(), {"use_max_depth": True, "max_depth": 12.7, "clear_flats": True,
+                                                  "wall_stepdown": 6.0}, self.job)
+        self.assertEqual(a5["wall_passes"], 5)                    # ceil(12.7 / 3.05)
+        self.assertTrue(any("stays continuous" in w for w in a5["warnings"]))
+
+    def test_terrace_plan(self):
+        import vcarve
+        reach = 3.05
+        depths = self.cam.wall_pass_depths(12.7, 1.0)
+        self.assertEqual(len(depths), 13)
+        self.assertAlmostEqual(depths[-1], 12.7, 9)
+        plan = vcarve.terrace_plan(depths, reach)
+        self.assertAlmostEqual(plan[-1][1], 12.7 - reach, 9)
+        prev = 0.0
+        for t_prev, t, d in plan:
+            self.assertAlmostEqual(t_prev, prev, 9)
+            self.assertAlmostEqual(t, d - reach, 9)               # terrace one cone height above its pass
+            self.assertGreater(t - t_prev, vcarve.MIN_TERRACE_MM - 1e-9)
+            self.assertLessEqual(t - t_prev, 1.0 + 1e-9)          # a single end mill layer
+            prev = t
+        self.assertEqual(vcarve.terrace_plan(self.cam.wall_pass_depths(3.0, 1.0), reach), [])
+        # a sliver of a first layer is folded into the next terrace, the last one always stays
+        plan2 = vcarve.terrace_plan([1.0, 3.06, 4.06], 3.05)
+        self.assertEqual([round(t, 2) for _a, t, _d in plan2], [1.01])
+        self.assertEqual(vcarve.terrace_plan([1.0, 3.06], 3.05), [(0.0, 3.06 - 3.05, 3.06)])
+
+    def test_build_structure_and_gcode_geometry(self):
+        import re
+        import vcarve
+        _sq, ops, info = self._build()
+        self.assertTrue(info["stepped_walls"])
+        labels = [o.Label for o in ops]
+        n_terr = info["terraces"]
+        self.assertGreater(n_terr, 3)
+        self.assertEqual(labels[:n_terr], ["VCarve_Step{:02d}".format(i + 1) for i in range(n_terr)])
+        self.assertEqual(labels[n_terr:], ["VCarve_Flat", "VCarve", "VCarve_Walls"])
+        terraces, floor, vop, walls = ops[:n_terr], ops[n_terr], ops[n_terr + 1], ops[n_terr + 2]
+        reach = 3.05
+        # end mill layers tile the depth from the top to the floor with no gaps, each one layer thick
+        last = 0.0
+        for k, op in enumerate(terraces):
+            self.assertAlmostEqual(-op.StartDepth.Value, last, 6)
+            self.assertLessEqual(op.StartDepth.Value - op.FinalDepth.Value, 1.0 + 1e-6)
+            self.assertAlmostEqual(op.StepDown.Value, op.StartDepth.Value - op.FinalDepth.Value, 6)
+            last = -op.FinalDepth.Value
+            self.assertEqual(op.ToolController.Tool.Diameter.Value, 6.35)
+            # the terrace wall sits on the wall plane at its own bottom: inset = depth * tan(45) + tool radius
+            xs = [p[0] for p in _cut_points(op)]
+            self.assertGreaterEqual(min(xs), 30 + last + 3.175 - 0.02, op.Label)
+            self.assertAlmostEqual(min(xs), 30 + last + 3.175, delta=0.05, msg=op.Label)
+        self.assertAlmostEqual(last, 8.0 - reach, 6)
+        self.assertAlmostEqual(-floor.StartDepth.Value, last, 6)
+        self.assertAlmostEqual(-floor.FinalDepth.Value, 8.0, 6)
+        self.assertAlmostEqual(min(p[0] for p in _cut_points(floor)), 30 + 8.0 + 3.175, delta=0.05)
+        # the medial V-carve stays at the natural / cone depth for corners and narrow parts
+        self.assertAlmostEqual(-vop.FinalDepth.Value, reach, delta=0.01)
+        # wall G-code: every pass sits on the bit's angle; the flank meets the outline exactly at Z 0
+        gcode = walls.Gcode
+        levels = self.cam.wall_pass_depths(8.0, 1.0)
+        depth_list = [float(m) for m in re.findall(r"(\d+\.\d+)", walls.Comment)]
+        self.assertEqual(depth_list, [round(d, 2) for d in levels] + [round(levels[-1], 2)])    # + finishing lap
+        z = None
+        by_depth = {}
+        for line in gcode:
+            m = re.match(r"G1 Z(-?[\d.]+)", line)
+            if m:
+                z = float(m.group(1))
+                continue
+            m = re.match(r"G1 X([-\d.]+) Y([-\d.]+)", line)
+            if m and z is not None:
+                by_depth.setdefault(round(z, 4), []).append((float(m.group(1)), float(m.group(2))))
+        self.assertEqual(sorted(by_depth, reverse=True), sorted({round(-d, 4) for d in levels}, reverse=True))
+        tip_r = 0.125
+        for zz, pts in by_depth.items():
+            d = -zz
+            inset = d * 1.0 + tip_r                                # tan(45 deg) = 1
+            self.assertAlmostEqual(min(p[0] for p in pts), 30 + inset, delta=1e-3)
+            self.assertAlmostEqual(max(p[0] for p in pts), 70 - inset, delta=1e-3)
+            self.assertAlmostEqual(min(p[1] for p in pts), 30 + inset, delta=1e-3)
+            # flank = tip + d*tan out to the outline at Z 0, never past it (no gouge)
+            self.assertGreaterEqual(min(p[0] for p in pts) - (tip_r + d * 1.0), 30 - 1e-3)
+        self.assertEqual(len(re.findall(r"G1 Z-8\.0000", "\n".join(gcode))), 2)         # full depth + finishing lap
+        self.assertAlmostEqual(self._zmin([walls]), -8.0, 6)
+        # every op is tagged and rebuilds together
+        tags = {vcarve.read_tag(o)["id"] for o in ops}
+        self.assertEqual(len(tags), 1)
+        self.assertTrue(vcarve.read_tag(ops[0])["settings"]["stepped_walls"])
+
+    def test_no_finishing_lap_without_finishing_pass(self):
+        _sq, ops, _info = self._build(finishing_pass=False)
+        walls = ops[-1]
+        self.assertEqual(sum(1 for line in walls.Gcode if line.startswith("G1 Z-8.0000")), 1)
+
+    def test_stepped_off_is_the_old_limited_carve(self):
+        _sq, ops, info = self._build(stepped_walls=False)
+        self.assertFalse(info["stepped_walls"])
+        self.assertEqual([o.Label for o in ops], ["VCarve_Flat", "VCarve", "VCarve_Walls"])
+        self.assertAlmostEqual(self._zmin(ops), -3.05, delta=0.02)
+        self.assertTrue(any("limited to that" in w for w in info["warnings"]))
+
+    def test_simulated_cut_wall_angle_depth_no_gouge_no_shank_cutting(self):
+        import numpy as np
+        import simulation as sim
+        _sq, ops, info = self._build(rect=(30, 30, 70, 70))
+        cell = 0.125
+        s = sim.from_job(self.job, cell=cell, corner=None, load=None, max_cells=1_000_000)
+        self.assertEqual([tp.bit.kind for tp in s.toolpaths],
+                         ["EndMill"] * (info["terraces"] + 1) + ["VBit", "VBit"])
+        h = s.base
+        cone = 3.05
+        worst_shank = -1e9
+        for tp in s.toolpaths:
+            for m in tp.moves:
+                if m.rapid:
+                    continue
+                (x0, y0, z0), (x1, y1, z1) = m.p0, m.p1
+                n = max(1, int(math.ceil(m.length() / (cell * 0.5))))
+                for k in range(n + 1):
+                    t = float(k) / n
+                    x, y, z = x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, z0 + (z1 - z0) * t
+                    if tp.bit.kind == "VBit":
+                        # stock standing higher than the cone's top inside the bit's radius is stock the
+                        # cylinder above the cone would side-cut (the stamp removes it, a real bit would load up)
+                        top = h.surface_max(x, y, tp.bit.radius - 0.5 * cell)
+                        worst_shank = max(worst_shank, top - (z + cone))
+                    h.stamp(tp.bit, x, y, z)
+        self.assertLess(worst_shank, 2 * cell, "the V-bit's shank would cut stock ({:.3f} mm)".format(worst_shank))
+        X, Y = np.meshgrid(h.xs(), h.ys())
+        inside = (X >= 30) & (X <= 70) & (Y >= 30) & (Y <= 70)
+        dist = np.minimum(np.minimum(X - 30, 70 - X), np.minimum(Y - 30, 70 - Y))
+        ideal = -np.minimum(dist, 8.0)                           # 90 deg V walls, flat floor at 8 mm
+        err = h.z - ideal
+        band = inside & (dist > 2 * cell)
+        self.assertGreater(int(band.sum()), 1000)
+        gouge = float(-err[band].min())                            # cut deeper than the wall plane
+        self.assertLess(gouge, 1.2 * cell, "gouged past the wall plane")
+        # the floor's four corners keep the end mill's radius (the V-bit cannot reach into a square floor corner);
+        # the creases between two walls scallop slightly between passes (a round cone cannot cut a sharp edge)
+        corner = np.zeros(X.shape, dtype=bool)
+        for cx in (38.0, 62.0):
+            for cy in (38.0, 62.0):
+                corner |= np.hypot(X - cx, Y - cy) < 2.0
+        du = np.minimum(X - 30, 70 - X)
+        dv = np.minimum(Y - 30, 70 - Y)
+        crease = np.abs(du - dv) < 1.0
+        walls = band & ~corner & ~crease
+        self.assertGreater(int(walls.sum()), 1000)
+        self.assertLess(float(err[walls].max()), 1.2 * cell, "wall not carved to the bit's angle")
+        self.assertLess(float(err[band & crease & ~corner].max()), 0.4, "crease scallop deeper than 0.4 mm")
+        self.assertLess(float(err[band & corner].max()), 1.0)
+        floor = h.z[inside & (dist > 8.0 + 3 * cell)]
+        self.assertAlmostEqual(float(floor.mean()), -8.0, delta=0.02)
+        self.assertGreaterEqual(float(floor.min()), -8.0 - 0.02)
+        # nothing outside the shape is touched
+        outside = (X < 30 - 2 * cell) | (X > 70 + 2 * cell) | (Y < 30 - 2 * cell) | (Y > 70 + 2 * cell)
+        self.assertEqual(float(h.z[outside].min()), 0.0)
+        # the wall really is on the bit's angle all the way down: depth grows 1:1 with the distance from the edge
+        for d in (1.0, 2.0, 4.0, 6.0, 7.5):
+            self.assertAlmostEqual(h.z_at(30 + d, 50), -d, delta=2 * cell)
+            self.assertAlmostEqual(h.z_at(50, 70 - d), -d, delta=2 * cell)
+
+    def test_joshua_case_passes(self):
+        """4 in square, #301, 0.5 in deep, 0.039 in stepdown, #201 clearing, finishing pass."""
+        import vcarve
+        sq = self._rect_sketch(0, 0, 101.6, 101.6)
+        ops, info = vcarve.build(self.job, [sq], {"use_max_depth": True, "max_depth": 12.7, "clear_flats": True,
+                                                  "flat_tool": "201", "wall_stepdown": 0.039 * 25.4,
+                                                  "finishing_pass": True})
+        self.assertEqual(info["wall_passes"], 13)
+        walls = ops[-1]
+        self.assertAlmostEqual(-self._zmin([walls]), 12.7, 6)
+        self.assertAlmostEqual(-self._zmin(ops), 12.7, 6)
+        self.assertEqual(sum(1 for line in walls.Gcode if line.startswith("G1 Z-12.7000")), 2)
+        self.assertEqual(info["terraces"], len(ops) - 3)
+        for op in ops:
+            self.assertGreater(len(op.Path.Commands), 5, op.Label)
+
+    def test_narrow_features_keep_natural_depth(self):
+        import vcarve
+        strip = self._rect_sketch(5, 5, 25, 9, "Strip")           # 4 mm wide: natural depth 1.875 mm
+        big = self._rect_sketch(40, 40, 90, 90, "Big")
+        ops, info = vcarve.build(self.job, [strip, big], dict(self.DEEP))
+        self.assertTrue(info["stepped_walls"])
+        pts = [p for op in ops for p in _cut_points(op)
+               if p[0] < 30 and p[1] < 30]                          # the strip is the only thing here
+        self.assertTrue(pts)
+        self.assertAlmostEqual(min(p[2] for p in pts), -(2.0 - 0.125), delta=0.05)
+        # a feature narrower than the cone is never stepped
+        _sq, ops2, info2 = self._build(rect=(30, 30, 36, 70), max_depth=8.0)
+        self.assertFalse(info2["stepped_walls"])
+        self.assertEqual(len(ops2), 1)
+        self.assertAlmostEqual(self._zmin(ops2), -(3.0 - 0.125), delta=0.05)
+
+    def test_remembered_settings_and_legacy_values(self):
+        import json
+        import vcarve
+        try:
+            vcarve.save_last({"vbit": "301", "use_max_depth": True, "max_depth": 12.7, "stepped_walls": False})
+            self.assertFalse(vcarve.load_last()["stepped_walls"])
+            vcarve.save_last({"max_depth": 12.7})
+            self.assertTrue(vcarve.load_last()["stepped_walls"])
+            # a value saved by an older version has no key: it comes back on
+            legacy = {k: v for k, v in vcarve.DEFAULTS.items() if k not in ("stepped_walls", "feed", "plunge")}
+            App.ParamGet(vcarve.PARAM_PATH).SetString(vcarve.PARAM_KEY, json.dumps(legacy))
+            self.assertTrue(vcarve.load_last()["stepped_walls"])
+        finally:
+            vcarve.clear_last()
+
+    def test_rebuild_with_stepped_option_changes(self):
+        import vcarve
+        _sq, ops, info = self._build()
+        old_id = vcarve.read_tag(ops[0])["id"]
+        n_objects = len(self.doc.Objects)
+        settings = dict(vcarve.read_tag(ops[-1])["settings"], stepped_walls=False)
+        new_ops, new_info = vcarve.rebuild(self.job, ops[-1], settings)
+        self.assertEqual(vcarve.group_ops(self.job, old_id), [])
+        self.assertFalse(new_info["stepped_walls"])
+        self.assertEqual(len(new_ops), 3)
+        self.assertLess(len(self.doc.Objects), n_objects)           # the terrace ops and helpers are gone
+        self.assertEqual(len(self.job.Operations.Group), 3)
+        settings = dict(vcarve.read_tag(new_ops[-1])["settings"], stepped_walls=True)
+        again, info3 = vcarve.rebuild(self.job, new_ops[-1], settings)
+        self.assertEqual(len(again), info3["terraces"] + 3)
+        self.assertEqual(len(self.job.Operations.Group), len(again))
+
+
 def run_tests():
     """Run all integration tests."""
     if not FREECAD_AVAILABLE:
@@ -2981,6 +3271,7 @@ def run_tests():
     suite.addTests(loader.loadTestsFromTestCase(TestAdvancedOps))
     suite.addTests(loader.loadTestsFromTestCase(TestRelief))
     suite.addTests(loader.loadTestsFromTestCase(TestVCarveWizard))
+    suite.addTests(loader.loadTestsFromTestCase(TestVCarveSteppedWalls))
     suite.addTests(loader.loadTestsFromTestCase(TestPostSettings))
     suite.addTests(loader.loadTestsFromTestCase(TestSimulationFromJob))
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
