@@ -23,6 +23,7 @@ try:
     import commands.vcarve_wizard
     import commands.advanced_wizards
     import commands.rest_machining
+    import commands.inlay_wizard
     import commands.relief_wizard
     import commands.draw_tools
     import commands.select_tool
@@ -110,6 +111,7 @@ def get_toolbar_commands():
         "FreeShapeoko_Drilling",
         "FreeShapeoko_VCarveWizard",
         "FreeShapeoko_FlatVCarve",
+        "FreeShapeoko_Inlay",
         "FreeShapeoko_Chamfer",
         "FreeShapeoko_Texture",
         "FreeShapeoko_AddText",
@@ -152,6 +154,7 @@ def get_menu_commands():
         "FreeShapeoko_Drilling",
         "FreeShapeoko_VCarveWizard",
         "FreeShapeoko_FlatVCarve",
+        "FreeShapeoko_Inlay",
         "FreeShapeoko_Chamfer",
         "FreeShapeoko_Texture",
         "FreeShapeoko_AddText",

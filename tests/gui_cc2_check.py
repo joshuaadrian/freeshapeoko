@@ -66,6 +66,35 @@ def run(P, LOGPATH):
     pw.deleteLater()
     P("CC2 rest machining OK")
 
+    # ---- V-carve inlay
+    _cmd_icon_ok("FreeShapeoko_Inlay", P)
+    import commands.inlay_wizard as iw
+    L = doc.addObject("Part::Feature", "InlayL")
+    L.Shape = Part.Face(Part.makePolygon([App.Vector(10, 65, 0), App.Vector(35, 65, 0), App.Vector(35, 72, 0),
+                                          App.Vector(17, 72, 0), App.Vector(17, 90, 0), App.Vector(10, 90, 0),
+                                          App.Vector(10, 65, 0)]))
+    doc.recompute()
+    got = {}
+
+    def answer_inlay(self):
+        um = self.um
+        self.fields["flat_depth"][1].setValue(um.mm_to_display(3.0))
+        self.fields["glue_gap"][1].setValue(um.mm_to_display(0.5))
+        got["start"] = um.display_to_mm(self.fields["start_depth"][1].value())
+        self.fields["male_depth"][1].setValue(um.mm_to_display(3.5))
+        got["info"] = self.inlay_info.text()
+        return 1
+    aw.WizardDialog.exec_ = answer_inlay
+    n0 = len(job.Operations.Group)
+    iw.InlayCommand().run(job, [L])
+    new = job.Operations.Group[n0:]
+    P("CC2 inlay:", got, [(o.Label, len(o.Path.Commands)) for o in new])
+    assert abs(got["start"] - 2.5) < 0.02 and "glue gap" in got["info"], got
+    assert any("female" in o.Comment for o in new) and any("male (plug" in o.Comment for o in new)
+    assert all(len(o.Path.Commands) > 3 for o in new if not o.Name.endswith("_Flat")), new  # a narrow design may need no flat floor
+    assert any(o.Name.startswith("InlayMale") and len(o.Path.Commands) > 3 for o in new)
+    P("CC2 inlay OK")
+
     aw.WizardDialog.exec_ = orig_exec
     exceptions = [l for l in open(LOGPATH) if "Traceback" in l]
     assert not exceptions, exceptions
