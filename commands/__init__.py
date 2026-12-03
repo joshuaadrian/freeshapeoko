@@ -26,6 +26,7 @@ try:
     import commands.rest_machining
     import commands.inlay_wizard
     import commands.relief_wizard
+    import commands.relief_components
     import commands.draw_tools
     import commands.select_tool
     import commands.arrange_tools
@@ -128,6 +129,7 @@ def get_toolbar_commands():
         "FreeShapeoko_TextOnPath",
         "Separator",
         "FreeShapeoko_Relief",
+        "FreeShapeoko_Components3D",
         "FreeShapeoko_3DRoughWizard",
         "FreeShapeoko_3DFinishWizard",
         "Separator",
@@ -176,6 +178,7 @@ def get_menu_commands():
         "FreeShapeoko_TextOnPath",
         "Separator",
         "FreeShapeoko_Relief",
+        "FreeShapeoko_Components3D",
         "FreeShapeoko_3DRoughWizard",
         "FreeShapeoko_3DFinishWizard",
         "Separator",

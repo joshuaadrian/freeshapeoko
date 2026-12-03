@@ -343,6 +343,29 @@ try:
         assert seen["stats"] and seen["pix"] and len(ops) == 2 and all(len(o.Path.Commands) > 50 for o in ops)
         exceptions = [l for l in open(LOGPATH) if "Traceback" in l or "Error" in l]
         P("REL exceptions:", exceptions or "none")
+        # 3D Components: a second component, then edit the first one's height in the dialog and rebuild
+        import commands.relief_components as rc
+        b = doc.addObject("Part::Feature", "Bump")
+        b.Shape = Part.Face(Part.Wire(Part.makeCircle(10, App.Vector(80, 80, 0)))); doc.recompute()
+        robj, _ = relief.create_relief(job, [b], kind="revolve", height=3.0, revolve_profile="cove", combine="add")
+        assert len(relief.components(robj)) == 2, relief.components(robj)
+        assert rc.ComponentsCommand().IsActive()
+
+        def comp_exec(self):
+            seen["rows"] = self.table.rowCount()
+            seen["kinds"] = [self.table.cellWidget(r, 1).currentData() for r in range(self.table.rowCount())]
+            self.table.cellWidget(0, 2).setValue(self.um.mm_to_display(12.0))
+            return 1
+        rc.ComponentsDialog.exec_ = comp_exec
+        robj = rc.ComponentsCommand().Activated()
+        comps = relief.components(robj)
+        P("REL comps", seen.get("rows"), seen.get("kinds"), [c["kw"].get("height") for c in comps])
+        assert seen["rows"] == 2 and seen["kinds"] == ["dome", "revolve"]
+        # 12 mm goes through the display units (may round in inches); the untouched one stays exact
+        assert abs(comps[0]["kw"]["height"] - 12.0) < 0.05 and comps[1]["kw"]["height"] == 3.0
+        assert robj.Shape.isValid()
+        exceptions = [l for l in open(LOGPATH) if "Traceback" in l or "Error" in l]
+        assert not exceptions, exceptions
         P("ROK")
     elif which == "wizards":
         import Part
