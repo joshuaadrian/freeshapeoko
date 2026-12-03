@@ -2,7 +2,7 @@
 
 A FreeCAD workbench for enhanced Carbide 3D Shapeoko CNC integration, bringing a workflow closer to Carbide Create Pro directly into FreeCAD.
 
-![FreeShapeoko Version](https://img.shields.io/badge/version-0.5.0-blue)
+![FreeShapeoko Version](https://img.shields.io/badge/version-0.6.0-blue)
 ![FreeCAD Compatibility](https://img.shields.io/badge/FreeCAD-1.1-orange)
 ![License](https://img.shields.io/badge/license-LGPL--2.1--or--later-green)
 [![Docs](https://img.shields.io/badge/docs-GitHub%20Pages-blue)](https://joshuaadrian.github.io/freeshapeoko/)
@@ -28,7 +28,7 @@ FreeShapeoko extends FreeCAD's powerful CAM capabilities with Shapeoko-specific 
 
 ### Current features
 
-Version <!--ver-->0.5.0<!--/ver--> (see the [changelog](CHANGELOG.md) and [releases](https://github.com/joshuaadrian/freeshapeoko/releases)). The add-on follows [Semantic Versioning](https://semver.org/); while the version starts with 0 it is in initial development and has not yet been verified on a real Shapeoko.
+Version <!--ver-->0.6.0<!--/ver--> (see the [changelog](CHANGELOG.md) and [releases](https://github.com/joshuaadrian/freeshapeoko/releases)). The add-on follows [Semantic Versioning](https://semver.org/); while the version starts with 0 it is in initial development and has not yet been verified on a real Shapeoko.
 
 #### ✅ FreeCAD Workbench
 - Fully compatible with FreeCAD Addon Manager
