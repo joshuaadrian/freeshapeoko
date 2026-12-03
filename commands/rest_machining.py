@@ -15,7 +15,7 @@ SPDX-License-Identifier: LGPL-2.1-or-later
 
 import sys
 
-import FreeCAD as App
+import FreeCAD as App  # noqa: F401
 import FreeCADGui as Gui
 from PySide import QtGui
 

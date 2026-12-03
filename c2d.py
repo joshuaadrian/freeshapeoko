@@ -388,7 +388,8 @@ def summary(data):
     vs = vectors(data)
     tps = [toolpath_info(t) for t in toolpaths(data)]
     lines = ["Stock %.1f x %.1f x %.1f mm, %s, %s" % (d["width"], d["height"], d["thickness"],
-                                                      d["machine"] or "unknown machine", d["material"] or "no material"),
+                                                      d["machine"] or "unknown machine",
+                                                      d["material"] or "no material"),
              "%d vector(s) (%d closed), %d text object(s), %d toolpath(s)" % (
                  len(vs), sum(1 for v in vs if v["closed"]), len(data.get("TEXT_OBJECTS", [])), len(tps))]
     for t in tps:

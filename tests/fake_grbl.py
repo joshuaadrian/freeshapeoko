@@ -451,7 +451,6 @@ class FakeGrbl:
         self.emit("[PRB:%s:1]" % ",".join("%.3f" % v for v in contact))
         self.ok()
 
-
     def set_wco(self, wco):
         with self.lock:
             self.wco[:] = list(wco)

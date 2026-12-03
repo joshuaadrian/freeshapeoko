@@ -14,7 +14,7 @@ Each creates a document with stock from the active machine profile.
 import os
 import FreeCAD as App
 import FreeCADGui as Gui
-from PySide import QtGui, QtCore
+from PySide import QtGui
 
 # Use absolute imports for FreeCAD compatibility
 import sys
@@ -61,7 +61,7 @@ class NewProjectCommand:
     def create_project(self, project_type, stock_dims, material_id=None, router_id=None):
         """
         Create a new project with the specified type and stock dimensions.
-        
+
         Args:
             project_type: "2d_carving", "3d_carving", or "vcarve"
             stock_dims: dict with "length", "width", "height" in mm
@@ -70,10 +70,10 @@ class NewProjectCommand:
             # Create new document
             doc_name = self._get_project_doc_name(project_type)
             doc = App.newDocument(doc_name)
-            
+
             # Create the job with stock
-            job = self._create_job_with_stock(doc, stock_dims, material_id, router_id)
-            
+            self._create_job_with_stock(doc, stock_dims, material_id, router_id)
+
             # Open the appropriate next step based on project type
             if project_type == "2d_carving":
                 self._open_2d_workflow(doc)
@@ -81,13 +81,13 @@ class NewProjectCommand:
                 self._open_3d_workflow(doc)
             elif project_type == "vcarve":
                 self._open_vcarve_workflow(doc)
-            
+
             doc.recompute()
             Gui.SendMsgToActiveView("ViewFit")
-            
+
             App.Console.PrintMessage(f"Created new {project_type.replace('_', ' ')} project\n")
             App.Console.PrintMessage(f"Stock: {stock_dims['length']}×{stock_dims['width']}×{stock_dims['height']} mm\n")
-            
+
         except Exception as e:
             App.Console.PrintError(f"Error creating project: {str(e)}\n")
             QtGui.QMessageBox.critical(
@@ -110,9 +110,9 @@ class NewProjectCommand:
         material_id = material_id or feeds_speeds.default_material()
         router_id = router_id or feeds_speeds.default_router()
         try:
-            import Part
+            import Part  # noqa: F401
             import Path
-            
+
             # Import PathJob - FreeCAD 1.x vs 0.21 compatibility
             try:
                 # FreeCAD 1.x (restructured CAM module)
@@ -120,11 +120,11 @@ class NewProjectCommand:
             except (ImportError, AttributeError):
                 # FreeCAD 0.21 (old structure)
                 import PathScripts.PathJob as PathJob
-            
+
             # Get active profile
             profile_manager = get_profile_manager()
             profile = profile_manager.get_active_profile()
-            
+
             # Create a placeholder box as the base model (required for FreeCAD 1.1 job creation)
             # FreeCAD 1.1 Path Job requires at least one model in the base list
             # Z ZERO CONVENTION: Stock top at Z=0 (like Carbide Create/Motion)
@@ -135,14 +135,14 @@ class NewProjectCommand:
             placeholder.Height = stock_dims["height"]
             # Place model so its top is at Z=0
             placeholder.Placement.Base = App.Vector(0, 0, -stock_dims["height"])
-            
+
             # Hide the placeholder (user will create their own design)
             if hasattr(placeholder, "ViewObject") and placeholder.ViewObject:
                 placeholder.ViewObject.Visibility = False
-            
+
             placeholder.Label = "Stock Placeholder (hidden)"
             doc.recompute()
-            
+
             # Create the job with the placeholder as base
             # FreeCAD 1.x: PathJob.Create(name, [base_objects])
             # FreeCAD 0.21: PathJob.Create(name, objects_list)
@@ -154,45 +154,45 @@ class NewProjectCommand:
                 attach_job_view_provider(job)
             except Exception as e:
                 App.Console.PrintLog(f"Could not attach job view provider: {e}\n")
-            
+
             # Remove the default stock and create explicit stock with correct dimensions
             # Stock dimensions are already in mm (internal FreeCAD units)
             try:
                 # Try FreeCAD 1.x method: CreateBox for explicit dimensions
                 from Path.Main import Stock as PathStock
-                
+
                 # Remove default stock created by Job.Create
                 if job.Stock:
                     doc.removeObject(job.Stock.Name)
-                
+
                 # Create new box stock with exact dimensions
                 # CreateBox takes extent vector (length, width, height) and placement
                 # Z ZERO CONVENTION: Stock top at Z=0, lower-left at (0, 0, -thickness)
                 extent = App.Vector(stock_dims["length"], stock_dims["width"], stock_dims["height"])
                 placement = App.Placement(App.Vector(0, 0, -stock_dims["height"]), App.Rotation())
                 job.Stock = PathStock.CreateBox(job, extent, placement)
-                
+
             except (ImportError, AttributeError):
                 # Fall back to FreeCAD 0.21 method
                 if job.Stock:
                     doc.removeObject(job.Stock.Name)
-                
+
                 job.Stock = Path.Stock.Create(job)
                 job.Stock.Length = stock_dims["length"]
                 job.Stock.Width = stock_dims["width"]
                 job.Stock.Height = stock_dims["height"]
-            
+
             # Remove default 5mm Endmill TC and create a 1/4" (6.35mm) TC
             # Job.Create adds a default TC, but with 2+ TCs headless op creation crashes
             # due to PathUtils.findToolController bug in FreeCAD 1.1.3 and 1.1.4
             try:
                 from Path.Tool import Controller as PathToolController
-                
+
                 # Remove all default TCs
                 for tc in list(job.Tools.Group):
                     job.Tools.Group = [t for t in job.Tools.Group if t != tc]
                     doc.removeObject(tc.Name)
-                
+
                 # Create a single default TC with sensible values and proper tool diameter
                 # Use 1/4" (6.35mm) endmill - most common starter bit
                 # FreeCAD 1.1 creates a default 5mm tool, we need to set diameter properly
@@ -206,7 +206,7 @@ class NewProjectCommand:
                 default_tc.SpindleSpeed = rec["rpm"]
                 default_tc.HorizFeed = rec["feed_mm_min"]
                 default_tc.VertFeed = rec["plunge_mm_min"]
-                
+
                 # Set tool diameter properly - critical for path compensation
                 if hasattr(default_tc, "Tool") and default_tc.Tool:
                     # Set diameter on the ToolBit
@@ -220,15 +220,15 @@ class NewProjectCommand:
                                 params = default_tc.Tool.Parameter
                                 if hasattr(params, "__setitem__"):
                                     params["Diameter"] = 6.35
-                        except:
+                        except Exception:
                             pass
-                
+
                 job.Tools.Group = [default_tc]
                 App.Console.PrintLog(f"Created default tool controller: {default_tc.Label}\n")
-                
+
             except Exception as e:
                 App.Console.PrintWarning(f"Could not create default tool controller: {e}\n")
-            
+
             # Configure the FreeShapeoko post-processor
             # Check if post-processor is available in FreeCAD's enumeration
             available_posts = []
@@ -245,11 +245,11 @@ class NewProjectCommand:
                         pass
             except Exception:
                 pass
-            
+
             # Get units from units manager
             units_manager = get_units_manager()
             units_arg = units_manager.get_post_processor_arg()
-            
+
             # Set post-processor if available
             post_processor_name = "freeshapeoko_grbl"
             if post_processor_name in available_posts:
@@ -262,13 +262,13 @@ class NewProjectCommand:
                     f"Available: {', '.join(available_posts[:5])}{'...' if len(available_posts) > 5 else ''}\n"
                     "Job created without custom post-processor. You can set it manually.\n"
                 )
-            
+
             # Set post-processor arguments and output file regardless
             # Use profile's post-processor args or defaults, plus units
             if profile:
                 base_args = profile.post_processor_args or "--precision=4 --safe-z=10"
                 # Remove any existing --imperial or --metric flags
-                base_args = " ".join([arg for arg in base_args.split() 
+                base_args = " ".join([arg for arg in base_args.split()
                                      if arg not in ["--imperial", "--metric"]])
                 job.PostProcessorArgs = f"{base_args} {units_arg}"
                 job.Label = f"Job ({profile.name})"
@@ -277,11 +277,11 @@ class NewProjectCommand:
                     job.PostProcessorArgs = "--precision=4 --safe-z=0.4 --imperial"
                 else:
                     job.PostProcessorArgs = "--precision=4 --safe-z=10 --metric"
-            
+
             job.PostProcessorOutputFile = os.path.join(
                 os.path.expanduser("~"), f"{doc.Name}.nc"
             )
-            
+
             # Remember material + router on the job so wizards can read them
             try:
                 feeds_speeds.set_job_choice(job, material_id, router_id)
@@ -290,7 +290,7 @@ class NewProjectCommand:
                 App.Console.PrintWarning(f"Could not store material/router on job: {e}\n")
 
             return job
-            
+
         except Exception as e:
             App.Console.PrintError(f"Error creating job: {str(e)}\n")
             raise
@@ -414,21 +414,21 @@ class NewProjectDialog(QtGui.QDialog):
         units_layout = QtGui.QHBoxLayout()
         units_label = QtGui.QLabel("Units:")
         units_layout.addWidget(units_label)
-        
+
         self.units_button_group = QtGui.QButtonGroup()
         self.imperial_radio = QtGui.QRadioButton("Imperial (in)")
         self.metric_radio = QtGui.QRadioButton("Metric (mm)")
         self.units_button_group.addButton(self.imperial_radio)
         self.units_button_group.addButton(self.metric_radio)
-        
+
         # Set initial state based on saved preference
         if self.units_manager.get_units() == "imperial":
             self.imperial_radio.setChecked(True)
         else:
             self.metric_radio.setChecked(True)
-        
+
         self.imperial_radio.toggled.connect(self.on_units_changed)
-        
+
         units_layout.addWidget(self.imperial_radio)
         units_layout.addWidget(self.metric_radio)
         units_layout.addStretch()
@@ -470,7 +470,7 @@ class NewProjectDialog(QtGui.QDialog):
         preset_layout = QtGui.QHBoxLayout()
         preset_label = QtGui.QLabel("Preset:")
         preset_layout.addWidget(preset_label)
-        
+
         self.preset_combo = QtGui.QComboBox()
         self.preset_combo.addItem("Custom", None)
         self.preset_combo.addItem("12\" × 12\" × 3/4\" Plywood", (304.8, 304.8, 19.05))
@@ -489,10 +489,10 @@ class NewProjectDialog(QtGui.QDialog):
 
         # Dimension inputs
         dims_layout = QtGui.QFormLayout()
-        
+
         # Get default dimensions in mm (internal)
         profile = self.profile_manager.get_active_profile()
-        
+
         # Try to load last used dimensions
         last_used = self.profile_manager.get_last_stock_dimensions()
         if last_used:
@@ -501,12 +501,12 @@ class NewProjectDialog(QtGui.QDialog):
             self.preset_combo.setCurrentIndex(self.preset_combo.findData("last_used"))
         else:
             defaults_mm = self.units_manager.get_default_stock_dimensions(profile)
-        
+
         # Convert to display units
         default_length = self.units_manager.mm_to_display(defaults_mm["length"])
         default_width = self.units_manager.mm_to_display(defaults_mm["width"])
         default_thickness = self.units_manager.mm_to_display(defaults_mm["height"])
-        
+
         decimals = self.units_manager.get_decimal_places()
         unit_suffix = self.units_manager.get_unit_label()
 
@@ -582,9 +582,9 @@ class NewProjectDialog(QtGui.QDialog):
         # initialised from the same values right after, so skip until then.
         if not hasattr(self, "height_spin"):
             return
-        
+
         preset_data = self.preset_combo.itemData(index)
-        
+
         if preset_data == "last_used":
             # Load last used dimensions
             last_used = self.profile_manager.get_last_stock_dimensions()
@@ -619,15 +619,15 @@ class NewProjectDialog(QtGui.QDialog):
         """Handle units toggle - convert existing values."""
         if not checked or self._updating_units:
             return
-        
+
         self._updating_units = True
         try:
             # Get current values in mm
             old_units = self.units_manager.get_units()
-            
+
             # Determine new units
             new_units = "imperial" if self.imperial_radio.isChecked() else "metric"
-            
+
             if old_units != new_units:
                 # Get current values in mm
                 if old_units == "imperial":
@@ -638,23 +638,23 @@ class NewProjectDialog(QtGui.QDialog):
                     length_mm = self.length_spin.value()
                     width_mm = self.width_spin.value()
                     height_mm = self.height_spin.value()
-                
+
                 # Update units manager
                 self.units_manager.set_units(new_units)
-                
+
                 # Convert to new units
                 new_length = self.units_manager.mm_to_display(length_mm)
                 new_width = self.units_manager.mm_to_display(width_mm)
                 new_height = self.units_manager.mm_to_display(height_mm)
-                
+
                 # Update spinbox properties
                 decimals = self.units_manager.get_decimal_places()
                 suffix = self.units_manager.get_unit_label()
-                
+
                 for spinbox in [self.length_spin, self.width_spin, self.height_spin]:
                     spinbox.setDecimals(decimals)
                     spinbox.setSuffix(suffix)
-                
+
                 # Set new values
                 self.length_spin.setValue(new_length)
                 self.width_spin.setValue(new_width)
@@ -697,13 +697,13 @@ class NewProjectDialog(QtGui.QDialog):
             "width": self.units_manager.display_to_mm(self.width_spin.value()),
             "height": self.units_manager.display_to_mm(self.height_spin.value()),
         }
-        
+
         # Save as last used
         self.profile_manager.save_last_stock_dimensions(dims)
         if hasattr(self, "bitsetter_check"):
             import accessories
             accessories.save(self.bitsetter_check.isChecked(), self.bitrunner_check.isChecked())
-        
+
         return dims
 
 

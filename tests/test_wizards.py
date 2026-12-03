@@ -32,10 +32,10 @@ class TestImportArtwork(unittest.TestCase):
             os.path.dirname(os.path.dirname(__file__)),
             "commands", "import_artwork.py"
         )
-        
+
         with open(import_path, 'r') as f:
             source = f.read()
-        
+
         self.assertIn("class ImportArtworkCommand", source)
         self.assertIn("class ImportArtworkDialog", source)
 
@@ -57,10 +57,10 @@ class TestContourWizard(unittest.TestCase):
             os.path.dirname(os.path.dirname(__file__)),
             "commands", "contour_wizard.py"
         )
-        
+
         with open(contour_path, 'r') as f:
             source = f.read()
-        
+
         self.assertIn("class ContourWizardCommand", source)
         self.assertIn("class ContourWizardDialog", source)
 
@@ -70,15 +70,15 @@ class TestContourWizard(unittest.TestCase):
             os.path.dirname(os.path.dirname(__file__)),
             "Resources", "tools", "carbide3d_tools.json"
         )
-        
+
         self.assertTrue(os.path.exists(tools_path), "Tool library JSON not found")
-        
+
         with open(tools_path, "r") as f:
             data = json.load(f)
-        
+
         self.assertIn("tools", data)
         self.assertGreater(len(data["tools"]), 0)
-        
+
         # Check that we have end mills suitable for profiling
         end_mills = [t for t in data["tools"] if t["type"] in ["EndMill", "BallEnd"]]
         self.assertGreater(len(end_mills), 0, "No end mills found in tool library")
@@ -89,22 +89,22 @@ class TestContourWizard(unittest.TestCase):
             os.path.dirname(os.path.dirname(__file__)),
             "Resources", "tools", "carbide3d_tools.json"
         )
-        
+
         with open(tools_path, "r") as f:
             data = json.load(f)
-        
+
         for tool in data["tools"]:
             # Required fields
             self.assertIn("name", tool)
             self.assertIn("type", tool)
             self.assertIn("geometry", tool)
             self.assertIn("feeds_speeds", tool)
-            
+
             # Geometry fields
             self.assertIn("diameter", tool["geometry"])
             self.assertIn("flutes", tool["geometry"])
             self.assertIn("cutting_edge_height", tool["geometry"])
-            
+
             # Feeds and speeds
             feeds = tool["feeds_speeds"]
             self.assertIn("speed_rpm", feeds)
@@ -129,10 +129,10 @@ class TestPocketWizard(unittest.TestCase):
             os.path.dirname(os.path.dirname(__file__)),
             "commands", "pocket_wizard.py"
         )
-        
+
         with open(pocket_path, 'r') as f:
             source = f.read()
-        
+
         self.assertIn("class PocketWizardCommand", source)
         self.assertIn("class PocketWizardDialog", source)
 
@@ -142,10 +142,10 @@ class TestPocketWizard(unittest.TestCase):
             os.path.dirname(os.path.dirname(__file__)),
             "Resources", "tools", "carbide3d_tools.json"
         )
-        
+
         with open(tools_path, "r") as f:
             data = json.load(f)
-        
+
         # Check for end mills (not ball end, not V-bits)
         end_mills = [t for t in data["tools"] if t["type"] == "EndMill"]
         self.assertGreater(len(end_mills), 0, "No suitable end mills for pocketing")
@@ -168,10 +168,10 @@ class TestPostGcode(unittest.TestCase):
             os.path.dirname(os.path.dirname(__file__)),
             "commands", "post_gcode.py"
         )
-        
+
         with open(post_path, 'r') as f:
             source = f.read()
-        
+
         self.assertIn("class PostGcodeCommand", source)
 
     def test_post_processor_file_exists(self):
@@ -180,7 +180,7 @@ class TestPostGcode(unittest.TestCase):
             os.path.dirname(os.path.dirname(__file__)),
             "post", "freeshapeoko_grbl_post.py"
         )
-        
+
         self.assertTrue(os.path.exists(post_path), "Post-processor file not found")
 
 
@@ -193,10 +193,10 @@ class TestStockPresets(unittest.TestCase):
             os.path.dirname(os.path.dirname(__file__)),
             "commands", "new_project.py"
         )
-        
+
         with open(new_project_path, 'r') as f:
             source = f.read()
-        
+
         # Check for preset-related code
         self.assertIn("preset_combo", source)
         self.assertIn("on_preset_changed", source)
@@ -214,10 +214,10 @@ class TestMachineProfilesLastUsed(unittest.TestCase):
             os.path.dirname(os.path.dirname(__file__)),
             "machine_profiles.py"
         )
-        
+
         with open(profiles_path, 'r') as f:
             source = f.read()
-        
+
         # Check for last-used methods
         self.assertIn("save_last_stock_dimensions", source)
         self.assertIn("get_last_stock_dimensions", source)
@@ -233,14 +233,14 @@ class TestCommandRegistration(unittest.TestCase):
             os.path.dirname(os.path.dirname(__file__)),
             "commands"
         )
-        
+
         required_files = [
             "import_artwork.py",
             "contour_wizard.py",
             "pocket_wizard.py",
             "post_gcode.py"
         ]
-        
+
         for filename in required_files:
             filepath = os.path.join(commands_dir, filename)
             self.assertTrue(os.path.exists(filepath), f"{filename} not found")
@@ -251,16 +251,16 @@ class TestCommandRegistration(unittest.TestCase):
             os.path.dirname(os.path.dirname(__file__)),
             "commands", "__init__.py"
         )
-        
+
         with open(init_path, 'r') as f:
             source = f.read()
-        
+
         # Check that imports are present
         self.assertIn("import commands.import_artwork", source)
         self.assertIn("import commands.contour_wizard", source)
         self.assertIn("import commands.pocket_wizard", source)
         self.assertIn("import commands.post_gcode", source)
-        
+
         # Check that command names are in toolbar/menu
         self.assertIn("FreeShapeoko_ImportArtwork", source)
         self.assertIn("FreeShapeoko_Contour", source)
@@ -277,10 +277,10 @@ class TestUnitsHandling(unittest.TestCase):
             os.path.dirname(os.path.dirname(__file__)),
             "commands", "contour_wizard.py"
         )
-        
+
         with open(contour_path, 'r') as f:
             source = f.read()
-        
+
         # Verify units_manager is imported and used
         self.assertIn("from units_manager import get_units_manager", source)
         self.assertIn("self.units_manager = get_units_manager()", source)
@@ -291,7 +291,7 @@ def run_tests():
     """Run all wizard tests."""
     loader = unittest.TestLoader()
     suite = unittest.TestSuite()
-    
+
     # Add all test classes
     suite.addTests(loader.loadTestsFromTestCase(TestImportArtwork))
     suite.addTests(loader.loadTestsFromTestCase(TestContourWizard))
@@ -301,10 +301,10 @@ def run_tests():
     suite.addTests(loader.loadTestsFromTestCase(TestMachineProfilesLastUsed))
     suite.addTests(loader.loadTestsFromTestCase(TestCommandRegistration))
     suite.addTests(loader.loadTestsFromTestCase(TestUnitsHandling))
-    
+
     runner = unittest.TextTestRunner(verbosity=2)
     result = runner.run(suite)
-    
+
     return 0 if result.wasSuccessful() else 1
 
 

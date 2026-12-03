@@ -6,12 +6,11 @@ Creates drilling operations from sketch circles with peck drilling option.
 
 # SPDX-License-Identifier: LGPL-2.1-or-later
 
-import os
 import json
 import FreeCAD as App
 from commands import task_dock
 import FreeCADGui as Gui
-from PySide import QtGui, QtCore
+from PySide import QtGui
 
 import sys
 import freeshapeoko_path
@@ -104,30 +103,30 @@ class DrillingWizardCommand:
     def create_drilling_operation(self, job, settings):
         """
         Create a drilling operation with the specified settings.
-        
+
         Args:
             job: Path Job object
             settings: dict with tool, depth, peck settings, feeds
         """
         try:
             doc = App.ActiveDocument
-            
+
             # Import Path modules
             try:
                 from Path.Main import Job as PathJob
                 from Path.Op import Drilling as PathDrilling
-                from Path.Tool import ToolBit
+                from Path.Tool import ToolBit  # noqa: F401
             except (ImportError, AttributeError):
-                from Path.Op.Drilling import Create as DrillingCreate
-                import PathScripts.PathJob as PathJob
+                from Path.Op.Drilling import Create as DrillingCreate  # noqa: F401
+                import PathScripts.PathJob as PathJob  # noqa: F401
 
             # Get selected objects
             selection = Gui.Selection.getSelection()
-            
+
             # Build base objects from sketches with circles
             # Drilling expects (object, (feature_names...)) tuples
             base_objects = []
-            
+
             for obj in selection:
                 if obj.isDerivedFrom("Sketcher::SketchObject"):
                     # Find circle edges in the sketch
@@ -136,7 +135,7 @@ class DrillingWizardCommand:
                         if hasattr(geo, 'TypeId') and geo.TypeId == "Part::GeomCircle":
                             # Edge numbering is 1-indexed
                             circle_edges.append(f"Edge{i+1}")
-                    
+
                     if circle_edges:
                         base_objects.append((obj, tuple(circle_edges)))
 
@@ -149,23 +148,23 @@ class DrillingWizardCommand:
                 tc = self._get_or_create_tool_controller(
                     job, settings["tool_number"], settings.get("tool_data")
                 )
-            
+
             # Workaround for PathUtils.findToolController bug (same as contour/pocket)
             original_user_input = None
             try:
                 from PathScripts import PathUtils
                 if hasattr(PathUtils, "UserInput"):
                     original_user_input = PathUtils.UserInput
-                    
+
                     class MockUserInput:
                         @staticmethod
                         def selectedToolController():
                             return tc if tc else (job.Tools.Group[0] if job.Tools.Group else None)
-                    
+
                     PathUtils.UserInput = MockUserInput
             except (ImportError, AttributeError) as e:
                 App.Console.PrintWarning(f"Could not patch UserInput: {e}\n")
-            
+
             try:
                 # Create the drilling operation with parentJob
                 drilling_op = PathDrilling.Create("Drilling", obj=None, parentJob=job)
@@ -174,25 +173,25 @@ class DrillingWizardCommand:
                     try:
                         from PathScripts import PathUtils
                         PathUtils.UserInput = original_user_input
-                    except:
+                    except Exception:
                         pass
-            
+
             if not drilling_op:
                 raise RuntimeError("Drilling.Create returned None")
-            
+
             # Set Base after creation
             drilling_op.Base = base_objects
-            
+
             # Clear expressions before setting depth values
             # Drilling ops have expressions on StartDepth, FinalDepth, and PeckDepth
             drilling_op.setExpression("StartDepth", None)
             drilling_op.setExpression("FinalDepth", None)
             drilling_op.setExpression("PeckDepth", None)
-            
+
             # Set depth (stock top at Z=0, FinalDepth is negative)
             drilling_op.StartDepth = 0.0
             drilling_op.FinalDepth = -abs(settings["depth_mm"])
-            
+
             # Set peck drilling
             if settings["use_peck"]:
                 drilling_op.PeckEnabled = True
@@ -200,27 +199,27 @@ class DrillingWizardCommand:
                     drilling_op.PeckDepth = settings["peck_depth_mm"]
             else:
                 drilling_op.PeckEnabled = False
-            
+
             # Set dwell (useful for chip clearing)
             if settings.get("dwell_enabled", False):
                 drilling_op.DwellEnabled = True
                 drilling_op.DwellTime = settings.get("dwell_time", 1.0)
-            
+
             # Set feeds
             if "plunge_rate_mm_min" in settings and settings["plunge_rate_mm_min"] > 0:
                 if tc: tc.VertFeed = settings["plunge_rate_mm_min"]
-            
+
             # Explicitly set tool controller
             if tc:
                 drilling_op.ToolController = tc
-            
+
             # Add operation to job explicitly
             if hasattr(job, "Proxy") and hasattr(job.Proxy, "addOperation"):
                 job.Proxy.addOperation(drilling_op, before=None)
             else:
                 if hasattr(job, "Operations"):
                     job.Operations.Group = job.Operations.Group + [drilling_op]
-            
+
             # Recompute to generate toolpath
             doc.recompute()
             try:
@@ -228,7 +227,7 @@ class DrillingWizardCommand:
                 repair_document(doc)
             except Exception as _e:
                 App.Console.PrintLog(f"view provider repair failed: {_e}\n")
-            
+
             # DIAGNOSTIC: Print values after recompute
             App.Console.PrintLog(f"Drilling op '{drilling_op.Label}' after recompute:\n")
             App.Console.PrintLog(f"  ExpressionEngine: {drilling_op.ExpressionEngine}\n")
@@ -237,24 +236,25 @@ class DrillingWizardCommand:
             App.Console.PrintLog(f"  PeckEnabled: {drilling_op.PeckEnabled}\n")
             if drilling_op.PeckEnabled:
                 App.Console.PrintLog(f"  PeckDepth: {drilling_op.PeckDepth}\n")
-            App.Console.PrintLog(f"  Path commands: {len(drilling_op.Path.Commands) if hasattr(drilling_op, 'Path') else 'No Path'}\n")
+            n_cmds = len(drilling_op.Path.Commands) if hasattr(drilling_op, 'Path') else 'No Path'
+            App.Console.PrintLog(f"  Path commands: {n_cmds}\n")
             if hasattr(drilling_op, 'Path') and len(drilling_op.Path.Commands) > 0:
                 App.Console.PrintLog(f"  Command types: {list(set(cmd.Name for cmd in drilling_op.Path.Commands))}\n")
                 # Show Z values
                 z_moves = [cmd.Parameters.get('Z') for cmd in drilling_op.Path.Commands if 'Z' in cmd.Parameters]
                 if z_moves:
                     App.Console.PrintLog(f"  Z values: min={min(z_moves):.3f}, max={max(z_moves):.3f}\n")
-            
+
             # Verify operation generated path
             if hasattr(drilling_op, "Path") and len(drilling_op.Path.Commands) == 0:
                 App.Console.PrintWarning(
                     f"Drilling operation '{drilling_op.Label}' has no path commands. "
                     "Check geometry selection.\n"
                 )
-            
+
             Gui.Selection.clearSelection()
             Gui.Selection.addSelection(drilling_op)
-            
+
             peck_info = f", Peck: {drilling_op.PeckDepth.Value}mm" if settings["use_peck"] else ""
             App.Console.PrintMessage(f"Created drilling operation: {drilling_op.Label}\n")
             App.Console.PrintMessage(f"Depth: {drilling_op.FinalDepth.Value}mm{peck_info}\n")
@@ -284,10 +284,10 @@ class DrillingWizardCommand:
         try:
             from Path.Tool.toolbit.models.base import ToolBit
             from Path.Tool import Controller as PathToolController
-            
+
             doc = App.ActiveDocument
             tool_name = tool_data.get("name", f"Tool {tool_number}")
-            
+
             # Map Carbide tool types to FreeCAD shape files
             tool_type = tool_data.get("type", "EndMill")
             shape_map = {
@@ -296,14 +296,14 @@ class DrillingWizardCommand:
                 "VBit": "v-bit.fcstd",  # Note: hyphen, not underscore
             }
             shape_file = shape_map.get(tool_type, "endmill.fcstd")
-            
+
             # Build parameter dict with UNIT STRINGS (required by ToolBit.from_dict)
             diameter_mm = tool_data.get("diameter", 6.35)
             params = {
                 "Diameter": f"{diameter_mm} mm",
                 "Flutes": tool_data.get("flutes", 2),  # Integer, no unit
             }
-            
+
             # Add shape-specific parameters
             if tool_type == "VBit":
                 params["CuttingEdgeAngle"] = f"{tool_data.get('angle', 90)} °"  # Note: degree symbol
@@ -311,7 +311,7 @@ class DrillingWizardCommand:
             elif tool_type == "BallEnd":
                 # Ball nose specific
                 pass  # Diameter is enough for ball end
-            
+
             # Create ToolBit from dict
             tb = ToolBit.from_dict({
                 "name": tool_name,
@@ -319,32 +319,32 @@ class DrillingWizardCommand:
                 "parameter": params,
                 "attribute": {}
             })
-            
+
             # Attach to document
             tool = tb.attach_to_doc(doc=doc)
-            
+
             # Create tool controller with the tool
             tc = PathToolController.Create(
                 name=f"TC: {tool_name}",
                 tool=tool,
                 toolNumber=tool_number
             )
-            
+
             if not tc:
                 raise RuntimeError("ToolController.Create returned None")
-            
+
             # Set feeds and speeds on the controller
             if "speed_rpm" in tool_data:
                 tc.SpindleSpeed = tool_data["speed_rpm"]
             if "plunge_rate_mm_min" in tool_data:
                 tc.VertFeed = tool_data["plunge_rate_mm_min"]
-            
+
             # Add to job's Tools group
             if hasattr(job, "Tools") and job.Tools:
                 job.Tools.Group = job.Tools.Group + [tc]
-            
+
             return tc
-            
+
         except Exception as e:
             App.Console.PrintError(f"Error creating tool controller: {str(e)}\n")
             import traceback
@@ -399,7 +399,7 @@ class DrillingWizardDialog(QtGui.QDialog):
 
         tool_select_layout = QtGui.QHBoxLayout()
         tool_select_layout.addWidget(QtGui.QLabel("Tool:"))
-        
+
         self.tool_combo = QtGui.QComboBox()
         for tool in self.tools:
             # Show all end mills suitable for drilling
@@ -409,7 +409,7 @@ class DrillingWizardDialog(QtGui.QDialog):
                 diameter_in = diameter_mm / 25.4
                 display = f"{name} ({diameter_in:.3f}\" / {diameter_mm:.2f}mm)"
                 self.tool_combo.addItem(display, tool)
-        
+
         self.tool_combo.currentIndexChanged.connect(self.on_tool_changed)
         tool_select_layout.addWidget(self.tool_combo, 1)
         tool_layout.addLayout(tool_select_layout)
@@ -419,7 +419,7 @@ class DrillingWizardDialog(QtGui.QDialog):
         self.tool_info_label.setStyleSheet("QLabel { color: #666; font-size: 10px; }")
         self.tool_info_label.setWordWrap(True)
         tool_layout.addWidget(self.tool_info_label)
-        
+
         tool_group.setLayout(tool_layout)
         layout.addWidget(tool_group)
 
@@ -455,14 +455,14 @@ class DrillingWizardDialog(QtGui.QDialog):
         # Peck drilling
         peck_group = QtGui.QGroupBox("Peck Drilling")
         peck_layout = QtGui.QVBoxLayout()
-        
+
         self.peck_check = QtGui.QCheckBox("Enable peck drilling")
         self.peck_check.setToolTip("Peck drilling retracts periodically to clear chips")
         self.peck_check.toggled.connect(self.on_peck_toggled)
         peck_layout.addWidget(self.peck_check)
-        
+
         peck_settings_layout = QtGui.QFormLayout()
-        
+
         self.peck_depth_spin = QtGui.QDoubleSpinBox()
         self.peck_depth_spin.setRange(0.001, 100.0)
         self.peck_depth_spin.setValue(self.units_manager.mm_to_display(3.175))  # Default 1/8"
@@ -471,27 +471,27 @@ class DrillingWizardDialog(QtGui.QDialog):
         self.peck_depth_spin.setEnabled(False)
         self.peck_depth_spin.setToolTip("Depth to drill before retracting")
         peck_settings_layout.addRow("Peck Depth:", self.peck_depth_spin)
-        
+
         peck_layout.addLayout(peck_settings_layout)
-        
+
         peck_note = QtGui.QLabel(
             "<i>Peck drilling is recommended for deep holes to prevent chip buildup and tool breakage.</i>"
         )
         peck_note.setWordWrap(True)
         peck_note.setStyleSheet("QLabel { color: #666; font-size: 10px; }")
         peck_layout.addWidget(peck_note)
-        
+
         peck_group.setLayout(peck_layout)
         layout.addWidget(peck_group)
 
         # Dwell option
         dwell_group = QtGui.QGroupBox("Dwell (Optional)")
         dwell_layout = QtGui.QHBoxLayout()
-        
+
         self.dwell_check = QtGui.QCheckBox("Dwell at bottom")
         self.dwell_check.setToolTip("Pause at hole bottom for chip clearing")
         dwell_layout.addWidget(self.dwell_check)
-        
+
         dwell_layout.addWidget(QtGui.QLabel("Time:"))
         self.dwell_spin = QtGui.QDoubleSpinBox()
         self.dwell_spin.setRange(0.1, 10.0)
@@ -500,9 +500,9 @@ class DrillingWizardDialog(QtGui.QDialog):
         self.dwell_spin.setSuffix(" s")
         self.dwell_spin.setEnabled(False)
         dwell_layout.addWidget(self.dwell_spin)
-        
+
         self.dwell_check.toggled.connect(lambda checked: self.dwell_spin.setEnabled(checked))
-        
+
         dwell_group.setLayout(dwell_layout)
         layout.addWidget(dwell_group)
 
@@ -516,7 +516,7 @@ class DrillingWizardDialog(QtGui.QDialog):
 
         self.setLayout(layout)
         self.resize(500, 600)
-        
+
         # Initialize tool info
         feeds_speeds.configure_feed_spins(self.units_manager, self.plunge_spin)
         self.on_tool_changed(0)
@@ -541,7 +541,7 @@ class DrillingWizardDialog(QtGui.QDialog):
     def get_settings(self):
         """Return the operation settings as a dict."""
         tool = self.tool_combo.currentData()
-        
+
         settings = {
             "tool_number": self.tool_combo.currentIndex() + 1,
             "tool_data": {
@@ -561,7 +561,7 @@ class DrillingWizardDialog(QtGui.QDialog):
             "dwell_enabled": self.dwell_check.isChecked(),
             "dwell_time": self.dwell_spin.value(),
         }
-        
+
         return settings
 
 

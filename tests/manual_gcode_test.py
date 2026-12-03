@@ -10,7 +10,7 @@ sys.path.insert(0, '.')
 
 import FreeCAD as App
 import Part
-import Sketcher
+import Sketcher  # noqa: F401
 from Path.Main import Job as PathJob, Stock as PathStock
 from Path.Op.Profile import Create as ProfileCreate
 from Path.Tool import Controller as PathToolController
@@ -85,13 +85,13 @@ try:
     from PathScripts import PathUtils
     if hasattr(PathUtils, "UserInput"):
         original_user_input = PathUtils.UserInput
-        
+
         # Create a mock UserInput that returns tc2
         class MockUserInput:
             @staticmethod
             def selectedToolController():
                 return tc2
-        
+
         PathUtils.UserInput = MockUserInput
         print("   Patched UserInput to return TC2")
 except (ImportError, AttributeError) as e:
@@ -111,7 +111,7 @@ finally:
         try:
             PathUtils.UserInput = original_user_input
             print("   Restored original UserInput")
-        except:
+        except Exception:
             pass
 
 if not profile_op:
@@ -168,25 +168,25 @@ print("6. Post-processing...")
 try:
     post_processor = PostProcessorFactory.get_post_processor(job, job.PostProcessor)
     print(f"   Post-processor: {type(post_processor).__name__}")
-    
+
     post_data = post_processor.export()
     print(f"   Export returned {len(post_data)} tuples")
-    
+
     for i, (subpart, gcode) in enumerate(post_data):
         print(f"   [{i}] subpart={subpart}, gcode_len={len(gcode)} bytes")
-    
+
     # Combine G-code
     full_gcode = ""
     for subpart, gcode in post_data:
         full_gcode += gcode
-    
+
     print()
     print(f"7. Generated G-code ({len(full_gcode)} bytes):")
     print("=" * 70)
     print(full_gcode)
     print("=" * 70)
     print()
-    
+
     # Analyze G-code
     print("8. G-code Analysis:")
     has_g20 = " G20" in full_gcode or "\nG20" in full_gcode
@@ -199,7 +199,7 @@ try:
     has_t = " T1" in full_gcode or " T2" in full_gcode
     has_s = " S" in full_gcode and any(c.isdigit() for c in full_gcode.split("S")[1][:6] if len(full_gcode.split("S")) > 1)
     has_f = " F" in full_gcode and any(c.isdigit() for c in full_gcode.split("F")[1][:6] if len(full_gcode.split("F")) > 1)
-    
+
     print(f"   G20 (imperial): {has_g20}")
     print(f"   G21 (metric): {has_g21}")
     print(f"   G0 (rapid): {has_g0}")
@@ -211,12 +211,12 @@ try:
     print(f"   S (spindle speed): {has_s}")
     print(f"   F (feed rate): {has_f}")
     print()
-    
+
     if has_g1 and has_neg_z:
         print("✓ G-code contains cutting moves!")
     else:
         print("✗ G-code missing cutting moves (G1 and/or negative Z)")
-        
+
 except Exception as e:
     print(f"   ERROR during post-processing: {e}")
     import traceback

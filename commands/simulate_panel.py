@@ -366,6 +366,7 @@ class SimulatePanel(QtGui.QWidget):
         # transport
         tr = QtGui.QHBoxLayout()
         st = self.style()
+
         def mk(icon, tip, fn):
             b = QtGui.QToolButton()
             b.setIcon(st.standardIcon(icon))
@@ -557,7 +558,6 @@ class SimulatePanel(QtGui.QWidget):
     def _fill_tree(self):
         self._updating = True
         self.tree.clear()
-        times = {id(t): s for t, s in self.ctrl.sim.times()}
         for tp in self.ctrl.sim.toolpaths:
             it = QtGui.QTreeWidgetItem([tp.label, tp.tool_name.replace("TC: ", ""), ""])
             it.setFlags(it.flags() | QtCore.Qt.ItemIsUserCheckable)
@@ -597,9 +597,10 @@ class SimulatePanel(QtGui.QWidget):
         elif not self.issues:
             self.check_summary.setText("<span style='color:#2e7d32'>&#10004; No collisions or gouges found.</span>")
         else:
-            self.check_summary.setText("<span style='color:#c62828'><b>%d problem%s</b></span>: %d error%s, %d warning%s" % (
-                len(self.issues), "" if len(self.issues) == 1 else "s", errors, "" if errors == 1 else "s",
-                warns, "" if warns == 1 else "s"))
+            self.check_summary.setText(
+                "<span style='color:#c62828'><b>%d problem%s</b></span>: %d error%s, %d warning%s" % (
+                    len(self.issues), "" if len(self.issues) == 1 else "s", errors, "" if errors == 1 else "s",
+                    warns, "" if warns == 1 else "s"))
         for i in self.issues:
             it = QtGui.QListWidgetItem(("\u26d4 " if i.severity == collisions.ERROR else "\u26a0 ") + i.message())
             it.setForeground(QtGui.QBrush(QtGui.QColor(198, 40, 40) if i.severity == collisions.ERROR

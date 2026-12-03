@@ -64,8 +64,8 @@ DEFAULTS = {
     "startup": "",               # G-code lines after the setup block (one per line)
     "footer": "",                # G-code lines at the very end, before M2
     "tool_blocks": [],           # [{"match": "*" | "1,2" | "name", "before": text, "after": text}]
-    "corner_feed": dict(corner_feed.DEFAULTS),
-    "load_feed": dict(load_feed.DEFAULTS),       # load-based adaptive feed (load_feed.py)   # adaptive corner feed (corner_feed.py)
+    "corner_feed": dict(corner_feed.DEFAULTS),   # adaptive corner feed (corner_feed.py)
+    "load_feed": dict(load_feed.DEFAULTS),       # load-based adaptive feed (load_feed.py)
 }
 
 # Machine start-up sequences offered in the dialog (text goes into the "Startup" box).

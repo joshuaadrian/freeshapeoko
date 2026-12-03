@@ -250,7 +250,8 @@ def finalize(job, op):
     except Exception as e:
         App.Console.PrintLog("FreeShapeoko: view provider repair skipped: {}\n".format(e))
     if len(op.Path.Commands) == 0:
-        App.Console.PrintWarning("FreeShapeoko: '{}' produced no toolpath; check geometry and depths.\n".format(op.Label))
+        App.Console.PrintWarning(
+            "FreeShapeoko: '{}' produced no toolpath; check geometry and depths.\n".format(op.Label))
     return op
 
 
@@ -702,7 +703,8 @@ def vcarve_wall_gcode(faces, vbit, max_depth_mm, stepdown_mm, top_z, clearance_z
             lines.append("G0 Z{:.4f}".format(approach))
             lines.append("G1 Z{:.4f} F{:.4f}".format(top_z - d, vfeed))
             for x, y in pts[1:]:
-                lines.append("G1 X{:.4f} Y{:.4f} F{:.4f}".format(x, y, hfeed))   # F on every move, like FreeCAD's own ops
+                # F on every move, like FreeCAD's own ops
+                lines.append("G1 X{:.4f} Y{:.4f} F{:.4f}".format(x, y, hfeed))
             lines.append("G0 Z{:.4f}".format(safe_z))
     return lines, depths
 
@@ -1205,6 +1207,7 @@ def heavy_model(job):
     except Exception:
         return False
 
+
 # 3D finish quality presets: stepover (% of bit diameter, Surface), sample interval along each
 # pass, and contour spacing (Waterline / fallback). Finer = smoother and slower.
 FINISH_QUALITY = {
@@ -1238,7 +1241,7 @@ def create_3d_finish(job, tool, final_depth_mm=None, stepdown_mm=0.5, stepover_p
     if quality:
         q = FINISH_QUALITY[quality.lower()]
         stepover_pct, sample_interval_mm, stepdown_mm = (q["stepover_pct"], q["sample_interval_mm"],
-                                                          q["stepdown_mm"])
+                                                         q["stepdown_mm"])
     rec = rec_for(job, tool, {"feed_mm_min": feed, "plunge_mm_min": plunge})
     tc = get_or_create_tc(job, tool, rec)
     final = final_depth_mm if final_depth_mm is not None else model_zmin(job)

@@ -35,7 +35,7 @@ class TestPreferencesManager(unittest.TestCase):
     def test_default_preferences(self):
         """Test that default preferences are correct."""
         self.manager.load()
-        
+
         self.assertTrue(self.manager.get_autoload_enabled())
         self.assertIsNone(self.manager.get_previous_autoload_module())
         self.assertTrue(self.manager.get_simplified_mode())
@@ -47,7 +47,7 @@ class TestPreferencesManager(unittest.TestCase):
         """Test setting autoload enabled state."""
         self.manager.set_autoload_enabled(False)
         self.assertFalse(self.manager.get_autoload_enabled())
-        
+
         self.manager.set_autoload_enabled(True)
         self.assertTrue(self.manager.get_autoload_enabled())
 
@@ -55,7 +55,7 @@ class TestPreferencesManager(unittest.TestCase):
         """Test storing previous AutoloadModule value."""
         self.manager.set_previous_autoload_module("PartDesignWorkbench")
         self.assertEqual(self.manager.get_previous_autoload_module(), "PartDesignWorkbench")
-        
+
         self.manager.set_previous_autoload_module("")
         self.assertEqual(self.manager.get_previous_autoload_module(), "")
 
@@ -63,7 +63,7 @@ class TestPreferencesManager(unittest.TestCase):
         """Test setting simplified mode."""
         self.manager.set_simplified_mode(False)
         self.assertFalse(self.manager.get_simplified_mode())
-        
+
         self.manager.set_simplified_mode(True)
         self.assertTrue(self.manager.get_simplified_mode())
 
@@ -71,7 +71,7 @@ class TestPreferencesManager(unittest.TestCase):
         """Test setting light theme preference."""
         self.manager.set_use_light_theme(False)
         self.assertFalse(self.manager.get_use_light_theme())
-        
+
         self.manager.set_use_light_theme(True)
         self.assertTrue(self.manager.get_use_light_theme())
 
@@ -79,7 +79,7 @@ class TestPreferencesManager(unittest.TestCase):
         """Test storing previous stylesheet value."""
         self.manager.set_previous_stylesheet("Dark.qss")
         self.assertEqual(self.manager.get_previous_stylesheet(), "Dark.qss")
-        
+
         self.manager.set_previous_stylesheet("")
         self.assertEqual(self.manager.get_previous_stylesheet(), "")
 
@@ -102,12 +102,12 @@ class TestPreferencesManager(unittest.TestCase):
         self.manager.set_simplified_mode(False)
         self.manager.set_use_light_theme(False)
         self.manager.set_previous_stylesheet("Dark.qss")
-        
+
         # Create a new manager instance with the same preference file
         manager2 = PreferencesManager()
         manager2._preference_file = self.temp_pref.name
         manager2.load()
-        
+
         # Should load the saved preferences
         self.assertFalse(manager2.get_autoload_enabled())
         self.assertEqual(manager2.get_previous_autoload_module(), "PartDesignWorkbench")
@@ -119,7 +119,7 @@ class TestPreferencesManager(unittest.TestCase):
         """Test that preference file is created on save."""
         self.manager.set_autoload_enabled(False)
         self.manager.save()
-        
+
         self.assertTrue(os.path.exists(self.temp_pref.name))
 
     def test_load_missing_file(self):
@@ -127,9 +127,9 @@ class TestPreferencesManager(unittest.TestCase):
         # Remove the temp file
         if os.path.exists(self.temp_pref.name):
             os.unlink(self.temp_pref.name)
-        
+
         self.manager.load()
-        
+
         # Should use defaults
         self.assertTrue(self.manager.get_autoload_enabled())
         self.assertIsNone(self.manager.get_previous_autoload_module())
@@ -138,11 +138,11 @@ class TestPreferencesManager(unittest.TestCase):
         """Test that multiple loads don't re-read the file."""
         self.manager.load()
         first_value = self.manager.get_autoload_enabled()
-        
+
         # Modify the file externally
         with open(self.temp_pref.name, 'w') as f:
             f.write('{"autoload_enabled": false}')
-        
+
         # Second load should not re-read (already loaded)
         self.manager.load()
         self.assertEqual(self.manager.get_autoload_enabled(), first_value)
@@ -152,18 +152,18 @@ class TestPreferencesManager(unittest.TestCase):
         # Start with default (enabled)
         self.assertTrue(self.manager.get_autoload_enabled())
         self.assertIsNone(self.manager.get_previous_autoload_module())
-        
+
         # Simulate storing previous value when setting up autoload
         self.manager.set_previous_autoload_module("PartDesignWorkbench")
         self.assertEqual(self.manager.get_previous_autoload_module(), "PartDesignWorkbench")
-        
+
         # Disable autoload
         self.manager.set_autoload_enabled(False)
         self.assertFalse(self.manager.get_autoload_enabled())
-        
+
         # Previous value should still be stored
         self.assertEqual(self.manager.get_previous_autoload_module(), "PartDesignWorkbench")
-        
+
         # Re-enable
         self.manager.set_autoload_enabled(True)
         self.assertTrue(self.manager.get_autoload_enabled())
@@ -173,23 +173,23 @@ class TestPreferencesManager(unittest.TestCase):
         # Start with default (enabled)
         self.assertTrue(self.manager.get_use_light_theme())
         self.assertIsNone(self.manager.get_previous_stylesheet())
-        
+
         # Simulate storing previous values when setting up theme
         self.manager.set_previous_stylesheet("Dark.qss")
         colors = {"BackgroundColor": 0x00000000, "Gradient": False}
         self.manager.set_previous_theme_colors(colors)
-        
+
         self.assertEqual(self.manager.get_previous_stylesheet(), "Dark.qss")
         self.assertEqual(self.manager.get_previous_theme_colors(), colors)
-        
+
         # Disable light theme
         self.manager.set_use_light_theme(False)
         self.assertFalse(self.manager.get_use_light_theme())
-        
+
         # Previous values should still be stored
         self.assertEqual(self.manager.get_previous_stylesheet(), "Dark.qss")
         self.assertEqual(self.manager.get_previous_theme_colors(), colors)
-        
+
         # Re-enable
         self.manager.set_use_light_theme(True)
         self.assertTrue(self.manager.get_use_light_theme())
@@ -204,20 +204,20 @@ class TestPreferencesIntegration(unittest.TestCase):
         temp_pref = tempfile.NamedTemporaryFile(mode='w', delete=False, suffix='.json')
         temp_pref.close()
         manager._preference_file = temp_pref.name
-        
+
         try:
             # First activation: autoload should be enabled by default
             self.assertTrue(manager.get_autoload_enabled())
-            
+
             # Previous module should be None (not set yet)
             self.assertIsNone(manager.get_previous_autoload_module())
-            
+
             # Simulate storing the current AutoloadModule value
             manager.set_previous_autoload_module("StartWorkbench")
-            
+
             # Now previous module should be stored
             self.assertEqual(manager.get_previous_autoload_module(), "StartWorkbench")
-            
+
         finally:
             if os.path.exists(temp_pref.name):
                 os.unlink(temp_pref.name)
@@ -228,24 +228,24 @@ class TestPreferencesIntegration(unittest.TestCase):
         temp_pref = tempfile.NamedTemporaryFile(mode='w', delete=False, suffix='.json')
         temp_pref.close()
         manager._preference_file = temp_pref.name
-        
+
         try:
             # Set up initial state
             manager.set_previous_autoload_module("PartDesignWorkbench")
             self.assertTrue(manager.get_autoload_enabled())
-            
+
             # User disables autoload
             manager.set_autoload_enabled(False)
-            
+
             # Previous value should be preserved for potential restore
             self.assertEqual(manager.get_previous_autoload_module(), "PartDesignWorkbench")
-            
+
             # User re-enables autoload
             manager.set_autoload_enabled(True)
-            
+
             # Previous value still preserved
             self.assertEqual(manager.get_previous_autoload_module(), "PartDesignWorkbench")
-            
+
         finally:
             if os.path.exists(temp_pref.name):
                 os.unlink(temp_pref.name)
@@ -256,32 +256,32 @@ class TestPreferencesIntegration(unittest.TestCase):
         temp_pref = tempfile.NamedTemporaryFile(mode='w', delete=False, suffix='.json')
         temp_pref.close()
         manager._preference_file = temp_pref.name
-        
+
         try:
             # First activation: light theme enabled by default
             self.assertTrue(manager.get_use_light_theme())
-            
+
             # Previous stylesheet should be None (not set yet)
             self.assertIsNone(manager.get_previous_stylesheet())
-            
+
             # Simulate storing the current stylesheet and colors
             manager.set_previous_stylesheet("SomeDarkTheme.qss")
             manager.set_previous_theme_colors({
                 "BackgroundColor": 0x333333FF,
                 "Gradient": True,
             })
-            
+
             # Previous values should be stored
             self.assertEqual(manager.get_previous_stylesheet(), "SomeDarkTheme.qss")
             self.assertIsNotNone(manager.get_previous_theme_colors())
-            
+
             # User disables light theme
             manager.set_use_light_theme(False)
             self.assertFalse(manager.get_use_light_theme())
-            
+
             # Previous values should still be stored for potential re-enable
             self.assertEqual(manager.get_previous_stylesheet(), "SomeDarkTheme.qss")
-            
+
         finally:
             if os.path.exists(temp_pref.name):
                 os.unlink(temp_pref.name)
@@ -291,13 +291,13 @@ def run_tests():
     """Run all tests."""
     loader = unittest.TestLoader()
     suite = unittest.TestSuite()
-    
+
     suite.addTests(loader.loadTestsFromTestCase(TestPreferencesManager))
     suite.addTests(loader.loadTestsFromTestCase(TestPreferencesIntegration))
-    
+
     runner = unittest.TextTestRunner(verbosity=2)
     result = runner.run(suite)
-    
+
     return result.wasSuccessful()
 
 

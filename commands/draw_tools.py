@@ -15,7 +15,6 @@ SPDX-License-Identifier: LGPL-2.1-or-later
 """
 
 import math
-import os
 import sys
 import time
 
@@ -27,7 +26,7 @@ import freeshapeoko_path
 sys.path.insert(0, freeshapeoko_path.mod_path())
 
 import cam_ops
-import draw_input
+import draw_input  # noqa: F401
 import drawing
 from draw_input import Gesture, params_from_gesture, ray_plane, _snap
 from commands.advanced_wizards import WizardDialog, _icon
@@ -846,7 +845,7 @@ class _EditCmd(_Cmd):
         try:
             res = self.apply(doc, objs, d)
             doc.commitTransaction()
-        except Exception as e:
+        except Exception:
             doc.abortTransaction()
             raise
         sel_objs = res if res else objs

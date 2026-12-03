@@ -1,5 +1,4 @@
 """Toolpaths turn with rotated shapes (select_move.rotate_objects; Rotate and Nest Parts). Run under FreeCADCmd."""
-import math
 import os
 import sys
 import unittest

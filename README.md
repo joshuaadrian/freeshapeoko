@@ -312,6 +312,8 @@ python -m pytest tests/ -v
 python -m pytest tests/ -v --cov=post --cov=machine_profiles
 ```
 
+**Lint**: CI runs `flake8 .` with the settings in `.flake8` and fails on any issue. Run it yourself with `pip install flake8==7.3.0 && flake8 .` before pushing.
+
 **Post-Processor Tests** verify:
 - Coordinate formatting and precision
 - G-code command generation

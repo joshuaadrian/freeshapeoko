@@ -108,7 +108,8 @@ class WorkflowPanel(QtGui.QWidget):
             box, head, detail, _b = self.rows[s["id"]]
             mark = DONE if s["done"] else (CURRENT if s["current"] else TODO)
             color = "#2e7d32" if s["done"] else ("#1565c0" if s["current"] else "#777777")
-            head.setText("<span style='color:{}'>{}</span> <b>{}</b> - {}".format(color, mark, s["title"], s["summary"]))
+            head.setText("<span style='color:{}'>{}</span> <b>{}</b> - {}".format(
+                color, mark, s["title"], s["summary"]))
             detail.setText(s["detail"])
             box.setStyleSheet("QGroupBox { border: 2px solid #1565c0; border-radius: 4px; }" if s["current"] else "")
             if s["current"]:

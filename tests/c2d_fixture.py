@@ -9,7 +9,6 @@ K = 0.5522847498
 def _curve(cid, pts, ctrl=None, layer="DEFAULT"):
     """pts: list of (x, y); ctrl: {i: (c1, c2)} for Bezier segments ending at point i. Adds the trailing
     type-4 marker point like Carbide Create does."""
-    n = len(pts)
     c1, c2, types = [], [], []
     for i, p in enumerate(pts):
         types.append(0 if i == 0 else 3)
@@ -48,7 +47,7 @@ def open_line(cid, x0, y0, x1, y1):
 def toolpath(name, ids, kind="contour", depth=3.0, tool=201, offset=0, **extra):
     tp = {"automatic_parameters": True, "elements": [{"tab_index": [], "tab_u": [], "uuid": i} for i in ids],
           "enabled": True, "end_depth": depth, "name": name, "speeds": {"feedrate": 1800, "plungerate": 300,
-                                                                       "rpm": 18000},
+                                                                        "rpm": 18000},
           "start_depth": 0, "stepdown": 1.5, "stepover": 3, "tolerance": 0.01,
           "tool": {"angle": 0, "diameter": 6.35, "model": str(tool), "name": "", "number": tool, "type": 0},
           "uuid": "{tp-" + name + "}"}

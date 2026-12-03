@@ -29,7 +29,7 @@ class TestSharing(unittest.TestCase):
 
     def test_tools_merge_and_validation(self):
         merged, a, u, s = sharing.merge_tools([TOOL], [dict(TOOL, name="other"), {"part_number": "", "type": "x"},
-                                                      dict(TOOL, part_number="X2")])
+                                                       dict(TOOL, part_number="X2")])
         self.assertEqual((a, u, s), (1, 0, 2))
         self.assertEqual(sorted(t["part_number"] for t in merged), ["X1", "X2"])
         merged, a, u, s = sharing.merge_tools([TOOL], [dict(TOOL, name="other")], overwrite=True)
@@ -43,6 +43,7 @@ class TestSharing(unittest.TestCase):
     def test_bundle_roundtrip(self):
         from machine_profiles import MachineProfile
         import post_settings
+
         def mp(name):
             return MachineProfile(name, 838.0, 838.0, 101.0)
         a = MachineProfile.from_dict(mp("Shop S5").to_dict())

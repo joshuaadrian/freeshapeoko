@@ -70,7 +70,7 @@ class TestInlayBuild(DrawBase):
         self.doc.recompute()
         for op in female + male:
             self.assertGreater(len(op.Path.Commands), 3, op.Label)
-        ftop, fbot = min(inlay.op_depth_range(o)[1] for o in female), None
+        ftop = min(inlay.op_depth_range(o)[1] for o in female)
         self.assertAlmostEqual(ftop, -3.0, places=3)                     # female floor at the flat depth
         lows = [inlay.op_depth_range(o)[1] for o in male]
         highs = [inlay.op_depth_range(o)[0] for o in male]

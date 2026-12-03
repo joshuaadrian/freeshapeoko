@@ -448,7 +448,7 @@ class ChamferCommand(_Base):
         d.add_tool("bit", "Bit:", ("VBit", "Chamfer"), "301", primary=True)
         d.add_len("width", "Chamfer width:", 2.0, "Width of the bevel on the top surface", minimum=0.05)
         d.add_combo("side", "Edge:", [("Outside of shape (part edge)", "Outside"),
-                                       ("Inside of shape (hole / pocket edge)", "Inside")])
+                                      ("Inside of shape (hole / pocket edge)", "Inside")])
         d.add_len("stepdown", "Stepdown:", 3.0, "Deeper chamfers are cut in passes", minimum=0.0)
         d.add_feeds()
         d.finish()
@@ -548,7 +548,7 @@ class TraceImageCommand(_Base):
         d.fields["despeckle"][1].setSuffix(" px")
         d.fields["despeckle"][1].setRange(0.0, 10000.0)
         d.add_combo("smooth", "Smoothing:", [("Normal", 0.8), ("Fine (more points)", 0.4),
-                                            ("Smooth (fewer points)", 1.5)])
+                                             ("Smooth (fewer points)", 1.5)])
         info = QtGui.QLabel("")
         info.setWordWrap(True)
         d.form.addRow(info)

@@ -66,7 +66,6 @@ def moves_from_commands(commands, start=(0.0, 0.0, 10.0), default_feed=1000.0):
     feed = float(default_feed)
     out = []
     retract = "G98"
-    start_z = pos[2]
     first_new = 0
     for c in commands:
         first_new = len(out)
@@ -678,7 +677,7 @@ def from_job(job, cell=1.0, rapid_mm_min=None, max_cells=160_000, corner="settin
                 lf = load_feed.for_job(job, load)
         except Exception:
             lf = load_feed.for_job(job, load)
-    import FreeCAD as App
+    import FreeCAD as App  # noqa: F401
     bb = job.Stock.Shape.BoundBox
     safe = 10.0
     toolpaths = []

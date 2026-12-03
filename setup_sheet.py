@@ -147,7 +147,7 @@ def render_html(info, units="mm"):
     changes = []
     for c in info["changes"]:
         changes.append("<li><b>T{} {}</b> ({}) - {}</li>".format(c["tool_number"], e(c["tool"]), L(c["diameter"]),
-                                                                  e(", ".join(c["ops"]))))
+                                                                 e(", ".join(c["ops"]))))
     check = ["Stock {} x {} x {} clamped, nothing in the toolpaths' way".format(L(st["x"]), L(st["y"]), L(st["z"])),
              "Zero set: " + info["zero"],
              "First bit: " + (("T{} {}".format(info["changes"][0]["tool_number"], info["changes"][0]["tool"]))
@@ -220,5 +220,3 @@ def write_pdf(html_text, path):
     d.setPageSize(w.pageLayout().paintRectPixels(96).size().toSizeF())
     d.print_(w)
     return path
-
-

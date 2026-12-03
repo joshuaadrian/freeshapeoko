@@ -6,7 +6,6 @@ Tests the complete chain from our wizard code.
 """
 
 import sys
-import os
 
 # Add repo to path
 sys.path.insert(0, '/agent/repos/freeshapeoko')

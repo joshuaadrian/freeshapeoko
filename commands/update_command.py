@@ -331,7 +331,8 @@ class UpdateDialog(QtGui.QDialog):
     def _fit(self):
         """Resize to the visible rows (labels wrap, so the height changes with every state)."""
         self.layout().activate()
-        self.resize(max(self.width(), self.minimumWidth()), self.layout().totalHeightForWidth(max(self.width(), self.minimumWidth())))
+        width = max(self.width(), self.minimumWidth())
+        self.resize(width, self.layout().totalHeightForWidth(width))
         self.adjustSize()
 
     # -- check -----------------------------------------------------------------------------------------
@@ -488,7 +489,8 @@ class UpdateDialog(QtGui.QDialog):
             self.result_label.setText("Update failed:\n" + error)
             return
         self.result_label.setText("Replaced %d files from GitHub (%s). Backup of the old files: %s\n"
-                                  "Restart FreeCAD to use the new version." % (res["files"], res["branch"], res["backup"]))
+                                  "Restart FreeCAD to use the new version."
+                                  % (res["files"], res["branch"], res["backup"]))
         self.btn_restart.setVisible(not unsaved_documents())
 
     def open_addon_manager(self):

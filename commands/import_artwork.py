@@ -10,7 +10,7 @@ with preview, scaling, and positioning relative to stock.
 import os
 import FreeCAD as App
 import FreeCADGui as Gui
-from PySide import QtGui, QtCore
+from PySide import QtGui
 
 import sys
 import freeshapeoko_path
@@ -47,7 +47,7 @@ class ImportArtworkCommand:
     def import_artwork(self, filepath, settings):
         """
         Import artwork file with the specified settings.
-        
+
         Args:
             filepath: Path to SVG or DXF file
             settings: dict with scale, x_offset, y_offset, z_placement
@@ -64,7 +64,7 @@ class ImportArtworkCommand:
 
             # Import the file
             ext = os.path.splitext(filepath)[1].lower()
-            
+
             if ext == '.svg':
                 import importSVG
                 importSVG.insert(filepath, doc.Name)
@@ -77,7 +77,7 @@ class ImportArtworkCommand:
             # Get the imported objects (last added objects)
             imported_objs = []
             for obj in doc.Objects:
-                if hasattr(obj, "Shape") and obj.Shape.isNull() == False:
+                if hasattr(obj, "Shape") and not obj.Shape.isNull():
                     if not hasattr(obj, "_imported_processed"):
                         imported_objs.append(obj)
                         obj._imported_processed = True
@@ -100,14 +100,14 @@ class ImportArtworkCommand:
             x_offset = settings.get("x_offset", 0.0)
             y_offset = settings.get("y_offset", 0.0)
             z_placement = settings.get("z_placement", 0.0)
-            
+
             for obj in imported_objs:
                 if hasattr(obj, "Placement"):
                     obj.Placement.Base = App.Vector(x_offset, y_offset, z_placement)
 
             doc.recompute()
             Gui.SendMsgToActiveView("ViewFit")
-            
+
             App.Console.PrintMessage(f"Imported {len(imported_objs)} objects from {os.path.basename(filepath)}\n")
             if scale != 1.0:
                 App.Console.PrintMessage(f"Applied scale: {scale}x\n")
@@ -153,11 +153,11 @@ class ImportArtworkDialog(QtGui.QDialog):
         self.file_label = QtGui.QLabel("No file selected")
         self.file_label.setStyleSheet("QLabel { color: #666; font-style: italic; }")
         file_row.addWidget(self.file_label, 1)
-        
+
         browse_btn = QtGui.QPushButton("Browse...")
         browse_btn.clicked.connect(self.browse_file)
         file_row.addWidget(browse_btn)
-        
+
         file_layout.addLayout(file_row)
         file_group.setLayout(file_layout)
         layout.addWidget(file_group)
@@ -221,11 +221,11 @@ class ImportArtworkDialog(QtGui.QDialog):
         )
         button_box.accepted.connect(self.accept)
         button_box.rejected.connect(self.reject)
-        
+
         # Disable OK until file is selected
         self.ok_button = button_box.button(QtGui.QDialogButtonBox.Ok)
         self.ok_button.setEnabled(False)
-        
+
         layout.addWidget(button_box)
 
         self.setLayout(layout)
@@ -239,7 +239,7 @@ class ImportArtworkDialog(QtGui.QDialog):
             os.path.expanduser("~"),
             "Vector Files (*.svg *.dxf *.SVG *.DXF);;SVG Files (*.svg *.SVG);;DXF Files (*.dxf *.DXF);;All Files (*.*)"
         )
-        
+
         if filepath:
             self.selected_file = filepath
             self.file_label.setText(os.path.basename(filepath))
@@ -249,7 +249,7 @@ class ImportArtworkDialog(QtGui.QDialog):
     def get_import_settings(self):
         """Return the import settings as a dict."""
         z_data = self.z_placement_combo.itemData(self.z_placement_combo.currentIndex())
-        
+
         # Convert z_placement based on stock height
         z_placement_mm = 0.0  # Default to top of stock (Z=0)
         if z_data == "bottom":
@@ -266,7 +266,7 @@ class ImportArtworkDialog(QtGui.QDialog):
                                 break
             except Exception:
                 pass
-        
+
         return {
             "scale": self.scale_spin.value(),
             "x_offset": self.units_manager.display_to_mm(self.x_offset_spin.value()),

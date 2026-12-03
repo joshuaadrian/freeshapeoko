@@ -175,7 +175,7 @@ def describe_report(rep):
         out.append("Kept your profiles (same name): " + ", ".join(rep["profiles_skipped"]))
     if rep["tools_added"] or rep["tools_updated"] or rep["tools_skipped"]:
         out.append("Tools: {} added, {} updated, {} skipped".format(rep["tools_added"], rep["tools_updated"],
-                                                                   rep["tools_skipped"]))
+                                                                    rep["tools_skipped"]))
     if rep["post"]:
         out.append("Post settings replaced")
     return "\n".join(out) or "Nothing was imported"

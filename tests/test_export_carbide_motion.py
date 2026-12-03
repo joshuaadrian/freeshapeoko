@@ -63,8 +63,8 @@ class TestExport(DrawBase):
         self.rect = self.make("rect", anchor="bl", x=30, y=20, w=40, h=30)
         self.doc.recompute()
         self.cam.create_pocket(self.job, [self.rect], self.cam.find_tool("201"), 3.0, name="Clear")
-        prof = self.cam.create_profile(self.job, [self.rect], self.cam.find_tool("102"), 6.0, side="Outside",
-                                       name="Cutout")
+        self.cam.create_profile(self.job, [self.rect], self.cam.find_tool("102"), 6.0, side="Outside",
+                                name="Cutout")
         self.doc.recompute()
 
     def tearDown(self):

@@ -321,30 +321,35 @@ class MacroError(Exception):
 
 class Cmd:
     """Macro step: send a line and wait for ok (error aborts the macro)."""
+
     def __init__(self, line, timeout=30.0):
         self.line, self.timeout = line, timeout
 
 
 class Probe(Cmd):
     """Macro step: send a G38.x line, wait for ok; result is the PRB (x, y, z) machine position."""
+
     def __init__(self, line, timeout=120.0):
         super().__init__(line, timeout)
 
 
 class Sync:
     """Macro step: wait until all motion is finished (G4 P0.01), result is a fresh Status."""
+
     def __init__(self, timeout=300.0):
         self.timeout = timeout
 
 
 class Wait:
     """Macro step: sleep (e.g. let a feed hold decelerate)."""
+
     def __init__(self, seconds):
         self.seconds = seconds
 
 
 class Realtime:
     """Macro step: write a real-time byte."""
+
     def __init__(self, data):
         self.data = data
 

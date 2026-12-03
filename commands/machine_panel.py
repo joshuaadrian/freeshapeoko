@@ -1113,9 +1113,10 @@ class MachinePanel(QtGui.QWidget):
         self._guard(self.ctl.home)
 
     def _unlock(self):
-        if QtGui.QMessageBox.question(
-                self, "Unlock", "Unlock without homing? Machine coordinates may be wrong, so soft "
-                "limits, Go to zero, BitSetter and continuous jog stay disabled until you home.") != QtGui.QMessageBox.Yes:
+        answer = QtGui.QMessageBox.question(
+            self, "Unlock", "Unlock without homing? Machine coordinates may be wrong, so soft "
+            "limits, Go to zero, BitSetter and continuous jog stay disabled until you home.")
+        if answer != QtGui.QMessageBox.Yes:
             return
         self._guard(self.ctl.unlock)
 
@@ -1498,7 +1499,6 @@ class MachinePanel(QtGui.QWidget):
                                          c.homed if c.connected else False)
         warns = list(warns) + self._collision_warnings()
         self.job_info, self.job_warnings = info, warns
-        size = info.size()
         rows = ["<b>{}</b> lines, est. time {}".format(info.lines,
                                                        gcode_check.format_duration(info.est_seconds))]
         if info.has_motion:
@@ -1631,7 +1631,6 @@ class MachinePanel(QtGui.QWidget):
         self._pause = info
         self.tabs.setCurrentIndex(2)
         if info.get("kind") == "tool_change":
-            tool = info.get("tool")
             travel = self.ctl.travel()
             if not travel:
                 wa, _ = self._work_area()

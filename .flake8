@@ -1,0 +1,14 @@
+# flake8 settings used by CI (.github/workflows/test.yml) and locally: `flake8 .`
+[flake8]
+max-line-length = 120
+# E402: modules put the add-on folder on sys.path before importing its own modules
+# E701/E702: short `if x: return` / `a; b` lines are part of the house style
+# E731: small lambdas assigned to names
+# E741: l / I / O as short loop names in geometry code
+extend-ignore = E402, E701, E702, E731, E741
+per-file-ignores =
+    tests/*: E501
+    data/*: E501
+    machine/grbl_codes.py: E501
+# MagicMock*: folders some tests leave behind when FreeCAD is mocked
+extend-exclude = MagicMock*,__pycache__

@@ -16,7 +16,7 @@ import sys
 def get_mod_path():
     """
     Get the FreeShapeoko mod directory path.
-    
+
     FreeCAD adds the Mod directory to sys.path, so we can find it there.
     This works whether the addon is installed directly or symlinked.
     """
@@ -25,7 +25,7 @@ def get_mod_path():
         # Look for our marker file (Init.py)
         init_file = os.path.join(path, "Init.py")
         package_xml = os.path.join(path, "package.xml")
-        
+
         # Check if this looks like our mod directory
         if os.path.exists(init_file) and os.path.exists(package_xml):
             # Verify it's actually FreeShapeoko by checking package.xml
@@ -34,31 +34,31 @@ def get_mod_path():
                     content = f.read()
                     if 'FreeShapeoko' in content:
                         return path
-            except:
+            except Exception:
                 continue
-    
+
     # Fallback: try to find via this file's location
     try:
         return os.path.dirname(os.path.abspath(__file__))
     except NameError:
         # __file__ not available (we're in exec context)
         pass
-    
+
     # Last resort: check common installation paths
     import FreeCAD
     user_dir = FreeCAD.getUserAppDataDir()
-    
+
     # Try version-specific paths first (FreeCAD 1.0+)
     version_paths = [
         os.path.join(user_dir, "Mod", "FreeShapeoko"),
         os.path.join(user_dir, "v1-1", "Mod", "FreeShapeoko"),
         os.path.join(user_dir, "v1-0", "Mod", "FreeShapeoko"),
     ]
-    
+
     for path in version_paths:
         if os.path.exists(path):
             return path
-    
+
     # Give up and return current directory
     return os.getcwd()
 
@@ -78,10 +78,10 @@ def mod_path():
 def resource_path(*parts):
     """
     Get path to a resource file within the addon.
-    
+
     Args:
         *parts: Path components relative to addon root
-        
+
     Returns:
         Absolute path to the resource
     """

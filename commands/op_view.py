@@ -21,7 +21,8 @@ _GUI_MODULES = {
 
 
 def _is_op_view_provider(proxy):
-    return proxy is not None and not isinstance(proxy, (int, float)) and hasattr(proxy, "setEdit") and hasattr(proxy, "clearTaskPanel")
+    return (proxy is not None and not isinstance(proxy, (int, float))
+            and hasattr(proxy, "setEdit") and hasattr(proxy, "clearTaskPanel"))
 
 
 def _is_job_view_provider(proxy):

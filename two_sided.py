@@ -139,7 +139,7 @@ def create_pins(job, axis, pin_dia_mm, edge_offset_mm, spoil_depth_mm, tool, pec
 
 def make_side2_shapes(doc, objs, axis, box, label="Side2"):
     """Mirrored copies (Part::Feature) of the shapes for the second side, in a 'Side 2' folder."""
-    import Part
+    import Part  # noqa: F401
     if axis == "x":
         base, normal = V(0, 0.5 * (box.YMin + box.YMax), 0), V(0, 1, 0)
     elif axis == "y":

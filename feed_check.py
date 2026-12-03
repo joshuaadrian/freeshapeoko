@@ -37,10 +37,12 @@ def judge(feed, rpm, flutes, rec):
     ref = rec["feed_mm_min"] / (rec["rpm"] * flutes)
     ratio = chip / ref
     if ratio < LOW:
-        return ratio, "chipload %.3f mm/tooth is %.0f%% of the recommended %.3f (rubbing: heat, burning, a dull bit)" % (
+        return ratio, ("chipload %.3f mm/tooth is %.0f%% of the recommended %.3f "
+                       "(rubbing: heat, burning, a dull bit)") % (
             chip, ratio * 100, ref)
     if ratio > HIGH:
-        return ratio, "chipload %.3f mm/tooth is %.0f%% of the recommended %.3f (heavy load: bit deflection or breakage)" % (
+        return ratio, ("chipload %.3f mm/tooth is %.0f%% of the recommended %.3f "
+                       "(heavy load: bit deflection or breakage)") % (
             chip, ratio * 100, ref)
     return ratio, ""
 

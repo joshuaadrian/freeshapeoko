@@ -6,9 +6,9 @@ profiles, custom tools and post settings as one .fsbundle file (see sharing.py).
 import os
 import sys
 
-import FreeCAD as App
+import FreeCAD as App  # noqa: F401
 import FreeCADGui as Gui
-from PySide import QtCore, QtGui
+from PySide import QtGui
 
 import freeshapeoko_path
 if freeshapeoko_path.mod_path() not in sys.path:
