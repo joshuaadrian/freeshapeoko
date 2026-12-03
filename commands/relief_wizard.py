@@ -26,7 +26,10 @@ PROFILES = [
     ("Taper / chamfer to a ridge - by angle", "taper"),
     ("Flat (extrude)", "flat"),
     ("Ramp (slope across the shape)", "ramp"),
+    ("Revolve (turned around the centre, like a lathe)", "revolve"),
 ]
+REVOLVE = [("Round (bowl / button)", "round"), ("Cone (point)", "cone"), ("Cove (concave)", "cove"),
+           ("Ogee (S-curve)", "ogee")]
 QUALITY = [("Draft (fast)", 2.0), ("Normal", 1.0), ("Fine (slow)", 0.6)]
 
 
@@ -51,23 +54,38 @@ class ReliefDialog(WizardDialog):
 
 class ReliefCommand(_Base):
     menu = "3D Relief Wizard..."
-    tip = "Turn closed shapes into a 3D relief (dome, taper, flat, ramp) for 3D Rough / Finish"
+    tip = "Turn closed shapes into a 3D relief (dome, taper, flat, ramp, revolve) for 3D Rough / Finish"
     icon = "Relief.svg"
 
     def run(self, job, sel):
         objs = [o for o in sel if cam_ops.faces_from_objects([o])]
+        paths = [o for o in sel if o not in objs and getattr(o, "Shape", None) is not None and o.Shape.Edges]
+        drawn = None
+        if paths:
+            try:
+                drawn = relief.profile_from_path(paths[0].Shape)
+            except ValueError:
+                drawn = None
         if not objs:
             QtGui.QMessageBox.information(None, self.menu, "Select one or more closed shapes (sketch, SVG "
                                           "import, face or text) first.")
             return
         existing = relief.find_relief(job)
         intro = ("Builds a 3D model from the selected closed shapes inside the stock: dome, taper to a "
-                 "ridge, flat or ramp. Islands and holes are handled. The result becomes the Job's 3D "
+                 "ridge, flat, ramp or revolve. Each run adds a component you can change later in 3D "
+                 "Components. Islands and holes are handled. The result becomes the Job's 3D "
                  "model for the 3D Rough and 3D Finish wizards.")
         d = ReliefDialog(self.menu, intro, job)
         prof = d.add_combo("profile", "Profile:", PROFILES,
                            "Dome: rounded, vertical at the edge by height or meeting the edge at an angle. "
-                           "Taper: straight slope from the edge up to a ridge. Ramp: slopes across the shape.")
+                           "Taper: straight slope from the edge up to a ridge. Ramp: slopes across the shape. "
+                           "Revolve: a profile turned around the shape's centre.")
+        rev_items = list(REVOLVE)
+        if drawn is not None:
+            rev_items.insert(0, ("Drawn profile: %s" % paths[0].Label, "drawn"))
+        d.add_combo("revolve", "Revolve profile:", rev_items,
+                    "Shape of the side of a revolved component, from its rim (left) to its centre (right). Select "
+                    "an open path drawn left to right together with the shape to use it as the profile.")
         d.add_len("height", "Height:", 5.0, "Dome / flat / ramp height above the base. For Taper: optional "
                   "cap (0 = rise all the way to the ridge)", minimum=0.0)
         d.add_num("angle", "Angle:", 45.0, 1.0, 90.0, " \u00b0", 1,
@@ -104,9 +122,11 @@ class ReliefCommand(_Base):
         d.layout_.addWidget(stats)
 
         def values(cell_scale=None):
+            rp = d.v("revolve")
             return relief.wizard_kwargs(d.v("profile"), d.v("height"), d.v("angle"), d.v("base"),
                                         d.v("top_at_stock"), d.v("start"), d.v("combine"), d.v("limit"),
-                                        d.v("ramp_dir"), cell_scale or d.v("quality"))
+                                        d.v("ramp_dir"), cell_scale or d.v("quality"),
+                                        revolve_profile=drawn if rp == "drawn" else rp)
 
         def do_preview():
             try:
@@ -130,6 +150,7 @@ class ReliefCommand(_Base):
             d._set_form_row_visible(d.fields["height"][1], True)
             d._set_form_row_visible(d.fields["angle"][1], key in ("dome_a", "taper"))
             d._set_form_row_visible(d.fields["ramp_dir"][1], key == "ramp")
+            d._set_form_row_visible(d.fields["revolve"][1], key == "revolve")
             d.fields["start"][1].setEnabled(not d.v("top_at_stock"))
 
         prof.currentIndexChanged.connect(sync)

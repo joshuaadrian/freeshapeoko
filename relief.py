@@ -14,6 +14,9 @@ Profiles (d = inset distance from the outline, D = largest inset of that shape):
          by angle : circular arc meeting the rim at `angle` above horizontal (90 = hemisphere)
   taper  z = d*tan(angle), optionally capped at `height` (V / chamfer to a ridge)
   ramp   z rises linearly from 0 to `height` along a direction (degrees from +X)
+  revolve  a profile turned around the shape's centre (like a lathe): u = 1 - r/R from the rim (u = 0,
+         R = furthest outline point) to the centre (u = 1), z = height * f(u) with f a built-in profile
+         (round, cone, cove, ogee) or a drawn open path (its left end is the rim, its right end the centre)
 The shape sits on `base_height` of straight wall; the surface outside every shape is the start
 level (stock top + start height) for a new relief, or the existing relief for Add/Subtract/Merge.
 Needs numpy (ships with FreeCAD).
@@ -28,7 +31,9 @@ import numpy as np
 
 import FreeCAD as App
 
-PROFILES = ("flat", "dome", "taper", "ramp")
+PROFILES = ("flat", "dome", "taper", "ramp", "revolve")
+REVOLVE_PROFILES = ("round", "cone", "cove", "ogee")
+COMPONENTS_PROP = "ReliefComponents"
 COMBINE = ("add", "subtract", "merge")
 GRID_PROP = "ReliefGrid"
 MIN_THICKNESS = 0.1
@@ -120,6 +125,49 @@ def profile_height(kind, s, D, height=5.0, angle=45.0, dome_by="height", taper_c
     raise ValueError("Unknown profile: %s" % kind)
 
 
+def revolve_curve(u, profile="round"):
+    """Revolve profile f(u) in 0..1 for u in 0..1 (0 = rim, 1 = centre). profile: a REVOLVE_PROFILES name
+    or a list of (u, f) points (from profile_from_path)."""
+    u = np.clip(np.asarray(u, dtype=float), 0.0, 1.0)
+    if isinstance(profile, (list, tuple)):
+        pts = sorted((float(a), float(b)) for a, b in profile)
+        _need_profile(len(pts) >= 2, "A revolve profile needs at least two points")
+        return np.clip(np.interp(u, [a for a, _ in pts], [b for _, b in pts]), 0.0, 1.0)
+    if profile == "round":
+        return np.sqrt(np.maximum(1.0 - (1.0 - u) ** 2, 0.0))
+    if profile == "cone":
+        return u
+    if profile == "cove":
+        return 1.0 - np.sqrt(np.maximum(1.0 - u * u, 0.0))
+    if profile == "ogee":
+        return u * u * (3.0 - 2.0 * u)
+    raise ValueError("Unknown revolve profile: %s" % (profile,))
+
+
+def _need_profile(cond, msg):
+    if not cond:
+        raise ValueError(msg)
+
+
+def profile_from_path(shape, samples=64):
+    """[(u, f)] from a drawn open path: x from its left end (the rim, u = 0) to its right end (the centre,
+    u = 1); heights scaled so the lowest point is 0 and the highest 1."""
+    edges = list(shape.Edges)
+    _need_profile(edges, "The revolve profile must be a drawn line or curve")
+    pts = []
+    for e in edges:
+        pts.extend((p.x, p.y) for p in e.discretize(Number=max(8, samples // max(1, len(edges)))))
+    xs = [p[0] for p in pts]
+    ys = [p[1] for p in pts]
+    x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
+    _need_profile(x1 - x0 > 1e-6, "The revolve profile must run left to right (rim to centre)")
+    span = max(y1 - y0, 1e-9)
+    out = {}
+    for x, y in pts:
+        out[round((x - x0) / (x1 - x0), 6)] = (y - y0) / span
+    return sorted(out.items())
+
+
 def dome_height_by_angle(D, angle):
     th = math.radians(min(max(angle, 1.0), 90.0))
     R = D / math.sin(th)
@@ -153,7 +201,8 @@ def auto_cell(faces, stock_bb):
 
 
 def relief_field(faces, stock_bb, kind="dome", height=5.0, angle=45.0, base_height=0.0,
-                 dome_by="height", taper_cap=0.0, ramp_angle=0.0, cell=None, extra_x=(), extra_y=()):
+                 dome_by="height", taper_cap=0.0, ramp_angle=0.0, cell=None, extra_x=(), extra_y=(),
+                 revolve_profile="round"):
     """Height of the relief above its base plane on a grid. Returns (xs, ys, F, mask, info):
     F[i, j] >= 0 is the height of the relief at (xs[i], ys[j]); mask marks vertices inside a shape."""
     if kind not in PROFILES:
@@ -173,6 +222,11 @@ def relief_field(faces, stock_bb, kind="dome", height=5.0, angle=45.0, base_heig
         if kind in ("dome", "taper"):
             px, py, D = deepest_point(polys, (bb.XMin, bb.YMin, bb.XMax, bb.YMax), cell)
             info["peak"], info["D"] = (px, py), max(D, 1e-6)
+        elif kind == "revolve":
+            c = f.CenterOfMass
+            allp = np.vstack(polys)
+            info["peak"] = (c.x, c.y)
+            info["D"] = info["R"] = max(float(np.max(np.hypot(allp[:, 0] - c.x, allp[:, 1] - c.y))), 1e-6)
         infos.append(info)
     if not infos:
         raise ValueError("None of the selected shapes lies inside the stock")
@@ -210,6 +264,10 @@ def relief_field(faces, stock_bb, kind="dome", height=5.0, angle=45.0, base_heig
             proj = allp[:, 0] * ux + allp[:, 1] * uy
             t = np.clip((P[:, 0] * ux + P[:, 1] * uy - proj.min()) / max(proj.max() - proj.min(), 1e-9), 0, 1)
             prof = float(height) * t
+        elif kind == "revolve":
+            cx, cy = i["peak"]
+            u = 1.0 - np.hypot(P[:, 0] - cx, P[:, 1] - cy) / i["R"]
+            prof = float(height) * revolve_curve(u, revolve_profile)
         else:
             prof = profile_height(kind, s, i["D"], height, angle, dome_by, taper_cap)
         h = np.where(ins, base_height + prof, 0.0).reshape(len(ix), len(iy))
@@ -335,7 +393,8 @@ def stock_box(job):
 
 def compute_relief(job, faces, kind="dome", height=5.0, angle=45.0, base_height=0.0, start=0.0,
                    top_at_stock=True, combine="merge", limit_to_stock=True, dome_by="height",
-                   taper_cap=0.0, ramp_angle=0.0, cell=None, use_existing=True, cell_scale=1.0):
+                   taper_cap=0.0, ramp_angle=0.0, cell=None, use_existing=True, cell_scale=1.0,
+                   revolve_profile="round"):
     """Everything except touching the document. Returns (xs, ys, Z, info)."""
     bb = stock_box(job)
     T, B = bb.ZMax, bb.ZMin
@@ -347,7 +406,7 @@ def compute_relief(job, faces, kind="dome", height=5.0, angle=45.0, base_height=
         cell = auto_cell(faces, bb) * float(cell_scale)
     xs, ys, F, mask, finfo = relief_field(
         faces, bb, kind, height, angle, base_height, dome_by, taper_cap, ramp_angle, cell,
-        extra_x=ex[0] if ex else (), extra_y=ex[1] if ex else ())
+        extra_x=ex[0] if ex else (), extra_y=ex[1] if ex else (), revolve_profile=revolve_profile)
     E = resample(ex[0], ex[1], ex[2], xs, ys) if ex else None
     peak = float(F.max()) if F.size else 0.0
     if combine == "subtract":
@@ -368,9 +427,11 @@ def compute_relief(job, faces, kind="dome", height=5.0, angle=45.0, base_height=
     return xs, ys, Z, info
 
 
-def create_relief(job, objs, name="Relief", **kw):
+def create_relief(job, objs, name="Relief", record=True, target=None, **kw):
     """Build the relief solid for `objs` (closed sketches / wires / faces / text) in `job` and make
-    it the job's 3D model. Replaces the previous relief object when combining. Returns (obj, info)."""
+    it the job's 3D model. Replaces the previous relief object when combining. Each call is recorded
+    as a component (shapes + settings) on the relief so the 3D Components editor can change, reorder
+    or delete it later. Returns (obj, info)."""
     import cam_ops
     faces = cam_ops.faces_from_objects(objs)
     if not faces:
@@ -379,28 +440,102 @@ def create_relief(job, objs, name="Relief", **kw):
     bb = stock_box(job)
     solid = grid_to_solid(xs, ys, Z, bb.ZMin)
     doc = job.Document
-    obj = info["existing"]
+    obj = info["existing"] or target
     if obj is None:
         obj = doc.addObject("Part::Feature", name)
+        obj.Label = name
+    if GRID_PROP not in obj.PropertiesList:
         obj.addProperty("App::PropertyString", GRID_PROP, "Relief", "Height grid (internal)")
         obj.setEditorMode(GRID_PROP, 2)
-        obj.Label = name
+    if COMPONENTS_PROP not in obj.PropertiesList:
+        obj.addProperty("App::PropertyString", COMPONENTS_PROP, "Relief", "3D components (internal)")
+        obj.setEditorMode(COMPONENTS_PROP, 2)
     obj.Shape = solid
     setattr(obj, GRID_PROP, encode_grid(xs, ys, Z))
+    if record:
+        comps = components(obj) if info["existing"] is not None else []
+        comps.append({"objects": [o.Name for o in objs], "kw": _jsonable(kw)})
+        set_components(obj, comps)
     doc.recompute()
     cam_ops.prepare_3d_model(job, obj)
     info["object"] = obj
     return obj, info
 
 
+def _jsonable(kw):
+    out = {}
+    for k, v in kw.items():
+        if isinstance(v, (list, tuple)):
+            v = [list(x) if isinstance(x, (list, tuple)) else x for x in v]
+        elif isinstance(v, (np.floating, np.integer)):
+            v = v.item()
+        out[k] = v
+    return out
+
+
+def components(obj):
+    """The recorded components of a relief object: [{"objects": [names], "kw": {...}}, ...]."""
+    import json
+    try:
+        return list(json.loads(getattr(obj, COMPONENTS_PROP, "") or "[]"))
+    except ValueError:
+        return []
+
+
+def set_components(obj, comps):
+    import json
+    setattr(obj, COMPONENTS_PROP, json.dumps(comps))
+
+
+def describe_component(doc, comp):
+    """One line for the component list: profile, height, combine and the shapes it uses."""
+    kw = comp.get("kw", {})
+    kind = kw.get("kind", "dome")
+    if kind == "revolve":
+        rp = kw.get("revolve_profile", "round")
+        kind = "revolve (%s)" % (rp if isinstance(rp, str) else "drawn profile")
+    elif kind == "dome" and kw.get("dome_by") == "angle":
+        kind = "dome by angle"
+    labels = []
+    for n in comp.get("objects", []):
+        o = doc.getObject(n)
+        labels.append(o.Label if o is not None else "%s (deleted)" % n)
+    return "%s %.2f mm, %s - %s" % (kind.capitalize(), float(kw.get("height", 0.0)), kw.get("combine", "merge"),
+                                    ", ".join(labels))
+
+
+def rebuild_relief(job, obj, comps):
+    """Rebuild a relief from scratch by replaying *comps* in order (after editing, reordering or deleting
+    components in the 3D Components editor). Components whose shapes were deleted are skipped.
+    Returns (obj, skipped_count)."""
+    doc = job.Document
+    _need_profile(comps, "There must be at least one component (delete the relief object instead)")
+    setattr(obj, GRID_PROP, "")
+    kept, skipped = [], 0
+    for comp in comps:
+        objs = [doc.getObject(n) for n in comp.get("objects", [])]
+        objs = [o for o in objs if o is not None]
+        if not objs:
+            skipped += 1
+            continue
+        create_relief(job, objs, record=False, target=obj, **comp.get("kw", {}))
+        kept.append(comp)
+    _need_profile(kept, "None of the components' shapes exist any more")
+    set_components(obj, kept)
+    return obj, skipped
+
+
 def wizard_kwargs(profile, height, angle, base_height, top_at_stock, start, combine, limit, ramp_dir,
-                  cell_scale=1.0):
+                  cell_scale=1.0, revolve_profile="round"):
     """3D Relief wizard values -> compute_relief / create_relief keyword arguments."""
     kind = {"dome_h": "dome", "dome_a": "dome"}.get(profile, profile)
-    return dict(kind=kind, dome_by="angle" if profile == "dome_a" else "height", height=height,
-                angle=angle, base_height=base_height, top_at_stock=top_at_stock, start=start,
-                combine=combine, limit_to_stock=limit, taper_cap=height if kind == "taper" else 0.0,
-                ramp_angle=ramp_dir, cell_scale=cell_scale)
+    kw = dict(kind=kind, dome_by="angle" if profile == "dome_a" else "height", height=height,
+              angle=angle, base_height=base_height, top_at_stock=top_at_stock, start=start,
+              combine=combine, limit_to_stock=limit, taper_cap=height if kind == "taper" else 0.0,
+              ramp_angle=ramp_dir, cell_scale=cell_scale)
+    if kind == "revolve":
+        kw["revolve_profile"] = revolve_profile
+    return kw
 
 
 def preview_image(xs, ys, Z, size=220):

@@ -252,6 +252,7 @@ def _rest():
         ("FreeShapeoko_Adaptive", "wizard-adaptive", (board,)),
         ("FreeShapeoko_Drilling", "wizard-drilling", ()),
         ("FreeShapeoko_Relief", "wizard-relief", (ring,)),
+        ("FreeShapeoko_Components3D", "dialog-3d-components", ()),
         ("FreeShapeoko_TextOnPath", "wizard-text-on-path", (ring,)),
         ("FreeShapeoko_TraceImage", "wizard-trace-image", ()),
         ("FreeShapeoko_Nest", "dialog-nest", (board, tri)),
@@ -317,6 +318,13 @@ def _rest():
         if shot in skip or (only and shot not in only):
             continue
         P("START", cmd)
+        if shot == "dialog-3d-components":
+            import relief as _rl
+            try:
+                _rl.create_relief(job, [ring], kind="dome", height=8.0, combine="merge")
+                _rl.create_relief(job, [hole], kind="revolve", height=4.0, revolve_profile="cove", combine="add")
+            except Exception:
+                P("relief setup FAIL", traceback.format_exc()[-500:])
         wd = threading.Timer(150, lambda c=cmd: (P("HANG", c), LOG.flush(), os._exit(3)))
         wd.start()
         open_cmd(cmd, shot, objs)
