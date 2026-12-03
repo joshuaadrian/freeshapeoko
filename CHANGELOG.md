@@ -112,5 +112,6 @@ walls, chamfer round-over, and wavy / V-bit texture.
 - Strict lint: the code base is flake8-clean and CI fails on any finding (#20).
 - Removed a leftover `Pocket Wizard (Coming Soon)` command that was registered but in no menu or toolbar.
 
-[Unreleased]: https://github.com/joshuaadrian/freeshapeoko/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/joshuaadrian/freeshapeoko/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/joshuaadrian/freeshapeoko/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/joshuaadrian/freeshapeoko/releases/tag/v0.5.0
