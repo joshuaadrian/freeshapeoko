@@ -9,6 +9,34 @@ development: a minor release adds features (and may change behaviour), a patch r
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-03
+
+The rest of the Carbide Create Pro parity list: vector editing extras, editable 3D components, your own
+materials and feeds, toolpath templates, and layers with guide lines. Still tested against FreeCAD 1.1.4 only,
+not yet on a real Shapeoko.
+
+### Added
+
+- **Vector editing** (#31): Round / Chamfer Corners on any closed shape (all, convex or concave corners; holes
+  too; corners too tight for the size are skipped and reported), Weld overlapping shapes into one outline, and
+  Edit Nodes on any shape (imported artwork, text, boolean results) as an editable sketch.
+- **3D components** (#32): a Revolve profile for 3D Relief (round, cove, cone, ogee, or an open path you draw),
+  every wizard run recorded as a component, and the 3D Components dialog to change, reorder or delete
+  components and rebuild the relief.
+- **Materials & Feeds** (#33): your own materials (based on a built-in, with a feed scale and exact numbers per
+  bit) or your own numbers for a built-in, used by New Project and every wizard; per-tool feeds for custom bits
+  (per material, or for any material) in Tools & Sharing.
+- **Toolpath templates** (#34): Save Toolpath Template stores a job's toolpaths (bits, depths, feeds and
+  settings); Apply Toolpath Template makes them again on the shapes you select, group by group.
+- **Layers & Guides** (#35): colour-coded design layers you can show, hide or lock, and vertical / horizontal
+  guide lines that the Select tool and the Draw tools snap to.
+
+### Known limits
+
+- `.fsbundle` export / import does not yet carry custom materials (custom tools and their feeds do travel).
+- Toolpath templates don't save dressups (tabs, dogbones); they are listed as skipped. A template uses its own
+  feeds, not the new job's material.
+
 ## [0.5.0] - 2026-12-03
 
 The first tagged release. Everything built so far (pull requests #1 to #29, plus this versioning change)
