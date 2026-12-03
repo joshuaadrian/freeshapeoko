@@ -147,6 +147,30 @@ class TestCircleRelief(unittest.TestCase):
             total += simulation.estimate_seconds(moves)
         self.assertLess(total, 15 * 60)                                       # under 15 minutes on this 50 mm circle
 
+    def test_display_mesh_stays_inside_the_circle(self):
+        import relief
+        faces = self.cam.faces_from_objects([self._circle()])
+        xs, ys, Z, info = relief.compute_relief(self.job, faces, **self._kw())
+        tris = relief.carved_display_triangles(xs, ys, Z, info["stock_top"])
+        self.assertGreater(len(tris), 20)
+        pts = tris.reshape(-1, 3)
+        margin = 2.0
+        self.assertGreaterEqual(float(pts[:, 0].min()), CX - R - margin)
+        self.assertLessEqual(float(pts[:, 0].max()), CX + R + margin)
+        self.assertGreaterEqual(float(pts[:, 1].min()), CY - R - margin)
+        self.assertLessEqual(float(pts[:, 1].max()), CY + R + margin)
+        self.assertLess(float(pts[:, 2].min()), info["stock_top"] - 1.0)
+        self.assertLessEqual(float(pts[:, 2].max()), info["stock_top"] + 1e-6)
+        # the CAM solid still spans the stock (drop-cutter model is unchanged)
+        obj, _ = relief.create_relief(self.job, [self._circle()], **self._kw())
+        sb = self.job.Stock.Shape.BoundBox
+        self.assertAlmostEqual(obj.Shape.BoundBox.XLength, sb.XLength, delta=0.1)
+        disp = self.doc.getObject(getattr(obj, relief.DISPLAY_PROP, "") or "")
+        self.assertIsNotNone(disp)
+        bb = disp.Mesh.BoundBox
+        self.assertGreaterEqual(bb.XMin, CX - R - margin)
+        self.assertLessEqual(bb.XMax, CX + R + margin)
+
     def test_full_stock_mode_still_covers_the_stock(self):
         """With Carve only inside the shapes off, 3D Rough still rasters the whole stock."""
         import relief

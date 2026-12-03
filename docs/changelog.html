@@ -52,6 +52,10 @@
 </ul>
 <h3 id="fixed">Fixed</h3>
 <ul>
+<li><strong>No traceback when 3D Rough / Finish bound a relief to the carved region.</strong> The hidden solid used as a temporary job stock is now a <code>Part::FeaturePython</code> with a view-provider Proxy, so the Job GUI's <code>updateData</code> can read <code>Stock.ViewObject.Proxy</code> (a plain <code>Part::Feature</code> has none and raised <code>AttributeError</code> each time a bound toolpath was made or recomputed).</li>
+<li><strong>Hovering the stock after a 3D Relief no longer highlights huge triangles.</strong> The CAM solid still spans the whole stock (the drop-cutter needs that surface) but it is not selectable in the 3D view. When Carve only inside the shapes is on, that solid is hidden and only a display mesh of the carved region is shown, so the stock grid and rulers stay visible; pick the relief in the tree (or click the carved mesh).</li>
+</ul>
+<ul>
 <li><strong>New Project no longer logs a repair</strong>: creating a job used to go through the restore-hook repair path (Path calls <code>setupStock</code> before the stock exists, so a brand-new job looked broken). A new project printed <code>FreeShapeoko: repaired job 'Job' (set box stock ...)</code> and then <code>Created Shapeoko job...</code>. New jobs now set the stock directly and only log the created-job line. Repair still runs for opened files with missing or invalid stock, and for <strong>Repair Shapeoko Jobs</strong>.</li>
 </ul>
 <h2 id="0.6.0-2026-12-03"><a href="https://github.com/joshuaadrian/freeshapeoko/compare/v0.5.0...v0.6.0">0.6.0</a> - 2026-12-03</h2>

@@ -1392,6 +1392,69 @@ def parent_job(op):
     return find_job(doc)
 
 
+class _BoundProxy(object):
+    """Document proxy for the hidden solid that limits a 3D relief toolpath.
+
+    A plain Part::Feature has no Python view-provider Proxy; assigning it to Job.Stock
+    makes Path's Job GUI (updateData) raise AttributeError. FeaturePython + this proxy
+    (and _BoundViewProvider when the GUI is up) is enough for that access to succeed.
+    execute() is a no-op so a recompute does not replace the carved-region solid.
+    """
+
+    def execute(self, obj):
+        return None
+
+    def dumps(self):
+        return None
+
+    def loads(self, state):
+        return None
+
+
+class _BoundViewProvider(object):
+    """Minimal view provider: Job.updateData reads Stock.ViewObject.Proxy and, if it
+    is truthy, calls onEdit. Stay hidden; do not open a stock editor."""
+
+    def __init__(self, vobj):
+        vobj.Proxy = self
+        try:
+            vobj.Visibility = False
+        except Exception:
+            pass
+
+    def attach(self, vobj):
+        try:
+            vobj.Visibility = False
+        except Exception:
+            pass
+
+    def onEdit(self, callback):
+        return None
+
+    def dumps(self):
+        return None
+
+    def loads(self, state):
+        return None
+
+    def onDelete(self, vobj, args):
+        return True
+
+
+def _make_bound_object(doc, solid):
+    """Hidden Part::FeaturePython for *solid*, safe to assign to Job.Stock in the GUI."""
+    obj = doc.addObject("Part::FeaturePython", "ReliefBound")
+    obj.Label = "Relief toolpath bound"
+    obj.Proxy = _BoundProxy()
+    obj.Shape = solid
+    try:
+        if App.GuiUp and obj.ViewObject:
+            _BoundViewProvider(obj.ViewObject)
+    except Exception as e:
+        App.Console.PrintLog("FreeShapeoko: could not attach a view provider to the relief bound: %s\n" % e)
+    return obj
+
+
 def attach_relief_bound(job, op, tool):
     """For an inside-only relief, keep this 3D Surface / Waterline op inside the carved region.
 
@@ -1406,14 +1469,7 @@ def attach_relief_bound(job, op, tool):
     if solid is None:
         return None
     doc = job.Document
-    obj = doc.addObject("Part::Feature", "ReliefBound")
-    obj.Label = "Relief toolpath bound"
-    obj.Shape = solid
-    try:
-        if App.GuiUp and obj.ViewObject:
-            obj.ViewObject.Visibility = False
-    except Exception:
-        pass
+    obj = _make_bound_object(doc, solid)
     if BOUND_PROP not in op.PropertiesList:
         op.addProperty("App::PropertyString", BOUND_PROP, "Relief",
                        "Hidden solid that limits this 3D op to the carved region")

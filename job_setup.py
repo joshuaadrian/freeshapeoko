@@ -190,6 +190,13 @@ def is_usable_model(obj):
     if (getattr(obj, "Name", "") or "").startswith("ReliefBound"):
         return False  # hidden solid that limits a 3D relief toolpath; not a model
     try:
+        import relief
+        if relief.is_display(obj):
+            return False  # visible carved-region mesh; the CAM model is the hidden relief solid
+    except ImportError:
+        if (getattr(obj, "Name", "") or "").startswith("ReliefView"):
+            return False
+    try:
         import stock_grid
         if stock_grid.is_helper(obj):      # guide lines, stock grid and rulers are never models
             return False
