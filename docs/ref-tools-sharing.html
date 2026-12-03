@@ -12,6 +12,7 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="top">
   <a class="brand" href="index.html"><img src="assets/icons/FreeShapeoko.svg" alt="" width="32" height="32"><span>FreeShapeoko</span></a>
+  <a class="ver" href="changelog.html"><!--ver-->v0.5.0<!--/ver--></a>
   <input type="checkbox" id="navtoggle" class="navtoggle" aria-label="Toggle menu">
   <label for="navtoggle" class="burger" aria-hidden="true">Menu</label>
   <nav class="main" aria-label="Main">
@@ -22,6 +23,7 @@
 <a href="reference.html" aria-current="page">Reference</a>
 <a href="troubleshooting.html">Troubleshooting</a>
 <a href="contributing.html">Contributing</a>
+<a href="changelog.html">Changelog</a>
   </nav>
   <nav class="ext" aria-label="Project links">
     <a href="https://github.com/joshuaadrian/freeshapeoko">GitHub</a>
@@ -36,7 +38,7 @@
 
 <div class="tablewrap"><table class="cmds"><thead><tr><th></th><th>Command</th><th>What it does (its tooltip)</th></tr></thead><tbody><tr><td class="icocell"><img class="ico" src="assets/icons/Share.svg" alt="" width="28" height="28"></td><th scope="row">Tools &amp; Sharing...</th><td>Your own tools (added to the Carbide 3D library) and export / import of machine profiles, tools and post settings as one file</td></tr><tr><td class="icocell"><img class="ico" src="assets/icons/ToolWear.svg" alt="" width="28" height="28"></td><th scope="row">Tool Wear...</th><td>Cutting time per bit, life limits and warnings; reset after a bit change</td></tr></tbody></table></div>
 <h2>The Carbide 3D tool library</h2>
-<p>The wizards offer <strong>Carbide 3D's imperial bits</strong> with their geometry and recommended feeds and speeds: square end mills (#061, #102, #122, #201), ball end mills (#101, #111, #202, #202Z), V-bits (#321, #301, #301Z, #302), engraving bits (#501, #502) and specialty bits (#221 downcut, #222 upcut, #251 compression, #278 O-flute, #601 chamfer mill, #701 surfacing / fly cutter). Metric bits and tapered ball-nose bits are not included. Feeds come from the material and router chosen for the job.</p>
+<p>The wizards offer <strong>Carbide 3D's imperial bits</strong> with their geometry and recommended feeds and speeds: square end mills (#061, #112, #102, #122, #201), ball end mills (#101, #111, #202, #202Z), V-bits (#301 90&deg;, #302 60&deg;, #321 30&deg;, #301Z), engraving bits (#501 60&deg;, #502 40&deg;) and specialty bits (#221 downcut, #222 upcut, #251 compression, #278 O-flute, #601 chamfer mill, #701 surfacing / fly cutter) and two generic round-over bits (RO-125 1/8&quot; radius, RO-250 1/4&quot; radius). 23 bits in all. Metric bits and tapered ball-nose bits are not included. <strong>Unverified entries:</strong> #112 and #321 are typical specifications that have not been checked against Carbide 3D's catalogue, #301Z is stored as a 60&deg; V-bit while #301 is 90&deg;, and #122's description says 3/16" but its stored size is a 1/32" cutter. Check these bits' specifications before relying on them. Feeds come from the material and router chosen for the job.</p>
 <h2>Tools &amp; Sharing: your own bits</h2>
 <p>Add custom bits (type, diameter and so on); they appear next to the Carbide 3D library in every wizard. A bad row is reported when you save.</p>
 <h2>Sharing bundles</h2>
@@ -49,7 +51,7 @@
 </main>
 </div>
 <footer>
-  <p>FreeShapeoko is open source (LGPL-2.1-or-later).
+  <p><!--ver-->FreeShapeoko 0.5.0, released 2026-12-03.<!--/ver--> FreeShapeoko is open source (LGPL-2.1-or-later).
   <a href="https://github.com/joshuaadrian/freeshapeoko">Source</a>
   · <a href="https://github.com/joshuaadrian/freeshapeoko/issues">Issues</a>
   · <a href="https://joshuaadrian.github.io/freeshapeoko/">Docs</a>.

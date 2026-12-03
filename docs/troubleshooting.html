@@ -12,6 +12,7 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="top">
   <a class="brand" href="index.html"><img src="assets/icons/FreeShapeoko.svg" alt="" width="32" height="32"><span>FreeShapeoko</span></a>
+  <a class="ver" href="changelog.html"><!--ver-->v0.5.0<!--/ver--></a>
   <input type="checkbox" id="navtoggle" class="navtoggle" aria-label="Toggle menu">
   <label for="navtoggle" class="burger" aria-hidden="true">Menu</label>
   <nav class="main" aria-label="Main">
@@ -22,6 +23,7 @@
 <a href="reference.html">Reference</a>
 <a href="troubleshooting.html" aria-current="page">Troubleshooting</a>
 <a href="contributing.html">Contributing</a>
+<a href="changelog.html">Changelog</a>
   </nav>
   <nav class="ext" aria-label="Project links">
     <a href="https://github.com/joshuaadrian/freeshapeoko">GitHub</a>
@@ -78,12 +80,12 @@
 <h2>Shapeoko Control does not see the machine</h2>
 <p>Install <code>pyserial</code> into FreeCAD's Python (<code>pip --user</code>), plug in the USB cable, close Carbide Motion or any other sender (only one program can hold the serial port), and press refresh in the connection row.</p>
 <h2>Where are the logs?</h2>
-<p>In FreeCAD, <em>View &rarr; Panels &rarr; Report view</em>. Messages from the add-on start with <code>FreeShapeoko:</code>.</p>
+<p>In FreeCAD, <em>View &rarr; Panels &rarr; Report view</em>. Messages from the add-on start with <code>FreeShapeoko:</code>. When the workbench activates, the first line names the version that loaded (for example <code>FreeShapeoko 0.5.0 workbench activated</code>); include it when you report a problem.</p>
 
 </main>
 </div>
 <footer>
-  <p>FreeShapeoko is open source (LGPL-2.1-or-later).
+  <p><!--ver-->FreeShapeoko 0.5.0, released 2026-12-03.<!--/ver--> FreeShapeoko is open source (LGPL-2.1-or-later).
   <a href="https://github.com/joshuaadrian/freeshapeoko">Source</a>
   · <a href="https://github.com/joshuaadrian/freeshapeoko/issues">Issues</a>
   · <a href="https://joshuaadrian.github.io/freeshapeoko/">Docs</a>.

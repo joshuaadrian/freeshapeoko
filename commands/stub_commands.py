@@ -9,7 +9,7 @@ They currently show informational messages about upcoming functionality.
 
 import os
 import FreeCAD as App  # noqa: F401
-import FreeCADGui as Gui
+import FreeCADGui as Gui  # noqa: F401
 from PySide import QtGui
 
 
@@ -63,24 +63,6 @@ class StubCommand:
         Stub commands are always active to show the informational message.
         """
         return True
-
-
-class PocketWizardCommand(StubCommand):
-    """
-    Stub command for Pocket wizard.
-    """
-
-    def __init__(self):
-        super().__init__(
-            "Pocket Wizard",
-            "Simplified pocketing workflow using FreeCAD Path operations",
-            "• Select faces or sketches to pocket<br>"
-            "• Choose between clearing and contouring strategies<br>"
-            "• Auto-select appropriate tool from library<br>"
-            "• Configure depth, stepdown, and finishing passes<br>"
-            "• Generate optimized toolpaths with minimal user input",
-            "Pocket.svg",
-        )
 
 
 class ThreeDRoughWizardCommand(StubCommand):
@@ -144,6 +126,6 @@ class MachineControlCommand(StubCommand):
 # Register the stub commands. A name registered here must not be registered by a real module: FreeCAD keeps
 # the first registration, so a stub shadows the real command (V-Carve once opened "Coming Soon" this way;
 # tests/test_command_names.py guards it). V-Carve is implemented in commands/vcarve_wizard.py.
-Gui.addCommand("FreeShapeoko_PocketWizard", PocketWizardCommand())
+# Pocket is implemented in commands/pocket_wizard.py (FreeShapeoko_Pocket); its old stub was removed.
 # 3D Rough/Finish are implemented in commands/advanced_wizards.py
 # Machine Control is implemented in commands/machine_panel.py

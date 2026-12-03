@@ -37,6 +37,14 @@ class TestCommandNames(unittest.TestCase):
         for name in stubs:
             self.assertEqual(found[name], ["commands/stub_commands.py"], name)
 
+    def test_no_leftover_stub_registrations(self):
+        """Every stub was replaced by a real command; a registered "Coming Soon" stub is a leftover (the old
+        FreeShapeoko_PocketWizard sat in no menu, but still showed up in Tools > Customize)."""
+        found = registrations()
+        self.assertNotIn("FreeShapeoko_PocketWizard", found)
+        self.assertEqual(found["FreeShapeoko_Pocket"], ["commands/pocket_wizard.py"])
+        self.assertEqual([k for k, v in found.items() if "commands/stub_commands.py" in v], [])
+
     def test_scan_sees_commands(self):
         found = registrations()
         self.assertIn("FreeShapeoko_VCarveWizard", found)

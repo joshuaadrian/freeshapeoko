@@ -196,7 +196,11 @@ class FreeShapeokoWorkbench(Gui.Workbench):
         say = App.Console.PrintLog if bounce else App.Console.PrintMessage
         freeshapeoko_path.set_activation_state(True)
         self._is_activated = True
-        say("FreeShapeoko workbench activated\n")
+        try:
+            from freeshapeoko_version import __version__ as _fs_version
+        except Exception:
+            _fs_version = "?"
+        say("FreeShapeoko %s workbench activated\n" % _fs_version)
 
         # Apply toolbar visibility settings
         try:

@@ -64,3 +64,5 @@ footer{max-width:62rem;margin:30px auto;padding:20px;border-top:1px solid var(--
  h1{font-size:1.65rem}
  table.cmds th[scope=row]{white-space:normal}
 }
+.ver{font-size:.82rem;color:var(--muted);border:1px solid var(--line);border-radius:12px;padding:1px 9px;text-decoration:none}
+.ver:hover{color:var(--accent);border-color:var(--accent)}

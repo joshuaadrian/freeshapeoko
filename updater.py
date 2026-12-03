@@ -119,6 +119,37 @@ def package_version(path=None):
         return "?"
 
 
+def code_version():
+    """The version constant compiled into this copy (freeshapeoko_version.py); package.xml must match it."""
+    try:
+        from freeshapeoko_version import __version__
+        return __version__
+    except Exception:
+        return "?"
+
+
+def parse_version(text):
+    """'0.5.0' / 'v0.5.0' -> (0, 5, 0); None when it is not x.y.z."""
+    m = re.match(r"^\s*v?(\d+)\.(\d+)\.(\d+)", str(text or ""))
+    return tuple(int(g) for g in m.groups()) if m else None
+
+
+def is_newer_version(remote, local):
+    """True when version ``remote`` is higher than ``local`` (both x.y.z). False if either is unreadable."""
+    r, l_ = parse_version(remote), parse_version(local)
+    return bool(r and l_ and r > l_)
+
+
+def remote_version(path=None, ref=None):
+    """The <version> in package.xml on ``ref`` (default origin/main), read from git. None if unavailable."""
+    path = path or install_dir()
+    rc, out, _ = run_git(["show", "%s:package.xml" % (ref or MAIN_REF)], cwd=path)
+    if rc != 0:
+        return None
+    m = re.search(r"<version>\s*([^<\s]+)\s*</version>", out)
+    return m.group(1) if m else None
+
+
 def installed_commit(path=None):
     """Short commit of the installed files: from git, or from .installed_commit (zip installs)."""
     path = path or install_dir()
@@ -184,7 +215,10 @@ def check(path=None, fetch=True):
 
     is_git, git, branch, commit, subject, target (always origin/main), switch (not on main), behind, ahead,
     incoming [(short, subject)], dirty [lines], on_dev_branch (unique commits not on main),
-    can_update (safe to move to main: main already contains HEAD), version, requirements_changed (bool).
+    can_update (safe to move to main: main already contains HEAD), version, remote_version (the version in
+    package.xml on origin/main), version_newer (main's version is higher than this copy's), requirements_changed.
+    Updates are still decided by commits (a new commit on main is offered even when the version is unchanged);
+    the version is shown so you can see what you are getting.
     Raises UpdateError when git is missing or fetch fails (offline / authentication).
     """
     path = path or install_dir()
@@ -215,6 +249,8 @@ def check(path=None, fetch=True):
     log = _git_ok(["log", "--format=%h\t%s", "-n", "40", "HEAD..%s" % MAIN_REF], path) if info["behind"] else ""
     info["incoming"] = [tuple(l.split("\t", 1)) if "\t" in l else (l, "") for l in log.splitlines() if l]
     info["dirty"] = dirty_files(path)
+    info["remote_version"] = remote_version(path)
+    info["version_newer"] = is_newer_version(info["remote_version"], package_version(path))
     info["on_dev_branch"] = info["ahead"] > 0 and info["switch"]
     info["can_update"] = info["ahead"] == 0 and (info["behind"] > 0 or info["switch"])
     info["branches"] = [DEFAULT_BRANCH]

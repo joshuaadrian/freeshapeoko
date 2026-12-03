@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Release process - FreeShapeoko</title>
+<meta name="description" content="How a FreeShapeoko release is made: version bump, changelog, docs, tag and GitHub release.">
+<link rel="icon" href="assets/icons/FreeShapeoko.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="brand" href="index.html"><img src="assets/icons/FreeShapeoko.svg" alt="" width="32" height="32"><span>FreeShapeoko</span></a>
+  <a class="ver" href="changelog.html"><!--ver-->v0.5.0<!--/ver--></a>
+  <input type="checkbox" id="navtoggle" class="navtoggle" aria-label="Toggle menu">
+  <label for="navtoggle" class="burger" aria-hidden="true">Menu</label>
+  <nav class="main" aria-label="Main">
+<a href="index.html">Home</a>
+<a href="install.html">Install</a>
+<a href="updating.html">Updating</a>
+<a href="quick-start.html">Quick start</a>
+<a href="reference.html">Reference</a>
+<a href="troubleshooting.html">Troubleshooting</a>
+<a href="contributing.html" aria-current="page">Contributing</a>
+<a href="changelog.html">Changelog</a>
+  </nav>
+  <nav class="ext" aria-label="Project links">
+    <a href="https://github.com/joshuaadrian/freeshapeoko">GitHub</a>
+    <a href="https://github.com/joshuaadrian/freeshapeoko/issues">Issues</a>
+  </nav>
+</header>
+<div class="wrap ">
+
+<main id="main">
+<h1>Release process</h1>
+<p class="lead">How a FreeShapeoko release is made: bump the version, update the changelog and docs, merge, tag, publish.</p>
+
+<p>FreeShapeoko uses <a href="https://semver.org/">Semantic Versioning</a> (<code>MAJOR.MINOR.PATCH</code>). While the major version is <code>0</code> the add-on is in initial development: a <strong>minor</strong> release (0.5.0 &rarr; 0.6.0) adds features and may change behaviour, a <strong>patch</strong> release (0.5.0 &rarr; 0.5.1) only fixes bugs. <code>1.0.0</code> is reserved for the first release that has been verified on a real Shapeoko. The first tagged release is 0.5.0.</p>
+<p>The version is written in one place, <code>freeshapeoko_version.py</code>. Everything else is checked against it by <code>tests/test_version.py</code>: <code>package.xml</code> (<code>&lt;version&gt;</code> and <code>&lt;date&gt;</code>), the newest entry in <code>CHANGELOG.md</code>, the docs header and footer, and the README badge.</p>
+
+<h2>Day to day</h2>
+<p>Every pull request that changes what the add-on does adds a line under <strong>Unreleased</strong> in <code>CHANGELOG.md</code> (Added, Changed, Fixed, Removed or Security, with the PR number), and updates the docs it touches. The version number does not change in ordinary pull requests.</p>
+
+<h2>Making a release</h2>
+<ol class="steps">
+<li><strong>Branch</strong> from an up-to-date <code>main</code>, for example <code>release-0.6.0</code>.</li>
+<li><strong>Bump the version.</strong> Edit <code>freeshapeoko_version.py</code>: <code>__version__</code> and <code>RELEASE_DATE</code>. Edit <code>package.xml</code>: <code>&lt;version&gt;</code> and <code>&lt;date&gt;</code> to the same values.</li>
+<li><strong>Update the changelog.</strong> In <code>CHANGELOG.md</code> rename <em>Unreleased</em> content into a new <code>## [0.6.0] - YYYY-MM-DD</code> section (newest first), leave an empty <code>## [Unreleased]</code> above it, and update the two link lines at the bottom (<code>[Unreleased]</code> compares <code>v0.6.0...HEAD</code>; add <code>[0.6.0]</code> pointing at the release tag).</li>
+<li><strong>Update the docs.</strong> Check that the reference pages, README and ROADMAP describe this version. Run <code>python3 tools/stamp_docs_version.py</code>; it writes the version into every docs page and the README badge and rebuilds <code>docs/changelog.html</code> from <code>CHANGELOG.md</code>.</li>
+<li><strong>Verify.</strong> Run the plain tests, the FreeCAD tests, the offscreen GUI checks and flake8 (see <a href="contributing.html">Contributing</a>). <code>python3 tests/test_version.py</code> must pass.</li>
+<li><strong>Open a pull request</strong> to <code>main</code> titled "Release 0.6.0" and merge it.</li>
+<li><strong>Tag the merged commit.</strong> The tag must point at the commit on <code>main</code> that carries the new version:
+<pre><code>git fetch origin
+git tag -a v0.6.0 -m "FreeShapeoko 0.6.0" origin/main
+git push origin v0.6.0</code></pre></li>
+<li><strong>Create the GitHub release</strong> for tag <code>v0.6.0</code> (Releases &rarr; Draft a new release, or <code>gh release create v0.6.0 --title "FreeShapeoko 0.6.0" --notes-file notes.md</code>). Paste that version's changelog section as the notes. While the version is below 1.0.0, tick <em>Set as a pre-release</em>.</li>
+</ol>
+
+<h2>What users see</h2>
+<ul>
+<li>The Report view prints <code>FreeShapeoko 0.6.0 workbench activated</code> when the workbench opens, and <em>FreeShapeoko &rarr; About FreeShapeoko</em> shows the version, branch and commit.</li>
+<li>The update dialog shows the latest version on <code>main</code>. The updater follows <code>main</code> by commits, not by release, so users on a git checkout get changes as soon as they are merged; the tag marks the tested points.</li>
+</ul>
+<h2>Hot fixes</h2>
+<p>For a bug fix on the released version, merge the fix to <code>main</code>, then release it as a patch version (0.6.1) with the same steps.</p>
+
+</main>
+</div>
+<footer>
+  <p><!--ver-->FreeShapeoko 0.5.0, released 2026-12-03.<!--/ver--> FreeShapeoko is open source (LGPL-2.1-or-later).
+  <a href="https://github.com/joshuaadrian/freeshapeoko">Source</a>
+  · <a href="https://github.com/joshuaadrian/freeshapeoko/issues">Issues</a>
+  · <a href="https://joshuaadrian.github.io/freeshapeoko/">Docs</a>.
+  Screenshots on this site are taken from the add-on's own windows (offscreen render of the real dialogs on a demo job).</p>
+</footer>
+</body>
+</html>

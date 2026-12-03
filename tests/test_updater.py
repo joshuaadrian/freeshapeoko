@@ -289,6 +289,24 @@ class UpdaterTests(unittest.TestCase):
             updater.download_zip_update("main", plain, url="http://127.0.0.1:9/x.zip", backup_dir=os.path.join(self.r.root, "bk4"), timeout=3)
         self.assertIn("internet", str(cm.exception))
 
+    def test_version_compare_and_remote_version(self):
+        self.assertEqual(updater.parse_version("v0.5.0"), (0, 5, 0))
+        self.assertIsNone(updater.parse_version("abc"))
+        self.assertTrue(updater.is_newer_version("0.10.0", "0.9.5"))      # numeric, not string, order
+        self.assertFalse(updater.is_newer_version("0.5.0", "0.5.0"))
+        self.assertFalse(updater.is_newer_version("0.4.9", "0.5.0"))
+        self.assertFalse(updater.is_newer_version(None, "0.5.0"))
+        info = updater.check(self.r.install)
+        self.assertEqual(info["remote_version"], "0.1.0")
+        self.assertFalse(info["version_newer"])
+        fx.Repos.write(self.r.dev, "package.xml", fx.PACKAGE_XML % "0.2.0")
+        self.r.commit("bump version")
+        fx.git(self.r.dev, "push", "origin", "main")
+        info = updater.check(self.r.install)
+        self.assertEqual(info["remote_version"], "0.2.0")
+        self.assertTrue(info["version_newer"])
+        self.assertEqual(info["behind"], 1)      # the update itself is still decided by commits
+
     # -- version ---------------------------------------------------------------------------------------------
     def test_version_string_and_install_dir(self):
         v = updater.version_string(self.r.install)

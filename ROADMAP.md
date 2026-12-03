@@ -2,6 +2,12 @@
 
 This document outlines the planned features and development phases for FreeShapeoko, a FreeCAD workbench for enhanced Carbide 3D Shapeoko integration.
 
+> **Versioning.** The phase names below (v0.1.0 to v0.5.0) were the original plan. Everything through phase 5
+> that can be built without a real machine was finished before the first tagged release, so it all shipped
+> together as **0.5.0** ([CHANGELOG.md](CHANGELOG.md)). From here the project follows
+> [Semantic Versioning](https://semver.org/); 1.0.0 is reserved for the first release verified on a real
+> Shapeoko. Release steps: [docs/release-process.html](https://joshuaadrian.github.io/freeshapeoko/release-process.html).
+
 ## 🎯 Vision
 
 Bring the streamlined, Pro-level workflow of Carbide Create Pro to FreeCAD users, while leveraging FreeCAD's powerful parametric modeling and advanced CAM capabilities. All without forking FreeCAD.
@@ -22,9 +28,9 @@ The first release establishes the core infrastructure:
 - ✅ **Bounds checking** with automatic warnings
 - ✅ **Multiple saved profiles** per user
 - ✅ **Per-profile post-processor configuration**
-- ✅ Tool library with 20 Carbide 3D bits (including #111 1/16" ball nose)
+- ✅ Tool library with 21 Carbide 3D bits (including #111 1/16" ball nose) and two generic round-over bits
 - ✅ **"New Shapeoko Project" command** with guided workflows (2D/3D/V-carve)
-- ✅ "New Shapeoko Job" command with profile selection
+- ✅ "New Shapeoko Job" folded into "New Shapeoko Project" (add a job to the open document; `FreeShapeoko_NewJob` stays as an alias)
 - ✅ "Manage Machine Profiles" command
 - ✅ **Simplified workflow mode foundation** (task panel UI)
 - ✅ Unit tests for post-processor, machine profiles, and new project
@@ -464,7 +470,7 @@ Throughout all phases, FreeShapeoko development follows these principles:
 Want to help build the future of FreeShapeoko?
 
 ### High-Priority Needs
-1. **Testing**: Try v0.1.0 on your Shapeoko and report results
+1. **Testing**: Try the latest release on your Shapeoko and report results
 2. **Tool Library**: Verify and expand Carbide 3D tool specifications
 3. **Documentation**: Write tutorials, create example projects
 4. **Code Review**: Review post-processor and wizard code
@@ -494,12 +500,10 @@ How we'll measure FreeShapeoko's success:
 
 | Version | Target Date | Focus |
 |---------|------------|-------|
-| v0.1.0 | Dec 2026 | Foundation ✅ |
-| v0.2.0 | Q1 2027 | Enhanced post-processing |
-| v0.3.0 | Q2 2027 | Operation wizards |
-| v0.4.0 | Q3 2027 | 3D surfacing |
-| v0.5.0 | Q4 2027 | Machine control |
-| v1.0.0 | 2028 | Stable release |
+| v0.5.0 | Dec 2026 | First tagged release: phases 1 to 5 built and tested against FreeCAD 1.1.4 and a fake GRBL controller ✅ |
+| v0.5.x | as needed | Fixes, mostly from real-machine testing |
+| v0.6.0 and on | 2027 | New features (Carbide Create Pro parity extras and anything real-machine testing asks for) |
+| v1.0.0 | after real-machine verification | Stable release |
 
 **Note**: Dates are estimates and subject to change based on community feedback, development resources, and testing results.
 
