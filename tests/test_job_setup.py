@@ -135,6 +135,29 @@ class TestCreateShapeokoJob(unittest.TestCase):
                 self.doc, {"length": 0, "width": 80, "height": 19},
             )
 
+    def test_create_job_does_not_log_repair(self):
+        """A brand-new job must not go through the restore repair path."""
+        self.assertTrue(job_setup.install_restore_hooks())
+        messages = []
+        orig = App.Console.PrintMessage
+
+        def capture(s, *a):
+            messages.append(s if not a else (s % a if "%" in str(s) else s))
+            return orig(s, *a)
+
+        App.Console.PrintMessage = capture
+        try:
+            job = job_setup.create_shapeoko_job(
+                self.doc, {"length": 304.8, "width": 203.2, "height": 19.05},
+            )
+        finally:
+            App.Console.PrintMessage = orig
+        text = "".join(str(m) for m in messages)
+        self.assertIsNotNone(job)
+        self.assertTrue(job_setup.is_valid_stock(job.Stock))
+        self.assertIn("Created Shapeoko job", text)
+        self.assertNotIn("repaired job", text)
+
     def test_new_project_add_to_current_uses_sketch(self):
         sk = _rect_sketch(self.doc, "Part", 0, 0, 40, 20)
         self.doc.recompute()

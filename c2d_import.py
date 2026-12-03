@@ -84,11 +84,13 @@ def _make_job(doc, dims):
     from Path.Main import Job as PathJob
     from Path.Main import Stock as PathStock
     import feeds_speeds
+    import job_setup
     ph = doc.addObject("Part::Box", "StockPlaceholder")
     ph.Length, ph.Width, ph.Height = dims["length"], dims["width"], dims["height"]
     ph.Placement.Base = App.Vector(0, 0, -dims["height"])
     doc.recompute()
-    job = PathJob.Create("Job", [ph])
+    with job_setup.creating_job((dims["length"], dims["width"], dims["height"])):
+        job = PathJob.Create("Job", [ph])
     doc.removeObject(job.Stock.Name)
     job.Stock = PathStock.CreateBox(job, App.Vector(dims["length"], dims["width"], dims["height"]),
                                     App.Placement(App.Vector(0, 0, -dims["height"]), App.Rotation()))
