@@ -1419,3 +1419,71 @@ def create_3d_finish(job, tool, final_depth_mm=None, stepdown_mm=0.5, stepover_p
     op.ZStockToLeave = 0.0
     set_depths(op, 0.0, -abs(final), stepdown_mm)
     return finalize(job, op), rec
+
+
+# ---------------------------------------------------------------------------------------
+# Recipes: each create_* call is recorded on the operations it makes (without the geometry), so a toolpath
+# template (templates.py) can make the same toolpaths again on other shapes.
+# ---------------------------------------------------------------------------------------
+RECIPE_PROP = "FreeShapeokoRecipe"
+# name: (kind of the geometry argument after job: "objs" a list, "obj" one object, "area" a face feature, or
+# None when there is none)
+RECIPE_FUNCS = {
+    "create_adaptive_clearing": "area", "create_rest_pass": "area", "create_vcarve": "area",
+    "create_pocket": "objs", "create_rest_pocket": "objs", "create_profile": "objs",
+    "create_flat_bottom_vcarve": "objs", "create_chamfer": "objs", "create_texture": "objs",
+    "create_text_toolpath": "obj", "create_3d_rough": None, "create_3d_finish": None,
+}
+
+
+def recipe_ops(fn_name, result):
+    """The operations a create_* call made, from what it returned (create_rest_pocket also returns the
+    earlier toolpaths it builds on: those are not its own)."""
+    if fn_name == "create_rest_pocket" and isinstance(result, (list, tuple)):
+        result = result[:1]
+    return _recipe_ops(result)
+
+
+def _recipe_ops(result):
+    if hasattr(result, "ToolController") and hasattr(result, "Path"):
+        return [result]
+    if isinstance(result, (list, tuple)):
+        out = []
+        for r in result:
+            out += _recipe_ops(r)
+        return out
+    return []
+
+
+def _recorded(fn, geom):
+    import functools
+    import uuid
+
+    @functools.wraps(fn)
+    def wrapper(job, *args, **kwargs):
+        result = fn(job, *args, **kwargs)
+        try:
+            rest = list(args)
+            geometry = []
+            if geom is not None:
+                g = rest.pop(0) if rest else kwargs.get("source_objs") or kwargs.get("area_feat")
+                geometry = [o.Name for o in (g if isinstance(g, (list, tuple)) else [g])]
+            text = json.dumps({"id": uuid.uuid4().hex, "fn": fn.__name__, "geom": geom, "geometry": geometry,
+                               "args": rest, "kwargs": kwargs})
+        except (TypeError, ValueError, AttributeError):
+            return result                    # something not JSON-able: the op just has no recipe
+        for op in recipe_ops(fn.__name__, result):
+            try:
+                if RECIPE_PROP not in op.PropertiesList:
+                    op.addProperty("App::PropertyString", RECIPE_PROP, "FreeShapeoko",
+                                   "How this toolpath was made (used by toolpath templates)")
+                    op.setEditorMode(RECIPE_PROP, 2)
+                setattr(op, RECIPE_PROP, text)
+            except Exception:
+                pass
+        return result
+    return wrapper
+
+
+for _name, _geom in RECIPE_FUNCS.items():
+    globals()[_name] = _recorded(globals()[_name], _geom)

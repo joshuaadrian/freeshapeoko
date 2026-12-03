@@ -1,6 +1,6 @@
 """GUI-mode smoke check (run by hand, not part of run_tests).
 
-  FS_CASE=new|old|vcarve|vcarvewiz|wizards|relief|draw|dock|c2d|sim|update|cc2 [FS_ROOT=checkout] QT_QPA_PLATFORM=offscreen \\
+  FS_CASE=new|old|vcarve|vcarvewiz|wizards|templates|relief|draw|dock|c2d|sim|update|cc2 [FS_ROOT=checkout] QT_QPA_PLATFORM=offscreen \\
     /Applications/FreeCAD.app/Contents/MacOS/FreeCAD tests/gui_offscreen_check.py
 
 Results go to $FS_LOG (default /tmp/fsgui5.out) (offscreen GL cannot paint, so repaint/updateGui are stubbed).
@@ -310,6 +310,68 @@ try:
         P("VCW exceptions:", exceptions or "none")
         _dressup_ok(job, "VCW")
         P("VCWOK")
+    elif which == "templates":
+        import tempfile
+        import Part
+        import cam_ops
+        import commands
+        import templates
+        import commands.template_commands as tcm
+        from PySide import QtGui
+        from commands.new_project import NewProjectCommand
+        templates.TEMPLATES_DIR = tempfile.mkdtemp(prefix="fs_tpl_gui_")
+        for c in ("FreeShapeoko_SaveTemplate", "FreeShapeoko_ApplyTemplate"):
+            assert c in commands.get_menu_commands(), c
+        for cmd in (tcm.SaveTemplateCommand(), tcm.ApplyTemplateCommand()):
+            res = cmd.GetResources()
+            assert os.path.exists(res["Pixmap"]) and not QtGui.QIcon(res["Pixmap"]).isNull()
+        doc = App.newDocument("TplT"); App.setActiveDocument("TplT")
+        job = NewProjectCommand()._create_job_with_stock(doc, {"length": 200, "width": 120, "height": 19})
+
+        def square(name, a, b, x0=0):
+            f = doc.addObject("Part::Feature", name)
+            pts = [App.Vector(x0 + x, y, 0) for x, y in ((a, a), (b, a), (b, b), (a, b), (a, a))]
+            f.Shape = Part.Face(Part.makePolygon(pts))
+            return f
+        inner, outer = square("Inner", 20, 40), square("Outer", 10, 60)
+        doc.recompute()
+        cam_ops.create_pocket(job, [inner], cam_ops.find_tool("201"), 3.0, name="Pocket")
+        cam_ops.create_profile(job, [outer], cam_ops.find_tool("201"), 6.0, side="Outside", name="Cutout")
+        assert tcm.SaveTemplateCommand().IsActive()
+        seen = {}
+
+        def save_exec(self):
+            seen["ops"] = [self.ops.item(i).text() for i in range(self.ops.count())]
+            self.name.setText("Coaster")
+            return 1
+        tcm.SaveTemplateDialog.exec_ = save_exec
+        path = tcm.SaveTemplateCommand().Activated()
+        P("TPL saved", path, seen)
+        assert path and os.path.exists(path) and len(seen["ops"]) == 2
+        # a second design in the same job, mapped through the Apply dialog
+        a2, b2 = square("Inner2", 20, 40, 100), square("Outer2", 10, 60, 100)
+        doc.recompute()
+        n0 = len(job.Operations.Group)
+
+        def apply_exec(self):
+            seen["slots"] = self.map.rowCount()
+            seen["defaults"] = [self.map.cellWidget(i, 1).currentText() for i in range(self.map.rowCount())]
+            return 1
+        tcm.ApplyTemplateDialog.exec_ = apply_exec
+        import FreeCADGui as _G
+        _G.Selection.clearSelection()
+        _G.Selection.addSelection(a2)
+        _G.Selection.addSelection(b2)
+        made = tcm.ApplyTemplateCommand().Activated()
+        P("TPL applied", seen, [(o.Label, len(o.Path.Commands)) for o in made or []])
+        assert seen["slots"] == 2 and seen["defaults"] == ["Inner2", "Outer2"], seen
+        assert len(made) == 2 and len(job.Operations.Group) == n0 + 2
+        assert all(len(o.Path.Commands) > 5 for o in made)
+        xs = [c.Parameters["X"] for o in made for c in o.Path.Commands if c.Name == "G1" and "X" in c.Parameters]
+        assert xs and min(xs) > 80, min(xs)                                     # cut on the new shapes
+        exceptions = [l for l in open(LOGPATH) if "Traceback" in l]
+        assert not exceptions, exceptions
+        P("TPLOK")
     elif which == "relief":
         import Part
         import cam_ops
