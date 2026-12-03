@@ -59,7 +59,9 @@ freecadcmd run_integration_tests.py     # the slower end-to-end CAM tests</code>
 <p><code>tests/gui_offscreen_check.py</code> runs the add-on's real windows without a display. Pick a case with <code>FS_CASE</code> (see the docstring at the top of the file for the cases: <code>new</code>, <code>vcarvewiz</code>, <code>draw</code>, <code>sim</code>, <code>cc2</code> and more):</p>
 <pre><code>FS_CASE=cc2 FS_ROOT=$PWD QT_QPA_PLATFORM=offscreen \
   /Applications/FreeCAD.app/Contents/MacOS/FreeCAD tests/gui_offscreen_check.py</code></pre>
-<p>Results go to <code>$FS_LOG</code>. <code>tests/gui_icons_check.py</code> checks that every command's icon renders. The offscreen GL context cannot paint the 3D view.</p>
+<p>Results go to <code>$FS_LOG</code>. <code>tests/gui_icons_check.py</code> checks that every command's icon renders; its report goes to <code>$FS_ICONS_OUT</code> (default <code>/tmp/fs_icons</code>), so two checkouts can be checked at once. The offscreen GL context cannot paint the 3D view.</p>
+<p>Set <code>FREECAD_USER_HOME</code> to an empty folder for test runs so your real profiles, tools and preferences are never touched. <code>tests/manual_full_workflow.py</code> is a quick hand-run end-to-end check (job, contour, tool, G-code): <code>freecadcmd tests/manual_full_workflow.py</code>.</p>
+<p>Tests must not write into the checkout. A test that mocks FreeCAD should point <code>getUserConfigDir()</code> at a temporary folder (a bare <code>MagicMock</code> turns into a <code>MagicMock/</code> folder on disk; it is listed in <code>.gitignore</code> as a safety net).</p>
 <div class="warn"><p><strong>Never test against a real machine.</strong> Machine-control tests use <code>tests/fake_grbl.py</code>. Tests that would open Carbide Motion mock the opener.</p></div>
 <h2>Lint</h2>
 <p>CI runs flake8 strictly: any finding fails the job. The settings are in <code>.flake8</code> (120 characters; E402, E701, E702, E731 and E741 are ignored because the code's style depends on them). Run exactly what CI runs:</p>
@@ -73,8 +75,10 @@ flake8 . --count --show-source --statistics</code></pre>
 <li><strong>A command name must be registered once.</strong> FreeCAD keeps the first registration, so a placeholder with the same name hides the real command. <code>tests/test_command_names.py</code> checks this.</li>
 <li>Give it an icon in <code>Resources/icons</code> (shapes only, no text), a menu text and a tooltip, and add tests and a ROADMAP / README line.</li>
 </ul>
+<h2>Developer notes</h2>
+<p>Older working notes (bug-fix write-ups, the Phase 2 summary and FreeCAD 1.1 API notes) are kept in <a href="https://github.com/joshuaadrian/freeshapeoko/tree/main/docs/dev"><code>docs/dev/</code></a> for reference. They describe the code as it was then; this site is the current documentation.</p>
 <h2>This documentation</h2>
-<p>The site is plain HTML and CSS in <code>/docs</code> (with <code>.nojekyll</code>). Screenshots are made by <code>tests/gui_docs_shots.py</code> from the add-on's real windows. Edit the HTML directly and check that links are relative, so the pages work under <code>/freeshapeoko/</code>.</p>
+<p>The site is plain HTML and CSS in <code>/docs</code> (with <code>.nojekyll</code>). Screenshots are made by <code>tests/gui_docs_shots.py</code> from the add-on's real windows. Edit the HTML directly and check that links are relative, so the pages work under <code>/freeshapeoko/</code>. Every change, feature or fix updates these pages (and their screenshots where a window changed), the README and the site navigation in the same pull request.</p>
 
 </main>
 </div>

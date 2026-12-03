@@ -379,8 +379,11 @@ FreeShapeoko/
 │   └── tools/                  # Tool library
 │       ├── carbide3d_tools.json
 │       └── import_tools.py
-├── tests/                      # Unit tests
+├── docs/                       # The documentation website (GitHub Pages)
+│   └── dev/                    # Historical developer notes (not part of the site)
+├── tests/                      # Unit tests, offscreen GUI checks, manual scripts
 │   ├── test_post_processor.py
+│   ├── manual_full_workflow.py # Manual end-to-end check (freecadcmd)
 │   └── fixtures/
 │       └── sample_output.nc
 └── .github/
