@@ -105,7 +105,6 @@ def get_toolbar_commands():
     return [
         "FreeShapeoko_Workflow",
         "FreeShapeoko_NewProject",
-        "FreeShapeoko_NewJob",
         "Separator",
         "FreeShapeoko_ImportArtwork",
         "FreeShapeoko_ImportC2D",
@@ -150,7 +149,6 @@ def get_menu_commands():
     return [
         "FreeShapeoko_Workflow",
         "FreeShapeoko_NewProject",
-        "FreeShapeoko_NewJob",
         "FreeShapeoko_ManageProfiles",
         "FreeShapeoko_ShareSettings",
         "FreeShapeoko_ToolWear",

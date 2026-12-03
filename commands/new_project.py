@@ -7,6 +7,8 @@ Creates a new Shapeoko project with common starting points:
 - V-Carve/Sign Project (text/vector engraving)
 
 Each creates a document with stock from the active machine profile.
+You can also add a Shapeoko job to the currently open document, using the
+selected objects (or every usable shape if nothing is selected).
 """
 
 # SPDX-License-Identifier: LGPL-2.1-or-later
@@ -24,6 +26,7 @@ sys.path.insert(0, freeshapeoko_path.mod_path())
 from machine_profiles import get_profile_manager
 from units_manager import get_units_manager
 import feeds_speeds
+import job_setup
 
 
 class NewProjectCommand:
@@ -41,7 +44,7 @@ class NewProjectCommand:
         return {
             "Pixmap": icon_path,
             "MenuText": "New Shapeoko Project",
-            "ToolTip": "Create a new Shapeoko project (2D carving, 3D carving, or V-carve)",
+            "ToolTip": "Create a new Shapeoko project, or add a job to the current document",
         }
 
     def Activated(self):
@@ -52,29 +55,55 @@ class NewProjectCommand:
             stock_dims = dialog.get_stock_dimensions()
             if project_type and stock_dims:
                 material_id, router_id = dialog.get_material_router()
-                self.create_project(project_type, stock_dims, material_id, router_id)
+                self.create_project(
+                    project_type, stock_dims, material_id, router_id,
+                    add_to_current=dialog.get_add_to_current(),
+                    profile=dialog.get_selected_profile(),
+                )
 
     def IsActive(self):
         """Return True if the command should be active."""
         return True  # Always active, creates new document if needed
 
-    def create_project(self, project_type, stock_dims, material_id=None, router_id=None):
+    def create_project(self, project_type, stock_dims, material_id=None, router_id=None,
+                       add_to_current=False, profile=None):
         """
-        Create a new project with the specified type and stock dimensions.
+        Create a Shapeoko project with the specified type and stock dimensions.
 
         Args:
             project_type: "2d_carving", "3d_carving", or "vcarve"
             stock_dims: dict with "length", "width", "height" in mm
+            add_to_current: if True, add a job to the open document (selected
+                objects become the models) instead of creating a new document
+            profile: machine profile to make active and use for the job
         """
         try:
-            # Create new document
+            if profile is not None:
+                get_profile_manager().set_active_profile(profile.name)
+
+            if add_to_current and App.ActiveDocument:
+                doc = App.ActiveDocument
+                models = job_setup.job_models_from_document(doc)
+                self._create_job_with_stock(
+                    doc, stock_dims, material_id, router_id, models=models, profile=profile,
+                )
+                doc.recompute()
+                try:
+                    Gui.SendMsgToActiveView("ViewFit")
+                except Exception:
+                    pass
+                App.Console.PrintMessage(
+                    "Added a Shapeoko job to '%s'\n" % doc.Name
+                )
+                return
+
             doc_name = self._get_project_doc_name(project_type)
             doc = App.newDocument(doc_name)
 
-            # Create the job with stock
-            self._create_job_with_stock(doc, stock_dims, material_id, router_id)
+            self._create_job_with_stock(
+                doc, stock_dims, material_id, router_id, profile=profile,
+            )
 
-            # Open the appropriate next step based on project type
             if project_type == "2d_carving":
                 self._open_2d_workflow(doc)
             elif project_type == "3d_carving":
@@ -83,17 +112,21 @@ class NewProjectCommand:
                 self._open_vcarve_workflow(doc)
 
             doc.recompute()
-            Gui.SendMsgToActiveView("ViewFit")
+            try:
+                Gui.SendMsgToActiveView("ViewFit")
+            except Exception:
+                pass
 
-            App.Console.PrintMessage(f"Created new {project_type.replace('_', ' ')} project\n")
-            App.Console.PrintMessage(f"Stock: {stock_dims['length']}×{stock_dims['width']}×{stock_dims['height']} mm\n")
+            App.Console.PrintMessage(
+                "Created new %s project\n" % project_type.replace("_", " ")
+            )
 
         except Exception as e:
-            App.Console.PrintError(f"Error creating project: {str(e)}\n")
+            job_setup.log_exception("Error creating project", e)
             QtGui.QMessageBox.critical(
                 None,
                 "Error",
-                f"Could not create project:\n{str(e)}",
+                "Could not create project:\n%s" % e,
             )
 
     def _get_project_doc_name(self, project_type):
@@ -105,194 +138,16 @@ class NewProjectCommand:
         }
         return names.get(project_type, "Shapeoko_Project")
 
-    def _create_job_with_stock(self, doc, stock_dims, material_id=None, router_id=None):
-        """Create a Path Job with the specified stock dimensions."""
-        material_id = material_id or feeds_speeds.default_material()
-        router_id = router_id or feeds_speeds.default_router()
+    def _create_job_with_stock(self, doc, stock_dims, material_id=None, router_id=None,
+                               models=None, profile=None):
+        """Create a Path Job with validated stock. See job_setup.create_shapeoko_job."""
         try:
-            import Part  # noqa: F401
-            import Path
-
-            # Import PathJob - FreeCAD 1.x vs 0.21 compatibility
-            try:
-                # FreeCAD 1.x (restructured CAM module)
-                from Path.Main import Job as PathJob
-            except (ImportError, AttributeError):
-                # FreeCAD 0.21 (old structure)
-                import PathScripts.PathJob as PathJob
-
-            # Get active profile
-            profile_manager = get_profile_manager()
-            profile = profile_manager.get_active_profile()
-
-            # Create a placeholder box as the base model (required for FreeCAD 1.1 job creation)
-            # FreeCAD 1.1 Path Job requires at least one model in the base list
-            # Z ZERO CONVENTION: Stock top at Z=0 (like Carbide Create/Motion)
-            # Stock spans from -thickness to 0, lower-left corner at (0, 0, -thickness)
-            placeholder = doc.addObject("Part::Box", "StockPlaceholder")
-            placeholder.Length = stock_dims["length"]
-            placeholder.Width = stock_dims["width"]
-            placeholder.Height = stock_dims["height"]
-            # Place model so its top is at Z=0
-            placeholder.Placement.Base = App.Vector(0, 0, -stock_dims["height"])
-
-            # Hide the placeholder (user will create their own design)
-            if hasattr(placeholder, "ViewObject") and placeholder.ViewObject:
-                placeholder.ViewObject.Visibility = False
-
-            placeholder.Label = "Stock Placeholder (hidden)"
-            doc.recompute()
-
-            # Create the job with the placeholder as base
-            # FreeCAD 1.x: PathJob.Create(name, [base_objects])
-            # FreeCAD 0.21: PathJob.Create(name, objects_list)
-            # Job.Create automatically creates a default stock with 1mm extents
-            job = PathJob.Create("Job", [placeholder])
-            # Non-GUI Create leaves the Job without its CAM view provider: editing any op then fails
-            try:
-                from commands.op_view import attach_job_view_provider
-                attach_job_view_provider(job)
-            except Exception as e:
-                App.Console.PrintLog(f"Could not attach job view provider: {e}\n")
-
-            # Remove the default stock and create explicit stock with correct dimensions
-            # Stock dimensions are already in mm (internal FreeCAD units)
-            try:
-                # Try FreeCAD 1.x method: CreateBox for explicit dimensions
-                from Path.Main import Stock as PathStock
-
-                # Remove default stock created by Job.Create
-                if job.Stock:
-                    doc.removeObject(job.Stock.Name)
-
-                # Create new box stock with exact dimensions
-                # CreateBox takes extent vector (length, width, height) and placement
-                # Z ZERO CONVENTION: Stock top at Z=0, lower-left at (0, 0, -thickness)
-                extent = App.Vector(stock_dims["length"], stock_dims["width"], stock_dims["height"])
-                placement = App.Placement(App.Vector(0, 0, -stock_dims["height"]), App.Rotation())
-                job.Stock = PathStock.CreateBox(job, extent, placement)
-
-            except (ImportError, AttributeError):
-                # Fall back to FreeCAD 0.21 method
-                if job.Stock:
-                    doc.removeObject(job.Stock.Name)
-
-                job.Stock = Path.Stock.Create(job)
-                job.Stock.Length = stock_dims["length"]
-                job.Stock.Width = stock_dims["width"]
-                job.Stock.Height = stock_dims["height"]
-
-            # Remove default 5mm Endmill TC and create a 1/4" (6.35mm) TC
-            # Job.Create adds a default TC, but with 2+ TCs headless op creation crashes
-            # due to PathUtils.findToolController bug in FreeCAD 1.1.3 and 1.1.4
-            try:
-                from Path.Tool import Controller as PathToolController
-
-                # Remove all default TCs
-                for tc in list(job.Tools.Group):
-                    job.Tools.Group = [t for t in job.Tools.Group if t != tc]
-                    doc.removeObject(tc.Name)
-
-                # Create a single default TC with sensible values and proper tool diameter
-                # Use 1/4" (6.35mm) endmill - most common starter bit
-                # FreeCAD 1.1 creates a default 5mm tool, we need to set diameter properly
-                default_tc = PathToolController.Create(
-                    name="TC: 1/4\" Endmill",
-                    tool=None,
-                    toolNumber=1
-                )
-                # Defaults for the 1/4" #201 from the chosen material + router
-                rec = feeds_speeds.recommend(material_id, router_id, "201")
-                default_tc.SpindleSpeed = rec["rpm"]
-                default_tc.HorizFeed = rec["feed_mm_min"]
-                default_tc.VertFeed = rec["plunge_mm_min"]
-
-                # Set tool diameter properly - critical for path compensation
-                if hasattr(default_tc, "Tool") and default_tc.Tool:
-                    # Set diameter on the ToolBit
-                    if hasattr(default_tc.Tool, "Diameter"):
-                        default_tc.Tool.Diameter = 6.35  # 1/4" = 6.35mm
-                    # Also try setting on Shape parameter if it exists
-                    if hasattr(default_tc.Tool, "ShapeName") and default_tc.Tool.ShapeName:
-                        try:
-                            # Set parameters dict if available
-                            if hasattr(default_tc.Tool, "Parameter"):
-                                params = default_tc.Tool.Parameter
-                                if hasattr(params, "__setitem__"):
-                                    params["Diameter"] = 6.35
-                        except Exception:
-                            pass
-
-                job.Tools.Group = [default_tc]
-                App.Console.PrintLog(f"Created default tool controller: {default_tc.Label}\n")
-
-            except Exception as e:
-                App.Console.PrintWarning(f"Could not create default tool controller: {e}\n")
-
-            # Configure the FreeShapeoko post-processor
-            # Check if post-processor is available in FreeCAD's enumeration
-            available_posts = []
-            try:
-                # Try to get available post-processors
-                if hasattr(job, "getEnumerationsOfProperty"):
-                    available_posts = job.getEnumerationsOfProperty("PostProcessor")
-                else:
-                    # Fallback: try Path.Preferences
-                    try:
-                        from Path.Preferences import allAvailablePostProcessors
-                        available_posts = allAvailablePostProcessors()
-                    except (ImportError, AttributeError):
-                        pass
-            except Exception:
-                pass
-
-            # Get units from units manager
-            units_manager = get_units_manager()
-            units_arg = units_manager.get_post_processor_arg()
-
-            # Set post-processor if available
-            post_processor_name = "freeshapeoko_grbl"
-            if post_processor_name in available_posts:
-                job.PostProcessor = post_processor_name
-                App.Console.PrintLog(f"Set post-processor: {post_processor_name}\n")
-            else:
-                # Post-processor not found, log warning but continue
-                App.Console.PrintWarning(
-                    f"FreeShapeoko post-processor '{post_processor_name}' not found in enumeration.\n"
-                    f"Available: {', '.join(available_posts[:5])}{'...' if len(available_posts) > 5 else ''}\n"
-                    "Job created without custom post-processor. You can set it manually.\n"
-                )
-
-            # Set post-processor arguments and output file regardless
-            # Use profile's post-processor args or defaults, plus units
-            if profile:
-                base_args = profile.post_processor_args or "--precision=4 --safe-z=10"
-                # Remove any existing --imperial or --metric flags
-                base_args = " ".join([arg for arg in base_args.split()
-                                     if arg not in ["--imperial", "--metric"]])
-                job.PostProcessorArgs = f"{base_args} {units_arg}"
-                job.Label = f"Job ({profile.name})"
-            else:
-                if units_arg == "--imperial":
-                    job.PostProcessorArgs = "--precision=4 --safe-z=0.4 --imperial"
-                else:
-                    job.PostProcessorArgs = "--precision=4 --safe-z=10 --metric"
-
-            job.PostProcessorOutputFile = os.path.join(
-                os.path.expanduser("~"), f"{doc.Name}.nc"
+            return job_setup.create_shapeoko_job(
+                doc, stock_dims, models=models, profile=profile,
+                material_id=material_id, router_id=router_id,
             )
-
-            # Remember material + router on the job so wizards can read them
-            try:
-                feeds_speeds.set_job_choice(job, material_id, router_id)
-                feeds_speeds.apply_stock_color(job, material_id)
-            except Exception as e:
-                App.Console.PrintWarning(f"Could not store material/router on job: {e}\n")
-
-            return job
-
         except Exception as e:
-            App.Console.PrintError(f"Error creating job: {str(e)}\n")
+            job_setup.log_exception("Error creating Shapeoko job", e)
             raise
 
     def _open_2d_workflow(self, doc):
@@ -369,10 +224,44 @@ class NewProjectDialog(QtGui.QDialog):
         layout.addWidget(header)
 
         intro = QtGui.QLabel(
-            "Choose a project type to get started with the right workflow:"
+            "Choose a project type to get started with the right workflow. "
+            "You can also add a job to the document you already have open."
         )
         intro.setWordWrap(True)
         layout.addWidget(intro)
+
+        dest_group = QtGui.QGroupBox("Document")
+        dest_layout = QtGui.QVBoxLayout()
+        self.radio_new_doc = QtGui.QRadioButton("New document")
+        self.radio_current = QtGui.QRadioButton(
+            "Add a job to the current document (uses the selected objects)"
+        )
+        has_doc = App.ActiveDocument is not None
+        self.radio_current.setEnabled(has_doc)
+        self.radio_new_doc.setChecked(True)
+        if has_doc:
+            nsel = 0
+            try:
+                nsel = len(job_setup.selected_objects())
+            except Exception:
+                nsel = 0
+            if nsel:
+                hint = "Selection: %d object%s will be used as the job models." % (
+                    nsel, "" if nsel == 1 else "s")
+            else:
+                hint = ("Nothing is selected: usable shapes already in the document "
+                        "will be used, or a stock placeholder if the document is empty.")
+            dest_hint = QtGui.QLabel(hint)
+            dest_hint.setWordWrap(True)
+            dest_hint.setStyleSheet("QLabel { color: #666; font-size: 11px; }")
+        else:
+            dest_hint = QtGui.QLabel("No document is open, so a new one will be created.")
+            dest_hint.setStyleSheet("QLabel { color: #666; font-size: 11px; }")
+        dest_layout.addWidget(self.radio_new_doc)
+        dest_layout.addWidget(self.radio_current)
+        dest_layout.addWidget(dest_hint)
+        dest_group.setLayout(dest_layout)
+        layout.addWidget(dest_group)
 
         # Project type selection
         type_group = QtGui.QGroupBox("Project Type")
@@ -539,15 +428,26 @@ class NewProjectDialog(QtGui.QDialog):
         stock_group.setLayout(stock_layout)
         layout.addWidget(stock_group)
 
-        # Machine info
+        # Machine profile (what New Shapeoko Job used to ask for)
+        profile_row = QtGui.QHBoxLayout()
+        profile_row.addWidget(QtGui.QLabel("Machine profile:"))
+        self.profile_combo = QtGui.QComboBox()
+        active_name = self.profile_manager.active_profile_name
+        for name in self.profile_manager.list_profiles():
+            if name == active_name:
+                self.profile_combo.addItem("★ " + name, name)
+            else:
+                self.profile_combo.addItem(name, name)
+        for i in range(self.profile_combo.count()):
+            if self.profile_combo.itemData(i) == active_name:
+                self.profile_combo.setCurrentIndex(i)
+                break
+        self.profile_combo.setToolTip(
+            "Work area and post-processor for this job. Manage profiles from the FreeShapeoko menu."
+        )
+        profile_row.addWidget(self.profile_combo, 1)
+        layout.addLayout(profile_row)
         if profile:
-            machine_info = QtGui.QLabel(
-                f"<i>Using profile: <b>{profile.name}</b> "
-                f"(work area: {profile.work_area_x}×{profile.work_area_y}×{profile.work_area_z} mm)</i>"
-            )
-            machine_info.setWordWrap(True)
-            machine_info.setStyleSheet("QLabel { color: #666; font-size: 10px; }")
-            layout.addWidget(machine_info)
             import accessories
             acc = accessories.load()
             acc_row = QtGui.QHBoxLayout()
@@ -680,6 +580,21 @@ class NewProjectDialog(QtGui.QDialog):
         feeds_speeds.save_last_choice(material_id, router_id)
         return material_id, router_id
 
+    def get_add_to_current(self):
+        """True when the user chose to add a job to the open document."""
+        return bool(self.radio_current.isEnabled() and self.radio_current.isChecked())
+
+    def get_selected_profile(self):
+        """The machine profile chosen in the dialog, or the active one."""
+        name = None
+        if hasattr(self, "profile_combo"):
+            name = self.profile_combo.currentData()
+        if name:
+            profile = self.profile_manager.get_profile(name)
+            if profile:
+                return profile
+        return self.profile_manager.get_active_profile()
+
     def get_project_type(self):
         """Return the selected project type."""
         if self.radio_2d.isChecked():
@@ -692,11 +607,12 @@ class NewProjectDialog(QtGui.QDialog):
 
     def get_stock_dimensions(self):
         """Return the stock dimensions as a dict in mm (internal units)."""
-        dims = {
-            "length": self.units_manager.display_to_mm(self.length_spin.value()),
-            "width": self.units_manager.display_to_mm(self.width_spin.value()),
-            "height": self.units_manager.display_to_mm(self.height_spin.value()),
-        }
+        length, width, height = job_setup.validate_stock_dims(
+            self.units_manager.display_to_mm(self.length_spin.value()),
+            self.units_manager.display_to_mm(self.width_spin.value()),
+            self.units_manager.display_to_mm(self.height_spin.value()),
+        )
+        dims = {"length": length, "width": width, "height": height}
 
         # Save as last used
         self.profile_manager.save_last_stock_dimensions(dims)
@@ -707,5 +623,25 @@ class NewProjectDialog(QtGui.QDialog):
         return dims
 
 
-# Register the command
-Gui.addCommand("FreeShapeoko_NewProject", NewProjectCommand())
+class NewJobAliasCommand:
+    """Kept so saved toolbars and macros that call FreeShapeoko_NewJob still work."""
+
+    def GetResources(self):
+        resources = NewProjectCommand().GetResources()
+        resources["MenuText"] = "New Shapeoko Project"
+        resources["ToolTip"] = (
+            "Opens New Shapeoko Project (this command is an alias for FreeShapeoko_NewProject)"
+        )
+        return resources
+
+    def Activated(self):
+        Gui.runCommand("FreeShapeoko_NewProject")
+
+    def IsActive(self):
+        return True
+
+
+# Register the commands (FreeCADCmd has no addCommand)
+if hasattr(Gui, "addCommand"):
+    Gui.addCommand("FreeShapeoko_NewProject", NewProjectCommand())
+    Gui.addCommand("FreeShapeoko_NewJob", NewJobAliasCommand())

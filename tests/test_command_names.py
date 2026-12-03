@@ -42,6 +42,8 @@ class TestCommandNames(unittest.TestCase):
         self.assertIn("FreeShapeoko_VCarveWizard", found)
         self.assertEqual(found["FreeShapeoko_VCarveWizard"], ["commands/vcarve_wizard.py"])
         self.assertGreater(len(found), 30)
+        self.assertEqual(found["FreeShapeoko_NewJob"], ["commands/new_project.py"])
+        self.assertEqual(found["FreeShapeoko_NewProject"], ["commands/new_project.py"])
 
 
 if __name__ == "__main__":
