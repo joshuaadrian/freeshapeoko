@@ -711,7 +711,7 @@ try:
         for n, c in dt.DRAW_COMMANDS + dt.EDIT_COMMANDS + art.SNAP_COMMANDS + art.ARRANGE_COMMANDS:
             r = c.GetResources()
             assert os.path.exists(r["Pixmap"]) and r["MenuText"], n
-        assert set(commands.get_draw_commands() + commands.get_edit_commands()) - {"Separator", "FreeShapeoko_AddText", "FreeShapeoko_TextOnPath", "FreeShapeoko_Select"} == set(names)
+        assert set(commands.get_draw_commands() + commands.get_edit_commands()) - {"Separator", "FreeShapeoko_AddText", "FreeShapeoko_TextOnPath", "FreeShapeoko_Select", "FreeShapeoko_Nest"} == set(names)
         assert commands.get_draw_commands()[0] == "FreeShapeoko_Select", commands.get_draw_commands()[:2]
         assert "FreeShapeoko_Select" in Gui.listCommands()
         P("DRAW commands registered:", len(names))

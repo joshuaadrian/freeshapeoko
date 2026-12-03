@@ -155,6 +155,32 @@ def run(P, LOGPATH):
     P("CC2 setup sheet:", len(res[1]["ops"]), "ops", len(res[1]["changes"]), "bits", os.path.getsize(resp[0]), "pdf bytes")
     P("CC2 setup sheet OK")
 
+    # ---- Nesting
+    _cmd_icon_ok("FreeShapeoko_Nest", P)
+    import commands.nest_tool as nt
+    import nesting
+    nparts = []
+    for i in range(3):
+        o = doc.addObject("Part::Feature", "NestPart%d" % i)
+        o.Shape = Part.Face(Part.makePolygon([App.Vector(0, 0, 0), App.Vector(30, 0, 0), App.Vector(30, 20, 0),
+                                              App.Vector(0, 20, 0), App.Vector(0, 0, 0)]))
+        nparts.append(o)
+    doc.recompute()
+
+    def answer_nest(self):
+        self.fields["spacing"][1].setValue(self.um.mm_to_display(5.0))
+        self.fields["margin"][1].setValue(self.um.mm_to_display(5.0))
+        return 1
+    aw.WizardDialog.exec_ = answer_nest
+    outn = nt.NestCommand().run(job, nparts)
+    P("CC2 nest:", len(outn["placed"]), "placed", len(outn["unplaced"]), "unplaced")
+    assert len(outn["placed"]) == 3 and not outn["unplaced"]
+    assert nesting.overlaps(nparts, spacing=4.95) == [], "nested parts keep the gap"
+    for o in nparts:
+        doc.removeObject(o.Name)
+    doc.recompute()
+    P("CC2 nest OK")
+
     aw.WizardDialog.exec_ = orig_exec
     exceptions = [l for l in open(LOGPATH) if "Traceback" in l]
     assert not exceptions, exceptions
