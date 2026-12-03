@@ -161,7 +161,7 @@ class Bit:
     """Cutting profile: height of the bit's surface above its tip at radius r."""
 
     def __init__(self, kind="EndMill", diameter=6.35, angle=90.0, tip_diameter=0.0,
-                 flute_length=None, shank_diameter=None, name=""):
+                 flute_length=None, shank_diameter=None, name="", corner_radius=0.0):
         self.kind = kind
         self.name = name
         self.flute_length = float(flute_length) if flute_length else None     # cutting edge height, mm
@@ -169,6 +169,8 @@ class Bit:
         self.radius = max(float(diameter) / 2.0, 0.05)
         self.angle = float(angle or 90.0)
         self.tip_radius = max(float(tip_diameter or 0.0) / 2.0, 0.0)
+        # round-over bit: concave quarter circle of this radius from the tip edge out (and up)
+        self.corner_radius = max(float(corner_radius or 0.0), 0.0)
 
     def height(self, r):
         r = np.asarray(r, dtype=float)
@@ -178,6 +180,10 @@ class Bit:
         if self.kind in ("VBit", "Chamfer"):
             t = math.tan(math.radians(self.angle) / 2.0)
             return np.maximum(r - self.tip_radius, 0.0) / max(t, 1e-3)
+        if self.kind == "RoundOver" and self.corner_radius > 0:
+            rr = self.corner_radius
+            u = np.clip(self.tip_radius + rr - r, 0.0, rr)          # distance in from the flank arc's centre
+            return np.where(r <= self.tip_radius, 0.0, np.sqrt(np.maximum(rr * rr - u * u, 0.0)))
         return np.zeros_like(r)
 
     @classmethod
@@ -187,7 +193,7 @@ class Bit:
             g = tool.get("geometry", {})
             return cls(tool.get("type", "EndMill"), g.get("diameter", 6.35), g.get("angle", 90),
                        g.get("tip_diameter", 0.0), g.get("cutting_edge_height"), g.get("shank_diameter"),
-                       tool.get("name", ""))
+                       tool.get("name", ""), g.get("radius", 0.0) if tool.get("type") == "RoundOver" else 0.0)
         return cls()
 
 

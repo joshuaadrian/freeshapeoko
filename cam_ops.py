@@ -761,19 +761,58 @@ def create_flat_bottom_vcarve(job, source_objs, vbit, flat_tool, max_depth_mm, s
     return vop, pocket, area
 
 
-def chamfer_gcode(faces, vbit, width_mm, side, stepdown_mm, top_z, clearance_z, safe_z, hfeed, vfeed):
+ROUNDOVER_TYPES = ("RoundOver",)
+
+
+def roundover_limits(bit):
+    """(radius, tip radius) of a round-over bit (geometry: radius, tip_diameter)."""
+    g = bit.get("geometry", {})
+    radius = float(g.get("radius") or 0.0)
+    if radius <= 0:
+        radius = max(0.1, (float(g.get("diameter", 6.35)) - float(g.get("tip_diameter", 0.0))) / 2.0)
+    return radius, float(g.get("tip_diameter", 0.0)) / 2.0
+
+
+def chamfer_size(bit, size_mm, by="width"):
+    """Depth, top width and tip offset for an edge toolpath.
+
+    V-bit / chamfer mill: the cone leaves a straight bevel, depth = width / tan(half angle).
+    Round-over bit: the concave quarter-circle flank (radius R) leaves a rounded edge. With the tip at depth d
+    and the tip edge on the outline, the cut is R - sqrt(R^2 - d^2) wide on the top; d = R gives the full radius.
+    by: "width" (size is the width on the top surface) or "depth" (size is how deep the tip goes).
+    Returns (depth, width, tip_offset, capped)."""
+    size = abs(float(size_mm))
+    if by not in ("width", "depth"):
+        raise ValueError("by must be width or depth")
+    if bit.get("type") in ROUNDOVER_TYPES:
+        radius, tip_r = roundover_limits(bit)
+        capped = size > radius + 1e-9
+        s = min(size, radius)
+        if by == "width":
+            depth = math.sqrt(max(radius * radius - (radius - s) ** 2, 0.0))
+        else:
+            depth = s
+        width = radius - math.sqrt(max(radius * radius - depth * depth, 0.0))
+        return depth, width, tip_r, capped
+    tan_a, tip_r, reach = vbit_limits(bit)
+    depth = size / max(tan_a, 1e-3) if by == "width" else size
+    capped = depth > reach + 1e-9
+    depth = min(depth, reach)
+    return depth, depth * tan_a, tip_r, capped
+
+
+def chamfer_gcode(faces, vbit, width_mm, side, stepdown_mm, top_z, clearance_z, safe_z, hfeed, vfeed, by="width"):
     """Chamfer the top edges of closed shapes with a V-bit or chamfer mill (Carbide Create Pro's Chamfer
-    toolpath). The bit's tip rides the outline (moved off it by the tip radius so the flat tip only touches
-    the edge) at depth width / tan(half angle), so the cone leaves a 45 deg (90 deg bit) bevel *width* wide
-    on the part. side "Outside": the shape is the part (an outside-profiled sign, a box lid): the tip runs
-    just outside the outline and inside holes. side "Inside": the shape is a hole or pocket: the tip runs
-    just inside it. Deeper chamfers step down. Returns (gcode_lines, pass_depths, width_used)."""
-    tan_a, tip_r, reach = vbit_limits(vbit)
-    depth = width_mm / max(tan_a, 1e-3)
-    if depth > reach:
-        App.Console.PrintWarning("FreeShapeoko: this bit's cone only reaches {:.2f} mm deep; chamfer width "
-                                 "reduced from {:.2f} to {:.2f} mm\n".format(reach, width_mm, reach * tan_a))
-        depth = reach
+    toolpath), or round them over with a round-over bit. The bit's tip rides the outline (moved off it by the
+    tip radius so the flat tip only touches the edge) at the depth from chamfer_size(), so a 90 deg bit leaves
+    a 45 deg bevel *width* wide on the part and a round-over bit leaves a rounded edge. side "Outside": the
+    shape is the part (an outside-profiled sign, a box lid): the tip runs just outside the outline and inside
+    holes. side "Inside": the shape is a hole or pocket: the tip runs just inside it. by "depth": width_mm is
+    the depth instead. Deeper cuts step down. Returns (gcode_lines, pass_depths, width_used)."""
+    depth, width, tip_r, capped = chamfer_size(vbit, width_mm, by)
+    if capped:
+        App.Console.PrintWarning("FreeShapeoko: this bit only reaches {:.2f} mm deep; the edge is cut {:.2f} mm "
+                                 "wide instead of the {:.2f} mm asked for\n".format(depth, width, width_mm))
     n = max(1, int(math.ceil(depth / max(stepdown_mm or depth, 0.05) - 1e-9)))
     depths = [depth * (k + 1) / n for k in range(n)]
     off = tip_r if side == "Outside" else -tip_r
@@ -804,12 +843,13 @@ def chamfer_gcode(faces, vbit, width_mm, side, stepdown_mm, top_z, clearance_z, 
             for x, y in pts[1:]:
                 lines.append("G1 X{:.4f} Y{:.4f} F{:.4f}".format(x, y, hfeed))
         lines.append("G0 Z{:.4f}".format(safe_z))
-    return lines, depths, depth * tan_a
+    return lines, depths, width
 
 
 def create_chamfer(job, source_objs, vbit, width_mm, side="Outside", stepdown_mm=None, name="Chamfer",
-                   feed=None, plunge=None):
-    """Chamfer toolpath (Custom op) along the selected closed shapes. Returns (op, width_used)."""
+                   feed=None, plunge=None, by="width"):
+    """Chamfer / round-over toolpath (Custom op) along the selected closed shapes. by "depth": width_mm is the
+    depth of the cut instead of its width on the top. Returns (op, width_used)."""
     import Path.Op.Custom as PathCustom
     faces = faces_from_objects(source_objs)
     if not faces:
@@ -820,14 +860,15 @@ def create_chamfer(job, source_objs, vbit, width_mm, side="Outside", stepdown_mm
     tc = get_or_create_tc(job, vbit, rec)
     top_z = job.Stock.Shape.BoundBox.ZMax
     lines, depths, used = chamfer_gcode(faces, vbit, width_mm, side, stepdown_mm, top_z, top_z + 5.0,
-                                        top_z + 3.0, tc.HorizFeed.Value, tc.VertFeed.Value)
+                                        top_z + 3.0, tc.HorizFeed.Value, tc.VertFeed.Value, by=by)
     if not lines:
         raise RuntimeError("Nothing to chamfer in the selection")
     op = new_op(PathCustom.Create, name, job, tc)
     op.Source = "Text"
     op.Gcode = lines
-    op.Comment = "Chamfer {:.2f} mm wide ({}), passes at {}".format(
-        used, side.lower(), ", ".join("{:.2f}".format(d) for d in depths))
+    kind = "Round-over" if vbit.get("type") in ROUNDOVER_TYPES else "Chamfer"
+    op.Comment = "{} {:.2f} mm wide, {:.2f} mm deep ({}), passes at {}".format(
+        kind, used, depths[-1], side.lower(), ", ".join("{:.2f}".format(d) for d in depths))
     return finalize(job, op), used
 
 

@@ -42,7 +42,8 @@ preferences are not touched).
 wear: Tool Wear dialog - icon + menu, record a G-code file, life limit -> warning row, reset, forget; a job
 finishing in Shapeoko Control records wear (temp log file, your real log is not touched).
 
-ccpro: Carbide Create Pro parity commands - icons + toolbar/menu; Chamfer wizard (V-bit, width, inside/outside)
+ccpro: Carbide Create Pro parity commands - icons + toolbar/menu; Chamfer wizard (V-bit, width, inside/outside;
+round-over bit sized by depth with the live readout)
 builds a Custom op that simulates; Text on Path round a circle; Trace Image of a drawn PNG (live outline count,
 invert, width / position) pocketed; Texture wizard (ball bit, depth, angle, seed) builds a simulated op.
 
@@ -1589,6 +1590,28 @@ try:
         P("CCP chamfer:", [(o.Name, o.Comment, len(o.Path.Commands)) for o in ch])
         assert ch and "inside" in ch[0].Comment and "1.50 mm" in ch[0].Comment and len(ch[0].Path.Commands) > 4
         assert any(tp.label == ch[0].Label for tp in sim.from_job(job, corner=None, load=None).toolpaths)
+        # round-over bit, sized by depth: the live readout follows the bit and size
+        seen = {}
+
+        def fake_ro(self):
+            c = self.tool_boxes["bit"][0]
+            idx = [i for i in range(c.count()) if c.itemData(i).get("part_number") == "RO-125"]
+            assert idx, "round-over bit missing from the Chamfer wizard"
+            c.setCurrentIndex(idx[0])
+            b = self.fields["by"][1]
+            b.setCurrentIndex(b.findData("depth"))
+            self.fields["width"][1].setValue(self.um.mm_to_display(1.0))
+            labels = [w.text() for w in self.findChildren(QtGui.QLabel)]
+            seen["readout"] = [t for t in labels if t.startswith("Round-over:")]
+            return 1
+        aw.WizardDialog.exec_ = fake_ro
+        ro = aw.ChamferCommand().run(job, [sq])
+        doc.recompute()
+        P("CCP round-over:", ro.Comment, seen)
+        import re as _re
+        _deep = float(_re.search(r"([\d.]+) mm deep", ro.Comment).group(1))
+        assert ro.Comment.startswith("Round-over") and abs(_deep - 1.0) < 0.05, ro.Comment
+        assert seen["readout"] and "deep" in seen["readout"][0], seen
         # Text on Path along a circle, then V-carved like any text
         import math
         circ = doc.addObject("Part::Feature", "Ring")
