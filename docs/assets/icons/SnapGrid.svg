@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>FreeShapeoko SnapGrid</title>
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="10" cy="10" r="2.6" fill="#7b8794" />
+    <circle cx="10" cy="24" r="2.6" fill="#7b8794" />
+    <circle cx="10" cy="38" r="2.6" fill="#7b8794" />
+    <circle cx="10" cy="52" r="2.6" fill="#7b8794" />
+    <circle cx="24" cy="10" r="2.6" fill="#7b8794" />
+    <circle cx="24" cy="24" r="2.6" fill="#7b8794" />
+    <circle cx="24" cy="38" r="2.6" fill="#7b8794" />
+    <circle cx="24" cy="52" r="2.6" fill="#7b8794" />
+    <circle cx="38" cy="10" r="2.6" fill="#7b8794" />
+    <circle cx="38" cy="24" r="2.6" fill="#7b8794" />
+    <circle cx="38" cy="38" r="2.6" fill="#7b8794" />
+    <circle cx="38" cy="52" r="2.6" fill="#7b8794" />
+    <circle cx="52" cy="10" r="2.6" fill="#7b8794" />
+    <circle cx="52" cy="24" r="2.6" fill="#7b8794" />
+    <circle cx="52" cy="38" r="2.6" fill="#7b8794" />
+    <circle cx="52" cy="52" r="2.6" fill="#7b8794" />
+    <rect x="24" y="24" width="28" height="28" rx="2" fill="none" stroke="#2b3642" stroke-width="4" />
+    <circle cx="24" cy="24" r="6" fill="#4a5cc8" stroke="#2b3642" stroke-width="2.5" />
+  </g>
+</svg>

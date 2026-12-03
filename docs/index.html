@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FreeShapeoko - FreeShapeoko</title>
+<meta name="description" content="FreeShapeoko: a FreeCAD workbench for Carbide 3D Shapeoko machines. Install, quick start and reference.">
+<link rel="icon" href="assets/icons/FreeShapeoko.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="brand" href="index.html"><img src="assets/icons/FreeShapeoko.svg" alt="" width="32" height="32"><span>FreeShapeoko</span></a>
+  <input type="checkbox" id="navtoggle" class="navtoggle" aria-label="Toggle menu">
+  <label for="navtoggle" class="burger" aria-hidden="true">Menu</label>
+  <nav class="main" aria-label="Main">
+<a href="index.html" aria-current="page">Home</a>
+<a href="install.html">Install</a>
+<a href="updating.html">Updating</a>
+<a href="quick-start.html">Quick start</a>
+<a href="reference.html">Reference</a>
+<a href="troubleshooting.html">Troubleshooting</a>
+<a href="contributing.html">Contributing</a>
+  </nav>
+</header>
+<div class="wrap ">
+
+<main id="main">
+<h1>FreeShapeoko</h1>
+<p class="lead">Shapeoko CNC workflow tools for FreeCAD: draw, cut, simulate and export to Carbide Motion.</p>
+
+<p>FreeShapeoko is a <strong>FreeCAD workbench</strong> (an add-on, not a fork) for Carbide 3D Shapeoko machines. It puts a
+Carbide Create Pro-style workflow into FreeCAD: draw vectors on the stock, pick a wizard, simulate the cut, then export a
+<code>.nc</code> file that Carbide Motion opens - or run it from FreeCAD with Shapeoko Control.</p>
+<div class="warn"><p><strong>Status.</strong> Everything here is tested in software, against FreeCAD 1.1 and a fake GRBL controller.
+It has <strong>not yet been run on a real Shapeoko</strong>. Do the first cuts with the spindle off or in air, and keep a hand on the stop.</p></div>
+<figure><img src="assets/screens/toolbar-draw.png" alt="The Draw toolbar: Select, snaps, shapes, text, sketch (real icons and tooltips from the add-on)."><figcaption>The Draw toolbar: Select, snaps, shapes, text, sketch (real icons and tooltips from the add-on).</figcaption></figure><figure><img src="assets/screens/toolbar-tools.png" alt="The Tools toolbar, in two rows here. Export to Carbide Motion sits next to Post G-code."><figcaption>The Tools toolbar, in two rows here. Export to Carbide Motion sits next to Post G-code.</figcaption></figure>
+<h2>Where to start</h2>
+<div class="cards">
+<div class="card"><h3><a href="install.html">Install</a></h3><p>FreeCAD 1.1, then the Addon Manager, a git clone, or a symlink into the Mod folder.</p></div>
+<div class="card"><h3><a href="quick-start.html">Quick start</a></h3><p>A first project from a blank document to a file in Carbide Motion.</p></div>
+<div class="card"><h3><a href="reference.html">Reference</a></h3><p>One page per area: drawing, toolpaths, simulate, export, machine control.</p></div>
+<div class="card"><h3><a href="troubleshooting.html">Troubleshooting</a></h3><p>Toolbar rows, the RuntimeError spam, updates, post-processor problems.</p></div>
+</div>
+<h2>What is in it</h2>
+<ul>
+<li><strong>Machines and tools:</strong> every Shapeoko model (1, 2, 3, Pro, 4, 5 Pro, in their sizes) plus custom beds, and the Carbide 3D imperial bit library with recommended feeds and speeds.</li>
+<li><strong>Design:</strong> Draw and Edit toolbars like Carbide Create's, a Select tool with box select and snapping, align and distribute, and nesting by true outline.</li>
+<li><strong>Toolpaths:</strong> Pocket, Contour (tabs via the Tag dressup), V-Carve (and flat-bottom), V-Carve Inlay, Chamfer, Texture, Adaptive clearing, Rest machining, Dogbone / T-bone corners, Drilling, 3D Relief, 3D Rough and 3D Finish.</li>
+<li><strong>Text and images:</strong> Add Text with a font list, Text on Path, Trace Image, SVG/DXF import and Carbide Create (<code>.c2d</code>) import.</li>
+<li><strong>Jobs:</strong> two-sided jobs with alignment pins, rotary jobs, a setup sheet, and a Simulate view with collision and gouge checks.</li>
+<li><strong>Output:</strong> a GRBL post-processor made for Carbide Motion and other senders, <a href="ref-export.html">Export to Carbide Motion</a> as a single file, tiled posts for parts larger than the bed.</li>
+<li><strong>Machine:</strong> Shapeoko Control (jog, zero, BitZero probing, BitSetter tool changes, run G-code) and machine profiles.</li>
+</ul>
+<h2>Screenshots</h2>
+<p>These are real windows from the add-on, rendered offscreen on a demo job (the 3D view cannot be rendered that way, so there are no 3D screenshots).</p>
+<div class="cards"><figure><img src="assets/screens/wizard-pocket.png" alt="Pocket wizard"><figcaption>Pocket wizard</figcaption></figure><figure><img src="assets/screens/wizard-vcarve.png" alt="V-Carve wizard"><figcaption>V-Carve wizard</figcaption></figure><figure><img src="assets/screens/new-project.png" alt="New Shapeoko Project"><figcaption>New Shapeoko Project</figcaption></figure><figure><img src="assets/screens/dialog-nest.png" alt="Nest Parts"><figcaption>Nest Parts</figcaption></figure></div>
+
+</main>
+</div>
+<footer>
+  <p>FreeShapeoko is open source (LGPL-2.1-or-later). Source: <a href="https://github.com/joshuaadrian/freeshapeoko">github.com/joshuaadrian/freeshapeoko</a>.
+  Screenshots on this site are taken from the add-on's own windows (offscreen render of the real dialogs on a demo job).</p>
+</footer>
+</body>
+</html>

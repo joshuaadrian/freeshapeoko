@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Draw, Edit and Select - FreeShapeoko</title>
+<meta name="description" content="FreeShapeoko: a FreeCAD workbench for Carbide 3D Shapeoko machines. Install, quick start and reference.">
+<link rel="icon" href="assets/icons/FreeShapeoko.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="brand" href="index.html"><img src="assets/icons/FreeShapeoko.svg" alt="" width="32" height="32"><span>FreeShapeoko</span></a>
+  <input type="checkbox" id="navtoggle" class="navtoggle" aria-label="Toggle menu">
+  <label for="navtoggle" class="burger" aria-hidden="true">Menu</label>
+  <nav class="main" aria-label="Main">
+<a href="index.html">Home</a>
+<a href="install.html">Install</a>
+<a href="updating.html">Updating</a>
+<a href="quick-start.html">Quick start</a>
+<a href="reference.html" aria-current="page">Reference</a>
+<a href="troubleshooting.html">Troubleshooting</a>
+<a href="contributing.html">Contributing</a>
+  </nav>
+</header>
+<div class="wrap with-side">
+<nav class="side" aria-label="Reference pages"><ul><li><a href="reference.html">All reference pages</a></li><li><a href="ref-draw-edit.html" aria-current="page">Draw, Edit and Select</a></li><li><a href="ref-toolpaths.html">Toolpaths and wizards</a></li><li><a href="ref-text-trace-import.html">Text on Path, Trace Image, imports</a></li><li><a href="ref-two-sided-rotary.html">Two-sided jobs and rotary</a></li><li><a href="ref-simulate.html">Simulate and collisions</a></li><li><a href="ref-tools-sharing.html">Tool library, wear and sharing</a></li><li><a href="ref-export.html">Setup sheet, Export to Carbide Motion</a></li><li><a href="ref-machine.html">Shapeoko Control and machine profiles</a></li></ul></nav>
+<main id="main">
+<h1>Draw, Edit and Select</h1>
+<p class="lead">Shapes, the Select tool with box select and snaps, align, distribute and nest.</p>
+
+<p>The Draw and Edit toolbars work like Carbide Create's "Create Vectors" tools: switch the 3D view to <strong>Top</strong>, pick a tool, and click-drag (or click twice) on the stock. Every tool opens a side panel with exact, unit-aware values and a live preview.</p>
+<h2>Draw toolbar</h2>
+<div class="tablewrap"><table class="cmds"><thead><tr><th></th><th>Command</th><th>What it does (its tooltip)</th></tr></thead><tbody><tr><td class="icocell"><img class="ico" src="assets/icons/Select.svg" alt="" width="28" height="28"></td><th scope="row">Select</th><td>Select and move shapes: click a shape to select it, drag it to a new position, drag on empty space to box-select (left to right: inside, right to left: touching). Shift-click adds, arrow keys nudge, Esc turns the tool off</td></tr><tr><td class="icocell"><img class="ico" src="assets/icons/SnapObjects.svg" alt="" width="28" height="28"></td><th scope="row">Snap to Objects</th><td>While dragging with Select, snap to other shapes&#x27; endpoints, midpoints and centres and to the stock</td></tr><tr><td class="icocell"><img class="ico" src="assets/icons/SnapGrid.svg" alt="" width="28" height="28"></td><th scope="row">Snap to Grid</th><td>While dragging with Select, land the selection&#x27;s lower-left corner on the grid (Snap Grid Size sets it)</td></tr><tr><td class="icocell"><img class="ico" src="assets/icons/SnapGridSize.svg" alt="" width="28" height="28"></td><th scope="row">Snap Grid Size...</th><td>Set the grid spacing used by Snap to Grid</td></tr><tr><td class="icocell"><img class="ico" src="assets/icons/DrawRect.svg" alt="" width="28" height="28"></td><th scope="row">Rectangle...</th><td>Draw a rectangle (square, rounded, chamfered or cove corners) with exact values or click-drag</td></tr><tr><td class="icocell"><img class="ico" src="assets/icons/DrawCircle.svg" alt="" width="28" height="28"></td><th scope="row">Circle...</th><td>Draw a circle by centre and radius</td></tr><tr><td class="icocell"><img class="ico" src="assets/icons/DrawEllipse.svg" alt="" width="28" height="28"></td><th scope="row">Ellipse...</th><td>Draw an ellipse</td></tr><tr><td class="icocell"><img class="ico" src="assets/icons/DrawPolygon.svg" alt="" width="28" height="28"></td><th scope="row">Polygon...</th><td>Draw a regular polygon (3 or more sides)</td></tr><tr><td class="icocell"><img class="ico" src="assets/icons/DrawStar.svg" alt="" width="28" height="28"></td><th scope="row">Star...</th><td>Draw a star</td></tr><tr><td class="icocell"><img class="ico" src="assets/icons/DrawPolyline.svg" alt="" width="28" height="28"></td><th scope="row">Polyline...</th><td>Draw an open or closed path point by point</td></tr><tr><td class="icocell"><img class="ico" src="assets/icons/DrawArc.svg" alt="" width="28" height="28"></td><th scope="row">Arc...</th><td>Draw an arc by three points or centre, radius and angles</td></tr><tr><td class="icocell"><img class="ico" src="assets/icons/AddText.svg" alt="" width="28" height="28"></td><th scope="row">Add Text...</th><td>Add text on the stock top for V-carving or pocketing</td></tr><tr><td class="icocell"><img class="ico" src="assets/icons/TextOnPath.svg" alt="" width="28" height="28"></td><th scope="row">Text on Path...</th><td>Letters along a selected curve (line, arc, circle, sketch), each turned to follow it</td></tr><tr><td class="icocell"><img class="ico" src="assets/icons/DrawSketch.svg" alt="" width="28" height="28"></td><th scope="row">Sketch</th><td>New sketch on the stock top (XY plane) and open it in Sketcher to draw freely with constraints</td></tr><tr><td class="icocell"><img class="ico" src="assets/icons/EditShape.svg" alt="" width="28" height="28"></td><th scope="row">Edit Shape</th><td>Edit the selected shape: sketches open in Sketcher, offsets and arrays open their properties</td></tr></tbody></table></div>
+<ul>
+<li><strong>Rectangle</strong>: square, round, chamfer or cove corners; position by any of 9 anchor points.</li>
+<li><strong>Polyline</strong>: click each point; double-click or <kbd>Enter</kbd> finishes; click the first point to close; <kbd>Backspace</kbd> removes the last point.</li>
+<li><strong>Arc</strong>: click the start, the end, then a point on the arc. <kbd>Esc</kbd> cancels the current gesture, then closes the panel.</li>
+<li>Shapes are constrained Sketcher sketches at Z = 0, left <strong>selected</strong> so the next wizard (V-Carve, Pocket, Contour, 3D Relief) picks them up. Double-click one to edit its dimensions.</li>
+<li><strong>Sketch</strong> makes a new XY sketch on the stock top and opens it in Sketcher; <strong>Edit Shape</strong> opens the selected shape's editor (sketches in Sketcher; offsets and arrays open their properties).</li>
+</ul>
+<div class="tablewrap"><figure><img src="assets/screens/draw-rectangle.png" alt="The Rectangle panel (real form from the add-on)" style="max-width:360px"><figcaption>The Rectangle panel (real form from the add-on)</figcaption></figure><figure><img src="assets/screens/draw-polygon.png" alt="The Polygon panel" style="max-width:360px"><figcaption>The Polygon panel</figcaption></figure></div>
+<h2>The Select tool</h2>
+<p>The first Draw button. Click a shape to select it, <strong>drag it to move it</strong> (toolpaths made from it follow), and use the arrow keys to nudge (<kbd>Shift</kbd> = 10&times;). <kbd>Esc</kbd>, or choosing another tool, turns it off. The release is one undoable "Move".</p>
+<ul>
+<li><strong>Box select.</strong> Drag on empty space. Left to right picks only shapes <em>fully inside</em> the box; right to left picks every shape the box <em>touches</em>. <kbd>Shift</kbd> adds to the selection.</li>
+<li><strong>Snap to Objects</strong> (on by default). While dragging, the selection snaps to other shapes' endpoints, midpoints and centres, and to the stock's corners, edge midpoints and centre. The status bar names the snap.</li>
+<li><strong>Snap to Grid</strong> (off by default). Lands the selection's lower-left corner on a grid; <strong>Snap Grid Size...</strong> sets the spacing.</li>
+</ul>
+<h2>Edit toolbar</h2>
+<div class="tablewrap"><table class="cmds"><thead><tr><th></th><th>Command</th><th>What it does (its tooltip)</th></tr></thead><tbody><tr><td class="icocell"><img class="ico" src="assets/icons/Move.svg" alt="" width="28" height="28"></td><th scope="row">Move...</th><td>Move the selected shapes by an exact distance</td></tr><tr><td class="icocell"><img class="ico" src="assets/icons/Rotate.svg" alt="" width="28" height="28"></td><th scope="row">Rotate...</th><td>Rotate the selected shapes around their centre (or a point you type)</td></tr><tr><td class="icocell"><img class="ico" src="assets/icons/Mirror.svg" alt="" width="28" height="28"></td><th scope="row">Mirror...</th><td>Add a mirrored copy of the selected shapes across a vertical or horizontal line</td></tr><tr><td class="icocell"><img class="ico" src="assets/icons/Align.svg" alt="" width="28" height="28"></td><th scope="row">Align...</th><td>Align the selected shapes to each other or to the stock</td></tr><tr><td class="icocell"><img class="ico" src="assets/icons/Offset.svg" alt="" width="28" height="28"></td><th scope="row">Offset...</th><td>Offset a shape inward or outward (parametric 2D offset)</td></tr><tr><td class="icocell"><img class="ico" src="assets/icons/Array.svg" alt="" width="28" height="28"></td><th scope="row">Array...</th><td>Repeat the selected shape in a grid</td></tr><tr><td class="icocell"><img class="ico" src="assets/icons/Join.svg" alt="" width="28" height="28"></td><th scope="row">Join</th><td>Join selected lines, arcs and curves into continuous paths</td></tr><tr><td class="icocell"><img class="ico" src="assets/icons/Boolean.svg" alt="" width="28" height="28"></td><th scope="row">Boolean...</th><td>Union, subtract or intersect closed shapes</td></tr></tbody></table></div>
+<ul>
+<li><strong>Mirror</strong> adds a mirrored copy. <strong>Offset</strong> goes inside or outside with round or sharp corners and stays linked to its source. <strong>Array</strong> makes a grid. <strong>Join</strong> closes small gaps and chains lines into paths. <strong>Boolean</strong> does union, subtract and intersect on closed shapes.</li>
+<li>Move, Rotate and the Select-tool drag carry the toolpaths with the shapes. <strong>Rotate</strong> turns the face copies behind pockets, profiles, V-carves and Adaptive cuts, custom G-code (flat V-carve walls, chamfers, textures, inlay walls) and tab positions, in one undo step.</li>
+</ul>
+<div class="tablewrap"><figure><img src="assets/screens/edit-move.png" alt="Move" style="max-width:420px"><figcaption>Move</figcaption></figure><figure><img src="assets/screens/edit-align.png" alt="Align" style="max-width:420px"><figcaption>Align</figcaption></figure><figure><img src="assets/screens/edit-offset.png" alt="Offset" style="max-width:420px"><figcaption>Offset</figcaption></figure></div>
+<h2>Align and distribute</h2>
+<div class="tablewrap"><table class="cmds"><thead><tr><th></th><th>Command</th><th>What it does (its tooltip)</th></tr></thead><tbody><tr><td class="icocell"><img class="ico" src="assets/icons/AlignLeft.svg" alt="" width="28" height="28"></td><th scope="row">Align Left</th><td>Line up the left edges of the selection (a single shape lines up with the stock)</td></tr><tr><td class="icocell"><img class="ico" src="assets/icons/AlignHCenter.svg" alt="" width="28" height="28"></td><th scope="row">Align Centres Horizontally</th><td>Line up the centres left-right of the selection (a single shape lines up with the stock)</td></tr><tr><td class="icocell"><img class="ico" src="assets/icons/AlignRight.svg" alt="" width="28" height="28"></td><th scope="row">Align Right</th><td>Line up the right edges of the selection (a single shape lines up with the stock)</td></tr><tr><td class="icocell"><img class="ico" src="assets/icons/AlignTop.svg" alt="" width="28" height="28"></td><th scope="row">Align Top</th><td>Line up the top edges of the selection (a single shape lines up with the stock)</td></tr><tr><td class="icocell"><img class="ico" src="assets/icons/AlignVCenter.svg" alt="" width="28" height="28"></td><th scope="row">Align Centres Vertically</th><td>Line up the centres top-bottom of the selection (a single shape lines up with the stock)</td></tr><tr><td class="icocell"><img class="ico" src="assets/icons/AlignBottom.svg" alt="" width="28" height="28"></td><th scope="row">Align Bottom</th><td>Line up the bottom edges of the selection (a single shape lines up with the stock)</td></tr><tr><td class="icocell"><img class="ico" src="assets/icons/DistributeH.svg" alt="" width="28" height="28"></td><th scope="row">Distribute Horizontally</th><td>Equal gaps left to right between three or more shapes</td></tr><tr><td class="icocell"><img class="ico" src="assets/icons/DistributeV.svg" alt="" width="28" height="28"></td><th scope="row">Distribute Vertically</th><td>Equal gaps bottom to top between three or more shapes</td></tr><tr><td class="icocell"><img class="ico" src="assets/icons/CenterInStock.svg" alt="" width="28" height="28"></td><th scope="row">Centre in Stock</th><td>Move the selected shapes, as a group, to the middle of the stock</td></tr></tbody></table></div>
+<p>Each is one undo step. With one shape selected, aligning lines it up with the stock. Distribute needs three or more shapes and gives equal gaps.</p>
+<h2>Nest Parts</h2>
+<div class="tablewrap"><table class="cmds"><thead><tr><th></th><th>Command</th><th>What it does (its tooltip)</th></tr></thead><tbody><tr><td class="icocell"><img class="ico" src="assets/icons/Nest.svg" alt="" width="28" height="28"></td><th scope="row">Nest Parts...</th><td>Pack the selected flat parts onto the stock, with a gap between parts, a margin and rotation steps</td></tr></tbody></table></div>
+<p>Packs the selected parts (every shape when nothing is selected) onto the stock, <strong>biggest first</strong>, with a <strong>gap</strong> between parts, a <strong>margin</strong> from the stock edge and a <strong>rotation</strong> step (90&deg;, 45&deg;, 15&deg;, 180&deg; or none).</p>
+<ul>
+<li><strong>Nest by: True shape</strong> (the default) follows each part's outline, so parts tuck into each other's notches and holes. The outlines are drawn onto a grid (about 1 mm cells, at most 150,000 cells) grown by the gap, and placed bottom-left first. Fifty parts on a 4 &times; 2 ft sheet take seconds. <strong>Bounding box</strong> packs the parts' boxes instead.</li>
+<li>Parts that do not fit are listed and left where they were.</li>
+<li>Toolpaths made from the parts move and turn with them. The whole nest is one undo step.</li>
+</ul>
+<figure><img src="assets/screens/dialog-nest.png" alt="Nest Parts" style="max-width:364px"><figcaption>Nest Parts</figcaption></figure>
+</main>
+</div>
+<footer>
+  <p>FreeShapeoko is open source (LGPL-2.1-or-later). Source: <a href="https://github.com/joshuaadrian/freeshapeoko">github.com/joshuaadrian/freeshapeoko</a>.
+  Screenshots on this site are taken from the add-on's own windows (offscreen render of the real dialogs on a demo job).</p>
+</footer>
+</body>
+</html>

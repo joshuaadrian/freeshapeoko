@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>FreeShapeoko 3DRough</title>
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <polygon points="6,58 6,48 16,48 16,38 26,38 26,28 42,28 42,38 52,38 52,48 58,48 58,58" fill="#e6dbf6" stroke="#2b3642" stroke-width="4" />
+    <path d="M16 58 C16 46 22 40 30 38 C38 36 46 44 52 58" fill="none" stroke="#7a4bc4" stroke-width="3" stroke-dasharray="5 4.5"/>
+    <rect x="7" y="5" width="8" height="14" rx="1" fill="#c7cfd8" stroke="#2b3642" stroke-width="3" />
+    <rect x="6" y="19" width="10" height="20" rx="1" fill="#7a4bc4" stroke="#2b3642" stroke-width="3" />
+  </g>
+</svg>

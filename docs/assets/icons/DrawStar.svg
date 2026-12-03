@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>FreeShapeoko DrawStar</title>
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <polygon points="32,6 38.4656,23.1008 56.7275,23.9656 42.4616,35.3992 47.2824,53.0344 32,43 16.7176,53.0344 21.5384,35.3992 7.27253,23.9656 25.5344,23.1008" fill="#d2eef1" stroke="#2b3642" stroke-width="4" />
+  </g>
+</svg>

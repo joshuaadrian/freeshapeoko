@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Toolpaths and wizards - FreeShapeoko</title>
+<meta name="description" content="FreeShapeoko: a FreeCAD workbench for Carbide 3D Shapeoko machines. Install, quick start and reference.">
+<link rel="icon" href="assets/icons/FreeShapeoko.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="brand" href="index.html"><img src="assets/icons/FreeShapeoko.svg" alt="" width="32" height="32"><span>FreeShapeoko</span></a>
+  <input type="checkbox" id="navtoggle" class="navtoggle" aria-label="Toggle menu">
+  <label for="navtoggle" class="burger" aria-hidden="true">Menu</label>
+  <nav class="main" aria-label="Main">
+<a href="index.html">Home</a>
+<a href="install.html">Install</a>
+<a href="updating.html">Updating</a>
+<a href="quick-start.html">Quick start</a>
+<a href="reference.html" aria-current="page">Reference</a>
+<a href="troubleshooting.html">Troubleshooting</a>
+<a href="contributing.html">Contributing</a>
+  </nav>
+</header>
+<div class="wrap with-side">
+<nav class="side" aria-label="Reference pages"><ul><li><a href="reference.html">All reference pages</a></li><li><a href="ref-draw-edit.html">Draw, Edit and Select</a></li><li><a href="ref-toolpaths.html" aria-current="page">Toolpaths and wizards</a></li><li><a href="ref-text-trace-import.html">Text on Path, Trace Image, imports</a></li><li><a href="ref-two-sided-rotary.html">Two-sided jobs and rotary</a></li><li><a href="ref-simulate.html">Simulate and collisions</a></li><li><a href="ref-tools-sharing.html">Tool library, wear and sharing</a></li><li><a href="ref-export.html">Setup sheet, Export to Carbide Motion</a></li><li><a href="ref-machine.html">Shapeoko Control and machine profiles</a></li></ul></nav>
+<main id="main">
+<h1>Toolpaths and wizards</h1>
+<p class="lead">Pocket, profile with tabs, V-carve, inlays, chamfer, texture, rest machining, adaptive, dogbones, drilling, 3D.</p>
+
+<p>Select the shapes you want to cut, then open the wizard. The wizard fills the bit, feeds and speeds from the job's <strong>material</strong> and <strong>router</strong>, shows warnings before you press OK, and creates a Path operation in the Job. Wizards can open as pop-ups (the default) or docked in the Tasks panel (<em>FreeShapeoko &rarr; Wizards in Tasks Panel</em>).</p>
+<div class="tablewrap"><table class="cmds"><thead><tr><th></th><th>Command</th><th>What it does (its tooltip)</th></tr></thead><tbody><tr><td class="icocell"><img class="ico" src="assets/icons/Pocket.svg" alt="" width="28" height="28"></td><th scope="row">Pocket...</th><td>Create a pocket operation with tool selection and optional finish pass</td></tr><tr><td class="icocell"><img class="ico" src="assets/icons/Contour.svg" alt="" width="28" height="28"></td><th scope="row">Contour (Profile)...</th><td>Create a profile cutting operation with tool selection and tabs</td></tr><tr><td class="icocell"><img class="ico" src="assets/icons/Adaptive.svg" alt="" width="28" height="28"></td><th scope="row">Rough / Adaptive Clear...</th><td>Adaptive clearing of a closed area with a roughing bit, optional stock to leave and rest pass</td></tr><tr><td class="icocell"><img class="ico" src="assets/icons/RestMachining.svg" alt="" width="28" height="28"></td><th scope="row">Rest Machining...</th><td>Cut only what a larger bit left: select the earlier pocket / clearing (or the shapes) and pick a smaller bit; it cleans out the corners and narrow gaps</td></tr><tr><td class="icocell"><img class="ico" src="assets/icons/Dogbone.svg" alt="" width="28" height="28"></td><th scope="row">Dogbone Corners...</th><td>Dogbone or T-bone cuts in the inside corners of the selected profile and pocket toolpaths, so square-cornered parts fit into them</td></tr><tr><td class="icocell"><img class="ico" src="assets/icons/Drilling.svg" alt="" width="28" height="28"></td><th scope="row">Drilling...</th><td>Create a drilling operation from sketch circles with peck option</td></tr><tr><td class="icocell"><img class="ico" src="assets/icons/VCarve.svg" alt="" width="28" height="28"></td><th scope="row">V-Carve...</th><td>V-carve closed shapes and text with a V-bit (optional start depth, max depth with flat area clearing), engrave open lines. Select a V-carve op made by this wizard to edit it.</td></tr><tr><td class="icocell"><img class="ico" src="assets/icons/FlatVCarve.svg" alt="" width="28" height="28"></td><th scope="row">Flat-bottom V-Carve...</th><td>V-carve with a depth limit: a flat endmill clears the floor, the V-bit cuts the walls (opens the V-Carve wizard with Max depth and flat-area clearing on)</td></tr><tr><td class="icocell"><img class="ico" src="assets/icons/Inlay.svg" alt="" width="28" height="28"></td><th scope="row">V-Carve Inlay...</th><td>Make a V-carve inlay from one design: the female pocket and the mirrored male plug, with start depth, glue gap and flat depth worked out so the plug seats</td></tr><tr><td class="icocell"><img class="ico" src="assets/icons/Chamfer.svg" alt="" width="28" height="28"></td><th scope="row">Chamfer...</th><td>Bevel the top edges of the selected shapes with a V-bit or chamfer mill (like Carbide Create Pro&#x27;s Chamfer toolpath)</td></tr><tr><td class="icocell"><img class="ico" src="assets/icons/Texture.svg" alt="" width="28" height="28"></td><th scope="row">Texture...</th><td>Decorative texture: rows of short ball-nose scoops across the selected area (like Carbide Create Pro&#x27;s Texture toolpath)</td></tr><tr><td class="icocell"><img class="ico" src="assets/icons/Relief.svg" alt="" width="28" height="28"></td><th scope="row">3D Relief Wizard...</th><td>Turn closed shapes into a 3D relief (dome, taper, flat, ramp) for 3D Rough / Finish</td></tr><tr><td class="icocell"><img class="ico" src="assets/icons/3DRough.svg" alt="" width="28" height="28"></td><th scope="row">3D Rough Wizard</th><td>Rough a 3D model with model-aware adaptive clearing, leaving stock for finishing</td></tr><tr><td class="icocell"><img class="ico" src="assets/icons/3DFinish.svg" alt="" width="28" height="28"></td><th scope="row">3D Finish Wizard</th><td>Finish a 3D model with a ball-nose bit (Surface raster or Waterline contours)</td></tr></tbody></table></div>
+<h2>Pocket</h2>
+<p>Pocket a closed shape with a chosen bit, depth, stepdown and stepover, an optional <strong>finish pass</strong> with an offset, and a <strong>Rest machining</strong> checkbox (cut only what earlier toolpaths left).</p>
+<div class="tablewrap"><figure><img src="assets/screens/wizard-pocket.png" alt="Pocket wizard" style="max-width:476px"><figcaption>Pocket wizard</figcaption></figure></div>
+<h2>Contour (Profile) and tabs</h2>
+<p>Cut around a shape on the inside, outside or on the line, with a chosen bit and depth. The wizard has an <strong>Add holding tabs for cutouts</strong> option, but it <strong>does not place tabs for you</strong>: tick it and the add-on only reminds you to add them yourself afterwards with FreeCAD's <em>Path &rarr; Dressup &rarr; Tag</em> tool. (A Carbide Create import does bring its contour tabs in as a Tag dressup.) For parts you cut free, add tabs before you post.</p>
+<div class="tablewrap"><figure><img src="assets/screens/wizard-contour.png" alt="Contour wizard" style="max-width:490px"><figcaption>Contour wizard</figcaption></figure></div>
+<h2>V-Carve and Flat-bottom V-Carve</h2>
+<p>V-carve closed shapes and text with a V-bit; engrave open lines. Pick the V-bit, optionally a <strong>start depth</strong> and a <strong>max depth</strong> (the V cannot reach deeper than its width allows; where the cut is limited, a flat end mill clears the floor and the V-bit cuts the walls). The dialog shows the estimated depth, whether a V is "too wide", and warnings before you click OK. <strong>Flat-bottom V-Carve</strong> opens the same wizard with Max depth and flat-area clearing already on. To change a V-carve later, select one of its operations and run V-Carve... again; the operations are rebuilt in place. Settings are remembered.</p>
+<div class="tablewrap"><figure><img src="assets/screens/wizard-vcarve.png" alt="V-Carve wizard" style="max-width:649px"><figcaption>V-Carve wizard</figcaption></figure><figure><img src="assets/screens/wizard-flat-vcarve.png" alt="Flat-bottom V-Carve preset" style="max-width:649px"><figcaption>Flat-bottom V-Carve preset</figcaption></figure></div>
+<h2>V-Carve Inlay</h2>
+<p>Select one design and set the V-bit, the <strong>flat depth</strong> of the pocket and the <strong>glue gap</strong>. The <strong>male start depth</strong> follows (flat depth minus glue gap, or type it). It makes the female pocket and the <strong>mirrored male plug</strong> beside it (or in place, to cut on a separate board). Glue the plug in upside down and plane off what stands proud. It warns when the plug does not fit on the stock and refuses impossible depths. Cut a test on scrap first.</p>
+<div class="tablewrap"><figure><img src="assets/screens/wizard-inlay.png" alt="V-Carve Inlay" style="max-width:624px"><figcaption>V-Carve Inlay</figcaption></figure></div>
+<h2>Chamfer</h2>
+<p>Bevels the top edge of closed shapes (the part edge, or the edge of a hole) with a V-bit or chamfer mill. Set the bevel <strong>width</strong>; the depth is worked out from the bit angle.</p>
+<div class="tablewrap"><figure><img src="assets/screens/wizard-chamfer.png" alt="Chamfer" style="max-width:598px"><figcaption>Chamfer</figcaption></figure></div>
+<h2>Texture</h2>
+<p>Decorative hand-tooled texture: rows of short ball-nose scoops across a shape. Set depth, row spacing and angle, scoop length and randomness; the same <strong>seed</strong> repeats the same pattern.</p>
+<div class="tablewrap"><figure><img src="assets/screens/wizard-texture.png" alt="Texture" style="max-width:525px"><figcaption>Texture</figcaption></figure></div>
+<h2>Rough / Adaptive Clear</h2>
+<p>Clears a closed area with constant tool load using a roughing bit, with optional stock to leave and a rest pass.</p>
+<div class="tablewrap"><figure><img src="assets/screens/wizard-adaptive.png" alt="Adaptive clearing" style="max-width:516px"><figcaption>Adaptive clearing</figcaption></figure></div>
+<h2>Rest Machining</h2>
+<p>After a pocket or clearing with a big bit, select it (or the shapes) and pick a smaller bit. The new toolpath cuts only what the big bit could not reach: inside corners and narrow gaps. The default method is FreeCAD CAM's own rest machining, which skips everything earlier toolpaths in the job already cleared. The second method works it out from one larger bit's size and the stock to leave.</p>
+<h2>Dogbone Corners</h2>
+<p>Select profile or pocket toolpaths and add <strong>dogbone</strong> (diagonal) or <strong>T-bone</strong> (horizontal, vertical, long edge or short edge) cuts in their inside corners so square-cornered parts (tenons, box joints, panels) fit. Pick the cut length: just enough to reach the corner, the tool radius, or custom. It wraps FreeCAD CAM's Dogbone dressup, and is one undo step.</p>
+<h2>Drilling</h2>
+<p>Select a sketch of circles and make a drilling operation with an optional peck.</p>
+<h2>3D: Relief, Rough and Finish</h2>
+<p><strong>3D Relief</strong> turns closed shapes into a relief (dome, taper, flat or ramp) with a preview, optionally with toolpaths. <strong>3D Rough</strong> does model-aware adaptive clearing with stock left for finishing. <strong>3D Finish</strong> uses a ball-nose bit with Surface raster or Waterline contours (Waterline needs <code>opencamlib</code>), with quality presets and a scallop-height readout.</p>
+<div class="tablewrap"><figure><img src="assets/screens/wizard-relief.png" alt="3D Relief wizard" style="max-width:575px"><figcaption>3D Relief wizard</figcaption></figure></div>
+<h2>Making a toolpath edit-safe</h2>
+<p>Toolpaths are matched to shapes by bounding box. Move, Rotate, Select-drag and Nest carry them along; deleting a shape's sketch leaves its toolpath without geometry.</p>
+
+</main>
+</div>
+<footer>
+  <p>FreeShapeoko is open source (LGPL-2.1-or-later). Source: <a href="https://github.com/joshuaadrian/freeshapeoko">github.com/joshuaadrian/freeshapeoko</a>.
+  Screenshots on this site are taken from the add-on's own windows (offscreen render of the real dialogs on a demo job).</p>
+</footer>
+</body>
+</html>

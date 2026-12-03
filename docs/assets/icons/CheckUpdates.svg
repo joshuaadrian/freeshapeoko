@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>FreeShapeoko CheckUpdates</title>
+  <g stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M10 30 A22 22 0 0 1 48 16" stroke="#2b3642" stroke-width="4" />
+    <path d="M54 34 A22 22 0 0 1 16 48" stroke="#2b3642" stroke-width="4" />
+    <path d="M50 6 L50 18 L38 18" stroke="#2b3642" stroke-width="4" />
+    <path d="M14 58 L14 46 L26 46" stroke="#2b3642" stroke-width="4" />
+    <circle cx="32" cy="32" r="11" fill="#2f7fd0" stroke="#2b3642" stroke-width="4" />
+    <path d="M32 26 L32 37 M27 33 L32 38 L37 33" stroke="#ffffff" stroke-width="3" />
+  </g>
+</svg>

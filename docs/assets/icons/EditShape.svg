@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>FreeShapeoko EditShape</title>
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <polygon points="6,14 38,14 38,28 50,28 50,52 6,52" fill="#dde2f8" stroke="#2b3642" stroke-width="4" />
+    <circle cx="6" cy="14" r="3.6" fill="#ffffff" stroke="#2b3642" stroke-width="3" />
+    <circle cx="38" cy="14" r="3.6" fill="#ffffff" stroke="#2b3642" stroke-width="3" />
+    <circle cx="38" cy="28" r="4.4" fill="#4a5cc8" stroke="#2b3642" stroke-width="3" />
+    <circle cx="50" cy="28" r="3.6" fill="#ffffff" stroke="#2b3642" stroke-width="3" />
+    <circle cx="50" cy="52" r="3.6" fill="#ffffff" stroke="#2b3642" stroke-width="3" />
+    <circle cx="6" cy="52" r="3.6" fill="#ffffff" stroke="#2b3642" stroke-width="3" />
+    <g transform="translate(56 22) rotate(215)"><path d="M0 0 L4.4 9.2 L-4.4 9.2 Z" fill="#4a5cc8" stroke="#2b3642" stroke-width="3" />
+    <rect x="-4.4" y="9.2" width="8.8" height="10" rx="1.2" fill="#f1f3f5" stroke="#2b3642" stroke-width="3" />
+    <rect x="-4.4" y="14.7" width="8.8" height="3.2" rx="0" fill="#4a5cc8" stroke="none" stroke-width="0" />
+    <rect x="-4.4" y="19.2" width="8.8" height="6.8" rx="1.6" fill="#e8a0a8" stroke="#2b3642" stroke-width="3" />
+    </g>
+  </g>
+</svg>

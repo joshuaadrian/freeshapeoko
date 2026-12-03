@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>FreeShapeoko Move</title>
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <rect x="25" y="25" width="14" height="14" rx="2" fill="#dde2f8" stroke="#2b3642" stroke-width="4" />
+    <polyline points="32,25 32,16" fill="none" stroke="#4a5cc8" stroke-width="5" />
+    <polygon points="32,6 26,16 38,16" fill="#4a5cc8" stroke="#4a5cc8" stroke-width="2" />
+    <polyline points="32,39 32,48" fill="none" stroke="#4a5cc8" stroke-width="5" />
+    <polygon points="32,58 26,48 38,48" fill="#4a5cc8" stroke="#4a5cc8" stroke-width="2" />
+    <polyline points="25,32 16,32" fill="none" stroke="#4a5cc8" stroke-width="5" />
+    <polygon points="6,32 16,26 16,38" fill="#4a5cc8" stroke="#4a5cc8" stroke-width="2" />
+    <polyline points="39,32 48,32" fill="none" stroke="#4a5cc8" stroke-width="5" />
+    <polygon points="58,32 48,26 48,38" fill="#4a5cc8" stroke="#4a5cc8" stroke-width="2" />
+  </g>
+</svg>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>FreeShapeoko Dogbone Corners</title>
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <rect x="4" y="4" width="56" height="56" rx="4" fill="#f3e3c4" stroke="#8a6a3a" stroke-width="3" />
+    <path d="M18,14 L46,14 A5,5 0 1 0 50,18 L50,46 A5,5 0 1 0 46,50 L18,50 A5,5 0 1 0 14,46 L14,18 A5,5 0 1 0 18,14 Z"
+          fill="#ffffff" stroke="#2b3642" stroke-width="3.5" />
+    <rect x="22" y="22" width="20" height="20" fill="#dde2f8" stroke="#4a5cc8" stroke-width="3" />
+  </g>
+</svg>

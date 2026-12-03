@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Setup sheet and Export to Carbide Motion - FreeShapeoko</title>
+<meta name="description" content="FreeShapeoko: a FreeCAD workbench for Carbide 3D Shapeoko machines. Install, quick start and reference.">
+<link rel="icon" href="assets/icons/FreeShapeoko.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="brand" href="index.html"><img src="assets/icons/FreeShapeoko.svg" alt="" width="32" height="32"><span>FreeShapeoko</span></a>
+  <input type="checkbox" id="navtoggle" class="navtoggle" aria-label="Toggle menu">
+  <label for="navtoggle" class="burger" aria-hidden="true">Menu</label>
+  <nav class="main" aria-label="Main">
+<a href="index.html">Home</a>
+<a href="install.html">Install</a>
+<a href="updating.html">Updating</a>
+<a href="quick-start.html">Quick start</a>
+<a href="reference.html" aria-current="page">Reference</a>
+<a href="troubleshooting.html">Troubleshooting</a>
+<a href="contributing.html">Contributing</a>
+  </nav>
+</header>
+<div class="wrap with-side">
+<nav class="side" aria-label="Reference pages"><ul><li><a href="reference.html">All reference pages</a></li><li><a href="ref-draw-edit.html">Draw, Edit and Select</a></li><li><a href="ref-toolpaths.html">Toolpaths and wizards</a></li><li><a href="ref-text-trace-import.html">Text on Path, Trace Image, imports</a></li><li><a href="ref-two-sided-rotary.html">Two-sided jobs and rotary</a></li><li><a href="ref-simulate.html">Simulate and collisions</a></li><li><a href="ref-tools-sharing.html">Tool library, wear and sharing</a></li><li><a href="ref-export.html" aria-current="page">Setup sheet, Export to Carbide Motion</a></li><li><a href="ref-machine.html">Shapeoko Control and machine profiles</a></li></ul></nav>
+<main id="main">
+<h1>Setup sheet and Export to Carbide Motion</h1>
+<p class="lead">Setup Sheet, Post and Save G-code, and Export to Carbide Motion, including moving files between computers.</p>
+
+<div class="tablewrap"><table class="cmds"><thead><tr><th></th><th>Command</th><th>What it does (its tooltip)</th></tr></thead><tbody><tr><td class="icocell"><img class="ico" src="assets/icons/SetupSheet.svg" alt="" width="28" height="28"></td><th scope="row">Setup Sheet...</th><td>Printable setup sheet: stock, work zero, each toolpath&#x27;s bit, feeds, depth and estimated time, and the bit change order (HTML or PDF)</td></tr><tr><td class="icocell"><img class="ico" src="assets/icons/PostGcode.svg" alt="" width="28" height="28"></td><th scope="row">Post and Save G-code...</th><td>Generate and save G-code with preflight checks</td></tr><tr><td class="icocell"><img class="ico" src="assets/icons/ExportCarbideMotion.svg" alt="" width="28" height="28"></td><th scope="row">Export to Carbide Motion...</th><td>Save one .nc file with every toolpath in order (tool changes, stock and zero for Carbide Motion) to any folder, then open it in Carbide Motion if it&#x27;s on this Mac</td></tr><tr><td class="icocell"><img class="ico" src="assets/icons/PostSettings.svg" alt="" width="28" height="28"></td><th scope="row">Post Settings...</th><td>Choose your G-code sender and output formatting for Post &amp; Save</td></tr><tr><td class="icocell"><img class="ico" src="assets/icons/TiledPost.svg" alt="" width="28" height="28"></td><th scope="row">Tiled Post (larger than bed)...</th><td>Post the job as several files (Y bands, X bands or a grid) for parts bigger than the bed</td></tr></tbody></table></div>
+<h2>Export to Carbide Motion</h2>
+<p><strong>Export to Carbide Motion...</strong> (Tools toolbar, next to Post G-code, and the FreeShapeoko menu) saves <strong>one <code>.nc</code> file with every toolpath of the job, in order</strong>, in the form Carbide Motion reads.</p>
+<h3>How the dialog behaves</h3>
+<ol class="steps">
+<li>It runs the same <strong>preflight check</strong> as Post G-code (you can export anyway), and refuses a job with no toolpaths.</li>
+<li>A <strong>Save As</strong> dialog opens in the <strong>last folder you used</strong> (Documents the first time), named <code>&lt;document&gt;_&lt;job&gt;.nc</code>. Choose any folder: Dropbox, a USB drive, a network share. FreeShapeoko remembers the folder.</li>
+<li>If Carbide Motion is installed on <em>this</em> computer, it then asks <strong>Open it in Carbide Motion now?</strong> (<code>open -a "Carbide Motion"</code> on macOS). Choose No to just keep the file.</li>
+<li>If Carbide Motion is not on this computer, nothing is opened, no error is shown, and the message says the file is saved and to open it on the machine's computer.</li>
+</ol>
+<h3>What is in the file</h3>
+<ul>
+<li>A <strong>header</strong> of comments: the job name, design file, export time, <code>stockMin</code> / <code>stockMax</code> / <code>STOCK/BLOCK</code> lines, stock size, work zero in words, material, toolpath count, bit changes, estimated time and a numbered toolpath list.</li>
+<li>For each toolpath: <code>(Toolpath: name)</code> and <code>(Bit: T# name [diameter])</code>.</li>
+<li>Before each <code>M6 T#</code>: a <code>(TOOL/MILL,...)</code> line and <code>(Change to T# ...)</code>, so Carbide Motion prompts for every bit.</li>
+<li>All comments are in parentheses (no <code>;</code> comments), which Carbide Motion understands. The file is posted with the Carbide Motion sender settings applied on top of your own, and your settings are put back afterwards.</li>
+</ul>
+<h2>Moving files between computers</h2>
+<p>Design on one computer and cut from another:</p>
+<ul>
+<li><strong>The G-code:</strong> Export to Carbide Motion to a Dropbox folder or a USB drive, then open it on the machine's computer in Carbide Motion (or in Shapeoko Control).</li>
+<li><strong>Your setup:</strong> Tools &amp; Sharing exports machine profiles, custom tools and post settings as one <code>.fsbundle</code> to import on the other computer.</li>
+<li><strong>The design:</strong> save the FreeCAD document (<code>.FCStd</code>) itself in the same shared folder. Carbide Create's own <code>.c2d</code> files can be imported.</li>
+<li>Print the <strong>setup sheet</strong> and take it to the machine: it carries the zero and bit order.</li>
+</ul>
+<h2>Setup Sheet</h2>
+<p>Saves a printable sheet (one HTML page that you print from the browser, or a PDF) with:</p>
+<ul>
+<li>the job, document, date, stock size and material;</li>
+<li>the <strong>work zero in words</strong> (for example front-left corner, Z0 on top of the stock);</li>
+<li>for each toolpath in run order: type, bit (number, name, diameter), RPM, feed and plunge, depth range, side for two-sided jobs and estimated time;</li>
+<li>the <strong>bit change order</strong> with the toolpaths each bit cuts, the total time (cutting plus bit changes and spin-up from the Simulate settings), and a checklist.</li>
+</ul>
+<div class="tablewrap"><figure><img src="assets/screens/setup-sheet.png" alt="A setup sheet for the demo job" style="max-width:900px"><figcaption>A setup sheet for the demo job</figcaption></figure></div>
+<h2>Post and Save G-code, Post Settings, Tiled Post</h2>
+<ul>
+<li><strong>Post and Save G-code...</strong> generates G-code with the preflight checks (collisions, chipload, bounds) and a review step. The post-processor is GRBL-compliant: no G43 or canned cycles, M6 tool changes with pause points, safe-Z moves, spindle on / off with a startup dwell.</li>
+<li><strong>Post Settings...</strong> chooses your sender preset (such as Carbide Motion), units, precision, comments, line numbers, adaptive feed options, and <strong>Custom G-code</strong>: a startup sequence, footer and per-tool blocks with <code>{job}</code>, <code>{date}</code>, <code>{tool}</code>, <code>{rpm}</code> placeholders. Blocks can be conditional with <code>#if</code>, <code>#elif</code>, <code>#else</code>, <code>#endif</code>. Read the safety warnings in the dialog.</li>
+<li><strong>Tiled Post</strong> splits a job bigger than the bed into Y bands, X bands or an X&times;Y grid, one file per tile.</li>
+</ul>
+<div class="tablewrap"><figure><img src="assets/screens/dialog-post-settings.png" alt="Post Settings" style="max-width:397px"><figcaption>Post Settings</figcaption></figure><figure><img src="assets/screens/dialog-tiled-post.png" alt="Tiled Post" style="max-width:572px"><figcaption>Tiled Post</figcaption></figure></div>
+<p>Post-processor arguments (when you set them by hand on the Job): <code>--precision=4</code>, <code>--metric</code> or <code>--imperial</code>, <code>--safe-z=10</code>, <code>--spindle-wait=1.0</code>, <code>--no-comments</code>, <code>--no-line-numbers</code>.</p>
+
+</main>
+</div>
+<footer>
+  <p>FreeShapeoko is open source (LGPL-2.1-or-later). Source: <a href="https://github.com/joshuaadrian/freeshapeoko">github.com/joshuaadrian/freeshapeoko</a>.
+  Screenshots on this site are taken from the add-on's own windows (offscreen render of the real dialogs on a demo job).</p>
+</footer>
+</body>
+</html>

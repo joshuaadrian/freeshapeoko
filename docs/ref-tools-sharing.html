@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tool library, wear and sharing - FreeShapeoko</title>
+<meta name="description" content="FreeShapeoko: a FreeCAD workbench for Carbide 3D Shapeoko machines. Install, quick start and reference.">
+<link rel="icon" href="assets/icons/FreeShapeoko.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="brand" href="index.html"><img src="assets/icons/FreeShapeoko.svg" alt="" width="32" height="32"><span>FreeShapeoko</span></a>
+  <input type="checkbox" id="navtoggle" class="navtoggle" aria-label="Toggle menu">
+  <label for="navtoggle" class="burger" aria-hidden="true">Menu</label>
+  <nav class="main" aria-label="Main">
+<a href="index.html">Home</a>
+<a href="install.html">Install</a>
+<a href="updating.html">Updating</a>
+<a href="quick-start.html">Quick start</a>
+<a href="reference.html" aria-current="page">Reference</a>
+<a href="troubleshooting.html">Troubleshooting</a>
+<a href="contributing.html">Contributing</a>
+  </nav>
+</header>
+<div class="wrap with-side">
+<nav class="side" aria-label="Reference pages"><ul><li><a href="reference.html">All reference pages</a></li><li><a href="ref-draw-edit.html">Draw, Edit and Select</a></li><li><a href="ref-toolpaths.html">Toolpaths and wizards</a></li><li><a href="ref-text-trace-import.html">Text on Path, Trace Image, imports</a></li><li><a href="ref-two-sided-rotary.html">Two-sided jobs and rotary</a></li><li><a href="ref-simulate.html">Simulate and collisions</a></li><li><a href="ref-tools-sharing.html" aria-current="page">Tool library, wear and sharing</a></li><li><a href="ref-export.html">Setup sheet, Export to Carbide Motion</a></li><li><a href="ref-machine.html">Shapeoko Control and machine profiles</a></li></ul></nav>
+<main id="main">
+<h1>Tool library, wear and sharing</h1>
+<p class="lead">The Carbide 3D bit library, your own bits, tool wear and .fsbundle files.</p>
+
+<div class="tablewrap"><table class="cmds"><thead><tr><th></th><th>Command</th><th>What it does (its tooltip)</th></tr></thead><tbody><tr><td class="icocell"><img class="ico" src="assets/icons/Share.svg" alt="" width="28" height="28"></td><th scope="row">Tools &amp; Sharing...</th><td>Your own tools (added to the Carbide 3D library) and export / import of machine profiles, tools and post settings as one file</td></tr><tr><td class="icocell"><img class="ico" src="assets/icons/ToolWear.svg" alt="" width="28" height="28"></td><th scope="row">Tool Wear...</th><td>Cutting time per bit, life limits and warnings; reset after a bit change</td></tr></tbody></table></div>
+<h2>The Carbide 3D tool library</h2>
+<p>The wizards offer <strong>Carbide 3D's imperial bits</strong> with their geometry and recommended feeds and speeds: square end mills (#061, #102, #122, #201), ball end mills (#101, #111, #202, #202Z), V-bits (#321, #301, #301Z, #302), engraving bits (#501, #502) and specialty bits (#221 downcut, #222 upcut, #251 compression, #278 O-flute, #601 chamfer mill, #701 surfacing / fly cutter). Metric bits and tapered ball-nose bits are not included. Feeds come from the material and router chosen for the job.</p>
+<h2>Tools &amp; Sharing: your own bits</h2>
+<p>Add custom bits (type, diameter and so on); they appear next to the Carbide 3D library in every wizard. A bad row is reported when you save.</p>
+<h2>Sharing bundles</h2>
+<p><strong>Export</strong> writes your machine profiles, custom tools and post settings into one <code>.fsbundle</code> file; <strong>Import</strong> merges them on another computer (tools merge by part number). Use it to move your setup between your own computers or to share it.</p>
+<div class="tablewrap"><figure><img src="assets/screens/dialog-share.png" alt="Tools &amp; Sharing" style="max-width:429px"><figcaption>Tools &amp; Sharing</figcaption></figure></div>
+<h2>Tool Wear</h2>
+<p>Adds cutting time and distance <strong>per bit</strong> when a job finishes in Shapeoko Control, or you can record a G-code file you ran elsewhere. Set a <strong>life limit</strong> per bit to get warnings in Post and Save G-code, and <strong>reset</strong> after a bit change.</p>
+<div class="tablewrap"><figure><img src="assets/screens/dialog-tool-wear.png" alt="Tool Wear" style="max-width:557px"><figcaption>Tool Wear</figcaption></figure></div>
+
+</main>
+</div>
+<footer>
+  <p>FreeShapeoko is open source (LGPL-2.1-or-later). Source: <a href="https://github.com/joshuaadrian/freeshapeoko">github.com/joshuaadrian/freeshapeoko</a>.
+  Screenshots on this site are taken from the add-on's own windows (offscreen render of the real dialogs on a demo job).</p>
+</footer>
+</body>
+</html>

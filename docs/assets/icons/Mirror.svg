@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>FreeShapeoko Mirror</title>
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <polygon points="8,12 28,32 8,52" fill="#dde2f8" stroke="#2b3642" stroke-width="4" />
+    <polyline points="32,6 32,58" fill="none" stroke="#4a5cc8" stroke-width="3.5" stroke-dasharray="5 4.5"/>
+    <polygon points="56,12 36,32 56,52" fill="none" stroke="#2b3642" stroke-width="3.5" stroke-dasharray="5 4.5"/>
+  </g>
+</svg>

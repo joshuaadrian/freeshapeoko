@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Text on Path, Trace Image and imports - FreeShapeoko</title>
+<meta name="description" content="FreeShapeoko: a FreeCAD workbench for Carbide 3D Shapeoko machines. Install, quick start and reference.">
+<link rel="icon" href="assets/icons/FreeShapeoko.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="brand" href="index.html"><img src="assets/icons/FreeShapeoko.svg" alt="" width="32" height="32"><span>FreeShapeoko</span></a>
+  <input type="checkbox" id="navtoggle" class="navtoggle" aria-label="Toggle menu">
+  <label for="navtoggle" class="burger" aria-hidden="true">Menu</label>
+  <nav class="main" aria-label="Main">
+<a href="index.html">Home</a>
+<a href="install.html">Install</a>
+<a href="updating.html">Updating</a>
+<a href="quick-start.html">Quick start</a>
+<a href="reference.html" aria-current="page">Reference</a>
+<a href="troubleshooting.html">Troubleshooting</a>
+<a href="contributing.html">Contributing</a>
+  </nav>
+</header>
+<div class="wrap with-side">
+<nav class="side" aria-label="Reference pages"><ul><li><a href="reference.html">All reference pages</a></li><li><a href="ref-draw-edit.html">Draw, Edit and Select</a></li><li><a href="ref-toolpaths.html">Toolpaths and wizards</a></li><li><a href="ref-text-trace-import.html" aria-current="page">Text on Path, Trace Image, imports</a></li><li><a href="ref-two-sided-rotary.html">Two-sided jobs and rotary</a></li><li><a href="ref-simulate.html">Simulate and collisions</a></li><li><a href="ref-tools-sharing.html">Tool library, wear and sharing</a></li><li><a href="ref-export.html">Setup sheet, Export to Carbide Motion</a></li><li><a href="ref-machine.html">Shapeoko Control and machine profiles</a></li></ul></nav>
+<main id="main">
+<h1>Text on Path, Trace Image and imports</h1>
+<p class="lead">Add Text, Text on Path, Trace Image, SVG/DXF import and Carbide Create import.</p>
+
+<div class="tablewrap"><table class="cmds"><thead><tr><th></th><th>Command</th><th>What it does (its tooltip)</th></tr></thead><tbody><tr><td class="icocell"><img class="ico" src="assets/icons/AddText.svg" alt="" width="28" height="28"></td><th scope="row">Add Text...</th><td>Add text on the stock top for V-carving or pocketing</td></tr><tr><td class="icocell"><img class="ico" src="assets/icons/TextOnPath.svg" alt="" width="28" height="28"></td><th scope="row">Text on Path...</th><td>Letters along a selected curve (line, arc, circle, sketch), each turned to follow it</td></tr><tr><td class="icocell"><img class="ico" src="assets/icons/TraceImage.svg" alt="" width="28" height="28"></td><th scope="row">Trace Image...</th><td>Turn a PNG / JPG / BMP into closed outline shapes (dark areas become shapes) for the wizards</td></tr><tr><td class="icocell"><img class="ico" src="assets/icons/ImportArtwork.svg" alt="" width="28" height="28"></td><th scope="row">Import SVG/DXF...</th><td>Import SVG or DXF artwork into the current project with scaling and positioning</td></tr><tr><td class="icocell"><img class="ico" src="assets/icons/ImportC2D.svg" alt="" width="28" height="28"></td><th scope="row">Import Carbide Create (.c2d)...</th><td>Import a Carbide Create project: stock size, vectors and contour, pocket and V-carve toolpaths</td></tr></tbody></table></div>
+<h2>Add Text</h2>
+<p>Places text on the stock top for V-carving or pocketing. Pick a font from the system-font dropdown, a size and a position. A <strong>Create toolpath now</strong> option makes the V-carve, flat-bottom V-carve or pocket in one step.</p>
+<h2>Text on Path</h2>
+<p>Select a line, arc, circle or sketch and place text along it: each letter follows the curve and turns with it. Closed curves are followed clockwise from their start point, so on a circle drawn from its right-hand point, 75% is the top, with the letters standing outside it. <strong>Flip</strong> runs the text the other way (the other side, for example along the bottom of a circle). Letters that run off an open path are counted and reported. Then carve or pocket the letters with the usual wizards.</p>
+<div class="tablewrap"><figure><img src="assets/screens/wizard-text-on-path.png" alt="Text on Path" style="max-width:474px"><figcaption>Text on Path</figcaption></figure></div>
+<h2>Trace Image</h2>
+<p>Turns a PNG, JPG or BMP (a logo, say) into closed outline shapes for the Pocket, V-Carve and Contour wizards. Dark areas become shapes. Options: threshold, <strong>invert</strong> (trace the light areas), despeckle, smoothing, width and position. The dialog shows how many outlines it found as you change the settings.</p>
+<h2>Import SVG / DXF</h2>
+<p>Imports artwork into the current project with scaling and positioning. The shapes arrive as sketches on the stock, ready for the wizards.</p>
+<div class="tablewrap"><figure><img src="assets/screens/dialog-import-artwork.png" alt="Import SVG/DXF Artwork" style="max-width:241px"><figcaption>Import SVG/DXF Artwork</figcaption></figure></div>
+<h2>Import Carbide Create (.c2d)</h2>
+<p>Opens a Carbide Create project (<em>FreeShapeoko &rarr; Import Carbide Create</em>, or <em>File &rarr; Open</em>). It brings in the <strong>stock size</strong>, the <strong>vectors</strong> and the <strong>contour, pocket and V-carve toolpaths</strong>, with contour tabs as a Tag dressup. Drilling and engraving toolpaths are not imported; the vectors always are. Check the imported toolpaths against Carbide Create before cutting.</p>
+
+</main>
+</div>
+<footer>
+  <p>FreeShapeoko is open source (LGPL-2.1-or-later). Source: <a href="https://github.com/joshuaadrian/freeshapeoko">github.com/joshuaadrian/freeshapeoko</a>.
+  Screenshots on this site are taken from the add-on's own windows (offscreen render of the real dialogs on a demo job).</p>
+</footer>
+</body>
+</html>

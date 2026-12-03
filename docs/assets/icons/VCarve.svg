@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>FreeShapeoko VCarve</title>
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <polygon points="4,36 20,36 32,54 44,36 60,36 60,58 4,58" fill="#f1f3f5" stroke="#2b3642" stroke-width="4" />
+    <polygon points="20,36 32,54 44,36" fill="#fde2c4" stroke="none" stroke-width="0" />
+    <polyline points="20,36 32,54 44,36" fill="none" stroke="#2b3642" stroke-width="4" />
+    <rect x="28" y="3" width="8" height="14" rx="1" fill="#c7cfd8" stroke="#2b3642" stroke-width="3" />
+    <polygon points="24,17 40,17 32,45" fill="#e8750e" stroke="#2b3642" stroke-width="3" />
+  </g>
+</svg>

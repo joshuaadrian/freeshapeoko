@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>FreeShapeoko Tool Wear</title>
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <rect x="12" y="4" width="12" height="22" rx="2" fill="#dde2e7" stroke="#2b3642" stroke-width="3" />
+    <path d="M12,26 L12,46 L18,56 L24,46 L24,26" fill="#cdd4db" stroke="#2b3642" stroke-width="3" />
+    <path d="M12,32 L24,38 M12,40 L24,46" fill="none" stroke="#2b3642" stroke-width="2.5" />
+    <circle cx="45" cy="40" r="15" fill="#f8f9fa" stroke="#2b3642" stroke-width="3.5" />
+    <path d="M45,40 L45,30" fill="none" stroke="#2b3642" stroke-width="3.5" />
+    <path d="M45,40 L53,46" fill="none" stroke="#e08a1e" stroke-width="3.5" />
+    <path d="M33,52 A15,15 0 0 1 32,33" fill="none" stroke="#d64541" stroke-width="4" />
+  </g>
+</svg>

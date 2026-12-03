@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>FreeShapeoko NewProject</title>
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <path d="M8 20 V50 Q8 54 12 54 H52 Q56 54 56 50 V24 Q56 20 52 20 H30 L25 12 H12 Q8 12 8 16 Z" fill="#d9e9fa" stroke="#2b3642" stroke-width="4" />
+    <polyline points="8,26 56,26" fill="none" stroke="#2b3642" stroke-width="3" />
+    <circle cx="46" cy="44" r="12" fill="#2f7fd0" stroke="#ffffff" stroke-width="3" />
+    <polyline points="46,38 46,50" fill="none" stroke="#ffffff" stroke-width="3.5" stroke-linecap="round"/>
+    <polyline points="40,44 52,44" fill="none" stroke="#ffffff" stroke-width="3.5" />
+  </g>
+</svg>
