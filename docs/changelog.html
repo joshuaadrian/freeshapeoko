@@ -12,7 +12,7 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="top">
   <a class="brand" href="index.html"><img src="assets/icons/FreeShapeoko.svg" alt="" width="32" height="32"><span>FreeShapeoko</span></a>
-  <a class="ver" href="changelog.html"><!--ver-->v0.5.0<!--/ver--></a>
+  <a class="ver" href="changelog.html"><!--ver-->v0.6.0<!--/ver--></a>
   <input type="checkbox" id="navtoggle" class="navtoggle" aria-label="Toggle menu">
   <label for="navtoggle" class="burger" aria-hidden="true">Menu</label>
   <nav class="main" aria-label="Main">
@@ -34,10 +34,25 @@
 
 <main id="main">
 <h1>Changelog</h1>
-<p class="lead">What changed in each FreeShapeoko version. Current version: <strong><!--ver-->v0.5.0<!--/ver--></strong>, released 2026-12-03.</p>
+<p class="lead">What changed in each FreeShapeoko version. Current version: <strong><!--ver-->v0.6.0<!--/ver--></strong>, released 2026-12-03.</p>
 <p>The same list is in <a href="https://github.com/joshuaadrian/freeshapeoko/blob/main/CHANGELOG.md">CHANGELOG.md</a>. To see your own version, open FreeShapeoko → About FreeShapeoko. How releases are made: <a href="release-process.html">release process</a>.</p>
 <p>All notable changes to FreeShapeoko are listed here. The format follows <a href="https://keepachangelog.com/en/1.1.0/">Keep a Changelog</a> and the project uses <a href="https://semver.org/">Semantic Versioning</a>. While the major version is 0 the add-on is in initial development: a minor release adds features (and may change behaviour), a patch release only fixes bugs. 1.0.0 is reserved for the first release verified on a real Shapeoko. How to make a release: <a href="https://joshuaadrian.github.io/freeshapeoko/release-process.html">docs/release-process.html</a>.</p>
-<h2 id="unreleased"><a href="https://github.com/joshuaadrian/freeshapeoko/compare/v0.5.0...HEAD">Unreleased</a></h2>
+<h2 id="unreleased"><a href="https://github.com/joshuaadrian/freeshapeoko/compare/v0.6.0...HEAD">Unreleased</a></h2>
+<h2 id="0.6.0-2026-12-03"><a href="https://github.com/joshuaadrian/freeshapeoko/compare/v0.5.0...v0.6.0">0.6.0</a> - 2026-12-03</h2>
+<p>The rest of the Carbide Create Pro parity list: vector editing extras, editable 3D components, your own materials and feeds, toolpath templates, and layers with guide lines. Still tested against FreeCAD 1.1.4 only, not yet on a real Shapeoko.</p>
+<h3 id="added">Added</h3>
+<ul>
+<li><strong>Vector editing</strong> (#31): Round / Chamfer Corners on any closed shape (all, convex or concave corners; holes too; corners too tight for the size are skipped and reported), Weld overlapping shapes into one outline, and Edit Nodes on any shape (imported artwork, text, boolean results) as an editable sketch.</li>
+<li><strong>3D components</strong> (#32): a Revolve profile for 3D Relief (round, cove, cone, ogee, or an open path you draw), every wizard run recorded as a component, and the 3D Components dialog to change, reorder or delete components and rebuild the relief.</li>
+<li><strong>Materials &amp; Feeds</strong> (#33): your own materials (based on a built-in, with a feed scale and exact numbers per bit) or your own numbers for a built-in, used by New Project and every wizard; per-tool feeds for custom bits (per material, or for any material) in Tools &amp; Sharing.</li>
+<li><strong>Toolpath templates</strong> (#34): Save Toolpath Template stores a job's toolpaths (bits, depths, feeds and settings); Apply Toolpath Template makes them again on the shapes you select, group by group.</li>
+<li><strong>Layers &amp; Guides</strong> (#35): colour-coded design layers you can show, hide or lock, and vertical / horizontal guide lines that the Select tool and the Draw tools snap to.</li>
+</ul>
+<h3 id="known-limits">Known limits</h3>
+<ul>
+<li><code>.fsbundle</code> export / import does not yet carry custom materials (custom tools and their feeds do travel).</li>
+<li>Toolpath templates don't save dressups (tabs, dogbones); they are listed as skipped. A template uses its own feeds, not the new job's material.</li>
+</ul>
 <h2 id="0.5.0-2026-12-03"><a href="https://github.com/joshuaadrian/freeshapeoko/releases/tag/v0.5.0">0.5.0</a> - 2026-12-03</h2>
 <p>The first tagged release. Everything built so far (pull requests #1 to #29, plus this versioning change) is in it; before this the version in <code>package.xml</code> stayed at 0.1.0 while the add-on grew. 0.5.0 matches the roadmap: its phases 1 to 5 (foundation, wizards, 3D, machine control, Carbide Create Pro parity extras) are built and tested against FreeCAD 1.1.4 and a fake GRBL controller. <strong>It has not yet been run on a real Shapeoko.</strong> Pull requests #4 and #5 were stacked on other branches and reached main through #3 and #6. #26 to #29 landed on main before this release was tagged, so they are part of 0.5.0: repo cleanup, stepped V walls, chamfer round-over, and wavy / V-bit texture.</p>
 <h3 id="added">Added</h3>
@@ -81,7 +96,7 @@
 </main>
 </div>
 <footer>
-  <p><!--ver-->FreeShapeoko 0.5.0, released 2026-12-03.<!--/ver--> FreeShapeoko is open source (LGPL-2.1-or-later).
+  <p><!--ver-->FreeShapeoko 0.6.0, released 2026-12-03.<!--/ver--> FreeShapeoko is open source (LGPL-2.1-or-later).
   <a href="https://github.com/joshuaadrian/freeshapeoko">Source</a>
   · <a href="https://github.com/joshuaadrian/freeshapeoko/issues">Issues</a>
   · <a href="https://joshuaadrian.github.io/freeshapeoko/">Docs</a>.
