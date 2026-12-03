@@ -17,6 +17,7 @@ import freeshapeoko_path
 sys.path.insert(0, freeshapeoko_path.mod_path())
 
 from units_manager import get_units_manager
+import stock_grid
 
 
 class ImportArtworkCommand:
@@ -77,7 +78,7 @@ class ImportArtworkCommand:
             # Get the imported objects (last added objects)
             imported_objs = []
             for obj in doc.Objects:
-                if hasattr(obj, "Shape") and not obj.Shape.isNull():
+                if hasattr(obj, "Shape") and not obj.Shape.isNull() and not stock_grid.is_helper(obj):
                     if not hasattr(obj, "_imported_processed"):
                         imported_objs.append(obj)
                         obj._imported_processed = True

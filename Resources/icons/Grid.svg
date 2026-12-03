@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>FreeShapeoko Grid &amp; Rulers</title>
+  <rect x="16" y="6" width="42" height="40" fill="#dde2f8" stroke="#2b3642" stroke-width="3" stroke-linejoin="round" />
+  <g stroke="#6a7384" stroke-width="2" stroke-linecap="round">
+    <path d="M30 6 L30 46 M44 6 L44 46 M16 19 L58 19 M16 32 L58 32" />
+  </g>
+  <g stroke="#2b3642" stroke-width="3" stroke-linecap="round" fill="none">
+    <path d="M16 54 L58 54 M16 50 L16 58 M30 52 L30 58 M44 52 L44 58 M58 50 L58 58" />
+    <path d="M8 6 L8 46 M4 6 L8 6 M4 19 L8 19 M4 32 L8 32 M4 46 L8 46" />
+  </g>
+  <circle cx="16" cy="46" r="5" fill="#dc4c28" stroke="#2b3642" stroke-width="2.5" />
+</svg>

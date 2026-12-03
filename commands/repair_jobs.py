@@ -40,6 +40,12 @@ class RepairJobsCommand:
             if count else
             "No jobs needed repair."
         )
+        try:
+            import stock_grid
+            if stock_grid.refresh(doc):       # only a document that already has a grid, and only if the stock changed
+                message += " The grid and rulers were redrawn for the stock."
+        except Exception as exc:
+            App.Console.PrintLog("FreeShapeoko: could not redraw the grid: %s\n" % exc)
         App.Console.PrintMessage("FreeShapeoko: %s\n" % message)
         try:
             from PySide import QtGui

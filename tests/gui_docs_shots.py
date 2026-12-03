@@ -276,6 +276,7 @@ def _rest():
         ("FreeShapeoko_ManageProfiles", "dialog-machine-profiles", ()),
         ("FreeShapeoko_ShareSettings", "dialog-share", ()),
         ("FreeShapeoko_Layers", "dialog-layers", ()),
+        ("FreeShapeoko_StockGrid", "dialog-grid-rulers", ()),
         ("FreeShapeoko_Materials", "dialog-materials", ()),
         ("FreeShapeoko_ToolWear", "dialog-tool-wear", ()),
         ("FreeShapeoko_ImportC2D", "dialog-import-c2d", ()),

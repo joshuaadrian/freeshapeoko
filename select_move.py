@@ -64,16 +64,16 @@ def _visible(obj):
 
 def is_design_object(obj, job=None, members=None, include_hidden=False, include_locked=False):
     """True for a visible, flat shape the user drew or imported (not stock, job, toolpaths, 3D models, guide
-    lines, or shapes on a locked layer)."""
+    lines, the stock grid and rulers, or shapes on a locked layer)."""
     try:
         tid = obj.TypeId
     except Exception:
         return False
     if tid.startswith(NON_DESIGN_PREFIX):
         return False
-    import guides
     import layers
-    if guides.is_guide(obj) or (not include_locked and layers.is_locked(obj)):
+    import stock_grid
+    if stock_grid.is_helper(obj) or (not include_locked and layers.is_locked(obj)):
         return False
     if not include_hidden and layers.is_hidden(obj):
         return False                    # on a hidden layer (checked directly, not through the 3D view)
