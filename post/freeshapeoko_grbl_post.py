@@ -59,7 +59,7 @@ try:
     from Path.Post import Utils as PostUtils
 except (ImportError, AttributeError):
     # FreeCAD 0.21
-    from PathScripts import PostUtils
+    from PathScripts import PostUtils  # noqa: F401
 
 # Processor identification
 TOOLTIP = """
@@ -362,7 +362,8 @@ def _speed_mm(v):
 def _render_block(text, ctx):
     """Conditionals + placeholders; a broken condition posts a comment instead of failing the job."""
     if post_template is None:
-        if any(ln.lstrip().startswith("#") and ln.lstrip()[1:].lstrip().lower().startswith(("if", "elif", "else", "endif"))
+        cond_words = ("if", "elif", "else", "endif")
+        if any(ln.lstrip().startswith("#") and ln.lstrip()[1:].lstrip().lower().startswith(cond_words)
                for ln in str(text or "").split("\n")):
             return "; Custom block skipped: conditional blocks need post_template.py next to the post"
         return _expand(text, ctx)
@@ -403,21 +404,21 @@ def _tool_block_lines(when, tc, tool_number, base, event=None):
 def expand_canned_cycle(cmd_name, params, current_x, current_y, current_z, retract_mode="G98", r_plane=None):
     """
     Expand canned drilling cycles (G81/G82/G83) into G0/G1 moves for GRBL.
-    
+
     GRBL does not support canned cycles, so we must expand them manually.
-    
+
     Args:
         cmd_name: Canned cycle command (G81, G82, or G83)
         params: Command parameters dict (X, Y, Z, R, Q, P, etc.)
         current_x, current_y, current_z: Current tool position
         retract_mode: G98 (retract to R) or G99 (retract to initial Z)
         r_plane: R plane height (retract height) - defaults to current_z if not in params
-    
+
     Returns:
         List of G-code lines to perform the drilling cycle
     """
     lines = []
-    
+
     # Extract parameters
     x = params.get('X', current_x)
     y = params.get('Y', current_y)
@@ -425,19 +426,19 @@ def expand_canned_cycle(cmd_name, params, current_x, current_y, current_z, retra
     r = params.get('R', r_plane if r_plane is not None else current_z)  # R plane (retract height)
     q = params.get('Q', 0)  # Peck increment (G83 only)
     p = params.get('P', 0)  # Dwell time in seconds (G82 only)
-    
+
     # Move to XY position at safe height (rapid)
     if x != current_x or y != current_y:
         lines.append(format_move("G0", {"X": x, "Y": y}))
-    
+
     # Rapid down to R plane
     if current_z > r:
         lines.append(format_move("G0", {"Z": r}))
-    
+
     # Get feed rate from params or use a default
     # F is typically set modally before the canned cycle
     feed_rate = params.get('F', 0)
-    
+
     # Drilling based on cycle type
     if cmd_name in ["G81"]:
         # G81: Simple drill
@@ -446,13 +447,13 @@ def expand_canned_cycle(cmd_name, params, current_x, current_y, current_z, retra
             lines.append(format_move("G1", {"Z": z_depth, "F": feed_rate}))
         else:
             lines.append(format_move("G1", {"Z": z_depth}))
-        
+
         # Retract
         if retract_mode == "G98":
             lines.append(format_move("G0", {"Z": r}))
         else:  # G99
             lines.append(format_move("G0", {"Z": current_z}))
-    
+
     elif cmd_name in ["G82"]:
         # G82: Drill with dwell
         # Feed to depth with explicit feed rate
@@ -460,17 +461,17 @@ def expand_canned_cycle(cmd_name, params, current_x, current_y, current_z, retra
             lines.append(format_move("G1", {"Z": z_depth, "F": feed_rate}))
         else:
             lines.append(format_move("G1", {"Z": z_depth}))
-        
+
         # Dwell at bottom
         if p > 0:
             lines.append(f"G4 P{p:.2f}")
-        
+
         # Retract
         if retract_mode == "G98":
             lines.append(format_move("G0", {"Z": r}))
         else:  # G99
             lines.append(format_move("G0", {"Z": current_z}))
-    
+
     elif cmd_name in ["G83"]:
         # G83: Peck drilling
         if q <= 0:
@@ -490,14 +491,14 @@ def expand_canned_cycle(cmd_name, params, current_x, current_y, current_z, retra
             while current_depth > z_depth:
                 # Calculate next peck depth
                 next_depth = max(current_depth - q, z_depth)
-                
+
                 # Feed down - add F on first peck and after any G0
                 if first_peck and feed_rate > 0:
                     lines.append(format_move("G1", {"Z": next_depth, "F": feed_rate}))
                     first_peck = False
                 else:
                     lines.append(format_move("G1", {"Z": next_depth}))
-                
+
                 # Retract for chip clearing (unless we're at final depth)
                 if next_depth > z_depth:
                     # Retract to R plane for chip clearing
@@ -507,15 +508,15 @@ def expand_canned_cycle(cmd_name, params, current_x, current_y, current_z, retra
                     # Next G1 needs F after a G0
                     if feed_rate > 0:
                         first_peck = True  # Set F on next peck
-                
+
                 current_depth = next_depth
-            
+
             # Final retract
             if retract_mode == "G98":
                 lines.append(format_move("G0", {"Z": r}))
             else:
                 lines.append(format_move("G0", {"Z": current_z}))
-    
+
     return lines
 
 
@@ -585,8 +586,6 @@ def _export(objectslist, filename, argstring):
         filename: Output file path
         argstring: Post-processor arguments string
     """
-    global PRECISION, UNITS, UNIT_FORMAT, UNIT_SPEED_FORMAT
-    global SAFE_Z, SPINDLE_WAIT, USE_COMMENTS, USE_LINE_NUMBERS
 
     # Parse arguments
     if argstring:
@@ -600,7 +599,7 @@ def _export(objectslist, filename, argstring):
     router_on = False  # manual router: an "ON" prompt has been issued
     tc_spindle_done = False  # the M6 handler already emitted the tool controller's M3 S
     pending_after = []  # custom "after tool change" lines, flushed once the M6 handling is done
-    
+
     # Track current position for canned cycle expansion
     current_x = 0.0
     current_y = 0.0
@@ -610,7 +609,7 @@ def _export(objectslist, filename, argstring):
 
     # Header
     gcode.append("; G-code generated by FreeShapeoko GRBL Post-Processor")
-    gcode.append(f"; for Carbide 3D Shapeoko CNC machines")
+    gcode.append("; for Carbide 3D Shapeoko CNC machines")
     gcode.append(f"; Generated: {now.strftime('%Y-%m-%d %H:%M:%S')}")
     # Format version properly - App.Version() returns a tuple/list
     version = App.Version()
@@ -709,17 +708,17 @@ def _export(objectslist, filename, argstring):
                 # Note: do NOT echo the canned cycle name in comments
                 # Tests check raw G-code text for G81/G82/G83
                 expanded = expand_canned_cycle(
-                    command.Name, 
-                    command.Parameters, 
-                    current_x, 
-                    current_y, 
+                    command.Name,
+                    command.Parameters,
+                    current_x,
+                    current_y,
                     current_z,
                     retract_mode,
                     r_plane
                 )
                 for line in expanded:
                     gcode.append(line)
-                
+
                 # Update position after cycle
                 if 'X' in command.Parameters:
                     current_x = command.Parameters['X']
@@ -730,9 +729,9 @@ def _export(objectslist, filename, argstring):
                     r_plane = command.Parameters['R']
                     if retract_mode == "G98":
                         current_z = r_plane
-                
+
                 continue  # Skip normal processing
-            
+
             # Track retract mode for canned cycles
             if command.Name == "G98":
                 retract_mode = "G98"
@@ -740,11 +739,11 @@ def _export(objectslist, filename, argstring):
             elif command.Name == "G99":
                 retract_mode = "G99"
                 continue
-            
+
             # Track R plane for canned cycles
             if 'R' in command.Parameters and command.Name.startswith('G'):
                 r_plane = command.Parameters['R']
-            
+
             if command.Name in ("M3", "M4") and tc_spindle_done:
                 tc_spindle_done = False  # the TC's own M3 S, already emitted at its M6
                 spindle_on = True
@@ -752,7 +751,7 @@ def _export(objectslist, filename, argstring):
             if command.Name not in ("M6",) and not command.Name.startswith("("):
                 tc_spindle_done = False
             cmd_string = process_command(command, current_tool, spindle_on, current_tc)
-            
+
             # Update position tracking
             if command.Name in ["G0", "G1", "G00", "G01"]:
                 if 'X' in command.Parameters:
@@ -770,7 +769,7 @@ def _export(objectslist, filename, argstring):
                     event = (tool_event_no, tool_sequence)
                     gcode.extend(_tool_block_lines("before", current_tc, int(current_tool or 0), base_ctx, event))
                     pending_after = _tool_block_lines("after", current_tc, int(current_tool or 0), base_ctx, event)
-                    
+
                     # Handle tool change based on flags
                     if OMIT_TOOL_CHANGE:
                         # Skip M6 entirely for machines without tool changer
@@ -817,7 +816,8 @@ def _export(objectslist, filename, argstring):
                                 cmd_string += "\nM0 ; Turn the router ON, then resume"
                                 router_on = True
                         else:
-                            raise ValueError(f"Tool controller '{current_tc.Label}' has zero spindle speed. Set SpindleSpeed before posting.")
+                            raise ValueError(f"Tool controller '{current_tc.Label}' has zero spindle speed. "
+                                             "Set SpindleSpeed before posting.")
 
                 # Track spindle state
                 if command.Name in ["M3", "M4"]:
@@ -906,13 +906,14 @@ def process_command(command, current_tool, spindle_on, current_tc=None):
                 # Pure plunge move - use VertFeed if available
                 feed_rate = getattr(current_tc, "VertFeed", feed_rate)
             feed_rate = float(getattr(feed_rate, "Value", feed_rate))  # Quantity -> float (same units as op F)
-            
+
             if feed_rate > 0:
                 params = dict(params)  # Make a copy
                 params["F"] = feed_rate
             else:
-                raise ValueError(f"Tool controller '{current_tc.Label}' has zero feed rate. Set HorizFeed and VertFeed before posting.")
-        
+                raise ValueError(f"Tool controller '{current_tc.Label}' has zero feed rate. "
+                                 "Set HorizFeed and VertFeed before posting.")
+
         return format_move(cmd, params)
 
     elif cmd == "M6":

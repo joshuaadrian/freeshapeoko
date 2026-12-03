@@ -9,14 +9,14 @@ Creates a new Path Job configured for Shapeoko machines with the FreeShapeoko po
 import os
 import FreeCAD as App
 import FreeCADGui as Gui
-from PySide import QtGui, QtCore
+from PySide import QtGui
 
 # Import machine profile system (use absolute imports for FreeCAD compatibility)
 import sys
 import freeshapeoko_path
 sys.path.insert(0, freeshapeoko_path.mod_path())
 
-from machine_profiles import get_profile_manager, MachineProfile, MACHINE_PRESETS
+from machine_profiles import get_profile_manager, MachineProfile, MACHINE_PRESETS  # noqa: F401
 from commands.machine_settings import MachineSettingsDialog
 
 
@@ -75,14 +75,14 @@ class NewShapeokoJobCommand:
     def create_job(self, profile):
         """
         Create a Path Job with the selected machine profile.
-        
+
         Args:
             profile: MachineProfile instance
         """
         try:
-            import Part
+            import Part  # noqa: F401
             import Path
-            
+
             # Import PathJob - FreeCAD 1.x vs 0.21 compatibility
             try:
                 # FreeCAD 1.x (restructured CAM module)
@@ -93,11 +93,11 @@ class NewShapeokoJobCommand:
                 import PathScripts.PathJob as PathJob
 
             doc = App.ActiveDocument
-            
+
             # If document has no objects, create a placeholder
             # FreeCAD 1.1 requires at least one base object for job creation
             base_objects = [obj for obj in doc.Objects if hasattr(obj, "Shape")]
-            
+
             if not base_objects:
                 # Create a placeholder box
                 placeholder = doc.addObject("Part::Box", "StockPlaceholder")
@@ -105,11 +105,11 @@ class NewShapeokoJobCommand:
                 placeholder.Width = profile.work_area_y
                 placeholder.Height = profile.work_area_z
                 placeholder.Placement.Base = App.Vector(0, 0, 0)
-                
+
                 # Hide the placeholder
                 if hasattr(placeholder, "ViewObject") and placeholder.ViewObject:
                     placeholder.ViewObject.Visibility = False
-                
+
                 placeholder.Label = "Stock Placeholder (hidden)"
                 doc.recompute()
                 base_objects = [placeholder]
@@ -123,29 +123,29 @@ class NewShapeokoJobCommand:
             try:
                 # Try FreeCAD 1.x method: CreateBox for explicit dimensions
                 from Path.Main import Stock as PathStock
-                
+
                 # Remove default stock created by Job.Create
                 if job.Stock:
                     doc.removeObject(job.Stock.Name)
-                
+
                 # Create new box stock with exact dimensions from profile
                 extent = App.Vector(profile.work_area_x, profile.work_area_y, profile.work_area_z)
                 placement = App.Placement(App.Vector(0, 0, 0), App.Rotation())
                 job.Stock = PathStock.CreateBox(job, extent, placement)
-                
+
             except (ImportError, AttributeError):
                 # Fall back to FreeCAD 0.21 method
                 if job.Stock:
                     doc.removeObject(job.Stock.Name)
-                
+
                 job.Stock = Path.Stock.Create(job)
                 job.Stock.Length = profile.work_area_x
                 job.Stock.Width = profile.work_area_y
                 job.Stock.Height = profile.work_area_z
 
             # Set the FreeShapeoko GRBL post-processor
-            import freeshapeoko_path
-            
+            import freeshapeoko_path  # noqa: F401
+
             # Check if post-processor is available in FreeCAD's enumeration
             available_posts = []
             try:
@@ -161,7 +161,7 @@ class NewShapeokoJobCommand:
                         pass
             except Exception:
                 pass
-            
+
             # Set post-processor if available
             post_processor_name = "freeshapeoko_grbl"
             if post_processor_name in available_posts:
@@ -174,18 +174,18 @@ class NewShapeokoJobCommand:
                     f"Available: {', '.join(available_posts[:5])}{'...' if len(available_posts) > 5 else ''}\n"
                     "Job created without custom post-processor. You can set it manually.\n"
                 )
-            
+
             # Set post-processor arguments and output file regardless
             args = profile.post_processor_args or "--precision=4 --safe-z=10"
             job.PostProcessorArgs = args
-            
+
             job.PostProcessorOutputFile = os.path.join(
                 os.path.expanduser("~"), "shapeoko_job.nc"
             )
 
             # Store profile info in job description
             job.Label = f"Job ({profile.name})"
-            
+
             doc.recompute()
 
             App.Console.PrintMessage(
@@ -195,9 +195,9 @@ class NewShapeokoJobCommand:
                 f"Work area: {profile.work_area_x} × {profile.work_area_y} × {profile.work_area_z} mm\n"
             )
             App.Console.PrintMessage(
-                f"Post-processor: FreeShapeoko GRBL\n"
+                "Post-processor: FreeShapeoko GRBL\n"
             )
-            
+
             # Check bounds and warn if needed
             self.check_stock_bounds(job, profile)
 
@@ -208,7 +208,7 @@ class NewShapeokoJobCommand:
                 "Error",
                 f"Could not create Shapeoko job:\n{str(e)}",
             )
-    
+
     def check_stock_bounds(self, job, profile):
         """
         Check if stock dimensions exceed machine capacity and warn user.
@@ -218,7 +218,7 @@ class NewShapeokoJobCommand:
             in_bounds, warnings = profile.check_bounds(
                 stock.Length, stock.Width, stock.Height
             )
-            
+
             if not in_bounds:
                 warning_msg = (
                     f"<h3>⚠️ Stock Exceeds Machine Capacity</h3>"
@@ -228,10 +228,10 @@ class NewShapeokoJobCommand:
                 for warning in warnings:
                     warning_msg += f"<li>{warning}</li>"
                 warning_msg += (
-                    f"</ul>"
-                    f"<p><b>Please adjust your stock size or verify your machine configuration.</b></p>"
+                    "</ul>"
+                    "<p><b>Please adjust your stock size or verify your machine configuration.</b></p>"
                 )
-                
+
                 QtGui.QMessageBox.warning(
                     None,
                     "Stock Size Warning",
@@ -265,16 +265,16 @@ class MachineSelectionDialog(QtGui.QDialog):
         # Profile selection
         profile_layout = QtGui.QHBoxLayout()
         profile_layout.addWidget(QtGui.QLabel("Profile:"))
-        
+
         self.profile_combo = QtGui.QComboBox()
         self.populate_profiles()
         self.profile_combo.currentIndexChanged.connect(self.on_profile_changed)
         profile_layout.addWidget(self.profile_combo)
-        
+
         self.manage_btn = QtGui.QPushButton("Manage...")
         self.manage_btn.clicked.connect(self.manage_profiles)
         profile_layout.addWidget(self.manage_btn)
-        
+
         layout.addLayout(profile_layout)
 
         # Profile info display
@@ -308,22 +308,22 @@ class MachineSelectionDialog(QtGui.QDialog):
 
         self.setLayout(layout)
         self.resize(500, 400)
-        
+
         # Show initial profile info
         self.on_profile_changed()
 
     def populate_profiles(self):
         """Populate the profile combo box."""
         self.profile_combo.clear()
-        
+
         active_name = self.profile_manager.active_profile_name
-        
+
         for name in self.profile_manager.list_profiles():
             if name == active_name:
                 self.profile_combo.addItem(f"★ {name}", name)
             else:
                 self.profile_combo.addItem(name, name)
-        
+
         # Select the active profile
         for i in range(self.profile_combo.count()):
             if self.profile_combo.itemData(i) == active_name:
@@ -356,7 +356,7 @@ class MachineSelectionDialog(QtGui.QDialog):
         """
         if self.result() == 2:
             return None  # Signal to create new profile
-        
+
         profile_name = self.profile_combo.currentData()
         if profile_name:
             return self.profile_manager.get_profile(profile_name)

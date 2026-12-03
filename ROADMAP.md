@@ -29,6 +29,7 @@ The first release establishes the core infrastructure:
 - ✅ **Simplified workflow mode foundation** (task panel UI)
 - ✅ Unit tests for post-processor, machine profiles, and new project
 - ✅ GitHub Actions CI
+- ✅ **Strict lint**: the code is flake8-clean (`flake8 .`, settings in `.flake8`) and the CI lint job fails on any issue (no more warn-only run); `tests/test_lint.py` guards both
 - ✅ Comprehensive documentation
 
 ### Key Deliverables

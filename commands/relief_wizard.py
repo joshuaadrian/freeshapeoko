@@ -105,8 +105,8 @@ class ReliefCommand(_Base):
 
         def values(cell_scale=None):
             return relief.wizard_kwargs(d.v("profile"), d.v("height"), d.v("angle"), d.v("base"),
-                                 d.v("top_at_stock"), d.v("start"), d.v("combine"), d.v("limit"),
-                                 d.v("ramp_dir"), cell_scale or d.v("quality"))
+                                        d.v("top_at_stock"), d.v("start"), d.v("combine"), d.v("limit"),
+                                        d.v("ramp_dir"), cell_scale or d.v("quality"))
 
         def do_preview():
             try:

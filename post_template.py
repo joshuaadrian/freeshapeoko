@@ -166,7 +166,8 @@ def evaluate(expr, ctx):
 
 
 def _blocks(lines):
-    """Parse into nested structure; returns (items, errors) where item = str | ("if", [(cond, items)...], else_items)."""
+    """Parse into nested structure; returns (items, errors)
+    where item = str | ("if", [(cond, items)...], else_items)."""
     root = []
     stack = []          # [(branches, current_items, seen_else, line_no)]
     cur = root

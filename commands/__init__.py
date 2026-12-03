@@ -42,7 +42,7 @@ try:
     import commands.share_settings
     import commands.tool_wear_dialog
     import commands.toolbar_visibility
-    import commands.update_command
+    import commands.update_command  # noqa: F401
 except Exception as e:
     import FreeCAD as App
     App.Console.PrintError(f"Failed to import FreeShapeoko commands: {e}\n")

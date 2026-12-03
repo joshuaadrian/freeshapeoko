@@ -1,14 +1,12 @@
 """Draw tools (drawing.py, draw_input.py): shapes, edit tools, gestures. Run under FreeCADCmd."""
 import math
 import os
-import shutil
 import sys
-import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-import FreeCAD as App  # noqa: E402
-import Part  # noqa: E402
+import FreeCAD as App  # noqa: E402,F401
+import Part  # noqa: E402,F401
 
 V = App.Vector
 
@@ -101,7 +99,7 @@ class TestShapes(DrawBase):
         self.assertAlmostEqual(sk.Shape.BoundBox.XLength, 60.0, 4)
 
     def test_rectangle_in_inches(self):
-        from units_manager import UnitsManager
+        from units_manager import UnitsManager  # noqa: F401
         w, h = 1.5 * 25.4, 2.0 * 25.4
         sk = self.make("rect", anchor="bl", x=0, y=0, w=w, h=h)
         self.assertAlmostEqual(sk.Shape.BoundBox.XLength / 25.4, 1.5, 5)

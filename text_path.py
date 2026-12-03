@@ -86,7 +86,8 @@ def layout(text, font_file, size_mm, wire, start_pct=0.0, align="start", offset_
     from the path (positive = left of the travel direction, i.e. above a left-to-right path). spacing_mm:
     extra space between letters. flip: run along the path backwards (text on the other side, e.g. along
     the bottom of a circle). Closed curves are followed clockwise from their start point, so on a circle
-    drawn from its right-hand point 75 % is the top and the letters stand outside it. Returns (Part.Compound, letters placed, letters that ran off an open path)."""
+    drawn from its right-hand point 75 % is the top and the letters stand outside it.
+    Returns (Part.Compound, letters placed, letters that ran off an open path)."""
     if not text.strip():
         raise RuntimeError("Enter some text")
     chars = Part.makeWireString(text, font_file, float(size_mm), 0.0)

@@ -51,6 +51,7 @@ def run(P, LOGPATH):
     assert abs(seen["depth"] - 3.0) < 0.02 and seen["big"] == "201", seen
     assert rest and rest[0].UseRestMachining and len(rest[0].Path.Commands) > 5
     assert cam_ops.cut_length(rest[0]) < 0.6 * cam_ops.cut_length(big) * 2.0
+
     def answer_bit(self):
         c = self.fields["method"][1]; c.setCurrentIndex(c.findData("bit"))
         return 1

@@ -12,7 +12,7 @@ import json
 import FreeCAD as App
 from commands import task_dock
 import FreeCADGui as Gui
-from PySide import QtGui, QtCore
+from PySide import QtGui
 
 import sys
 import freeshapeoko_path
@@ -81,7 +81,7 @@ class PocketWizardCommand:
             from Path.Main import Job as PathJob
         except (ImportError, AttributeError):
             # FreeCAD 0.21
-            import PathScripts.PathJob as PathJob
+            import PathScripts.PathJob as PathJob  # noqa: F401
 
         for obj in doc.Objects:
             if hasattr(obj, "Proxy"):
@@ -93,14 +93,14 @@ class PocketWizardCommand:
     def create_pocket_operation(self, job, settings):
         """
         Create a pocket operation with the specified settings.
-        
+
         Args:
             job: Path Job object
             settings: dict with tool, depth, stepdown, stepover, finish_pass, feeds
         """
         try:
             doc = App.ActiveDocument
-            
+
             # Import Path modules
             try:
                 # FreeCAD 1.x - use PocketShape (2D pocket), not Pocket (3D pocket)
@@ -109,23 +109,23 @@ class PocketWizardCommand:
                 from Path.Tool import ToolBit
             except (ImportError, AttributeError):
                 # FreeCAD 0.21
-                import PathScripts.PathJob as PathJob
+                import PathScripts.PathJob as PathJob  # noqa: F401
                 try:
                     from Path.Op import PocketShape as PathPocket
-                except:
+                except Exception:
                     import PathScripts.PathPocket as PathPocket
-                from Path import Tool as ToolBit
-            
+                from Path import Tool as ToolBit  # noqa: F401
+
             import Part  # Need Part module to build faces
 
             # Get selected objects
             selection = Gui.Selection.getSelection()
-            
+
             # For pockets, build faces from sketches for reliable operation
             # PocketShape works best with face geometry, not sketch edges
             base_objects = []
             helper_objects = []  # Track helper face objects to hide them
-            
+
             for obj in selection:
                 if obj.isDerivedFrom("Sketcher::SketchObject"):
                     # Build face(s) from sketch
@@ -143,7 +143,7 @@ class PocketWizardCommand:
                                 # Try multiple wires if sketch has disconnected geometry
                                 wires = Part.sortEdges(edges)
                                 face = Part.makeFace(wires, 'Part::FaceMakerBullseye')
-                            
+
                             import cam_ops
                             face = cam_ops.safe_face(face)      # spline outlines: avoid the OCC offset crash
 
@@ -155,7 +155,7 @@ class PocketWizardCommand:
                                 face_obj.ViewObject.Visibility = False  # Hide helper object
                             helper_objects.append(face_obj)
                             doc.recompute()
-                            
+
                             # Add all faces from the face object
                             face_names = tuple(f"Face{i+1}" for i in range(len(face_obj.Shape.Faces)))
                             base_objects.append((face_obj, face_names))
@@ -182,7 +182,7 @@ class PocketWizardCommand:
                 tc = self._get_or_create_tool_controller(
                     job, settings["tool_number"], settings.get("tool_data")
                 )
-            
+
             # Workaround for PathUtils.findToolController bug in FreeCAD 1.1.3/1.1.4:
             # With 2+ TCs, headless Pocket.Create crashes because PathUtils tries to
             # pop a chooser dialog. Temporarily patch UserInput to return our TC.
@@ -191,17 +191,17 @@ class PocketWizardCommand:
                 from PathScripts import PathUtils
                 if hasattr(PathUtils, "UserInput"):
                     original_user_input = PathUtils.UserInput
-                    
+
                     # Create a mock UserInput that returns our TC
                     class MockUserInput:
                         @staticmethod
                         def selectedToolController():
                             return tc if tc else (job.Tools.Group[0] if job.Tools.Group else None)
-                    
+
                     PathUtils.UserInput = MockUserInput
             except (ImportError, AttributeError) as e:
                 App.Console.PrintWarning(f"Could not patch UserInput: {e}\n")
-            
+
             try:
                 # Create the pocket operation with parentJob
                 # FreeCAD 1.1 signature: Create(name, obj=None, parentJob=None)
@@ -211,49 +211,49 @@ class PocketWizardCommand:
                 if original_user_input is not None:
                     try:
                         PathUtils.UserInput = original_user_input
-                    except:
+                    except Exception:
                         pass
-            
+
             if not pocket_op:
                 raise RuntimeError("Pocket.Create returned None")
-            
+
             # Set Base after creation
             pocket_op.Base = base_objects
-            
+
             # Clear expressions before setting depth values
             # New operations carry expressions (StartDepth=OpStartDepth, etc.) that override manual values
             pocket_op.setExpression("StartDepth", None)
             pocket_op.setExpression("FinalDepth", None)
             pocket_op.setExpression("StepDown", None)
-            
+
             # Set depth (now that expressions are cleared)
             pocket_op.StartDepth = 0.0  # Stock top at Z=0
             pocket_op.FinalDepth = -abs(settings["depth_mm"])  # Negative = below stock top
-            
+
             # Set stepdown
             if settings["stepdown_mm"] > 0:
                 pocket_op.StepDown = settings["stepdown_mm"]
-            
+
             # Set stepover (as percentage of tool diameter)
             if "stepover_percent" in settings:
                 pocket_op.StepOver = settings["stepover_percent"]
-            
+
             # Set feeds and speeds
             if "feed_rate_mm_min" in settings and settings["feed_rate_mm_min"] > 0:
                 if tc: tc.HorizFeed = settings["feed_rate_mm_min"]
             if "plunge_rate_mm_min" in settings and settings["plunge_rate_mm_min"] > 0:
                 if tc: tc.VertFeed = settings["plunge_rate_mm_min"]
-            
+
             # Explicitly set tool controller (already obtained before Create)
             if tc:
                 pocket_op.ToolController = tc
-            
+
             # Finish pass settings
             if settings.get("use_finish_pass", False):
                 pocket_op.UseOutline = True
                 if "finish_stepover_mm" in settings:
                     pocket_op.FinishDepth = settings.get("finish_stepover_mm", 0.5)
-            
+
             # Rest machining (FreeCAD CAM): skip what earlier toolpaths in the job cleared
             if settings.get("rest_machining") and "UseRestMachining" in pocket_op.PropertiesList:
                 pocket_op.UseRestMachining = True
@@ -267,7 +267,7 @@ class PocketWizardCommand:
                 # Fallback: add to Operations group directly
                 if hasattr(job, "Operations"):
                     job.Operations.Group = job.Operations.Group + [pocket_op]
-            
+
             # Recompute to generate toolpath
             doc.recompute()
             try:
@@ -275,24 +275,25 @@ class PocketWizardCommand:
                 repair_document(doc)
             except Exception as _e:
                 App.Console.PrintLog(f"view provider repair failed: {_e}\n")
-            
+
             # DIAGNOSTIC: Print depth values after recompute
             App.Console.PrintLog(f"Pocket op '{pocket_op.Label}' after recompute:\n")
             App.Console.PrintLog(f"  StartDepth: {pocket_op.StartDepth}\n")
             App.Console.PrintLog(f"  FinalDepth: {pocket_op.FinalDepth}\n")
             App.Console.PrintLog(f"  StepDown: {pocket_op.StepDown}\n")
-            App.Console.PrintLog(f"  Path commands: {len(pocket_op.Path.Commands) if hasattr(pocket_op, 'Path') else 'No Path'}\n")
-            
+            n_cmds = len(pocket_op.Path.Commands) if hasattr(pocket_op, 'Path') else 'No Path'
+            App.Console.PrintLog(f"  Path commands: {n_cmds}\n")
+
             # Verify operation generated path
             if hasattr(pocket_op, "Path") and len(pocket_op.Path.Commands) == 0:
                 App.Console.PrintWarning(
                     f"Pocket operation '{pocket_op.Label}' has no path commands. "
                     "Check geometry selection.\n"
                 )
-            
+
             Gui.Selection.clearSelection()
             Gui.Selection.addSelection(pocket_op)
-            
+
             App.Console.PrintMessage(f"Created pocket operation: {pocket_op.Label}\n")
             App.Console.PrintMessage(f"Depth: {pocket_op.FinalDepth.Value}mm, Stepover: {pocket_op.StepOver}%\n")
 
@@ -321,10 +322,10 @@ class PocketWizardCommand:
         try:
             from Path.Tool.toolbit.models.base import ToolBit
             from Path.Tool import Controller as PathToolController
-            
+
             doc = App.ActiveDocument
             tool_name = tool_data.get("name", f"Tool {tool_number}")
-            
+
             # Map Carbide tool types to FreeCAD shape files
             tool_type = tool_data.get("type", "EndMill")
             shape_map = {
@@ -333,14 +334,14 @@ class PocketWizardCommand:
                 "VBit": "v-bit.fcstd",  # Note: hyphen, not underscore
             }
             shape_file = shape_map.get(tool_type, "endmill.fcstd")
-            
+
             # Build parameter dict with UNIT STRINGS (required by ToolBit.from_dict)
             diameter_mm = tool_data.get("diameter", 6.35)
             params = {
                 "Diameter": f"{diameter_mm} mm",
                 "Flutes": tool_data.get("flutes", 2),  # Integer, no unit
             }
-            
+
             # Add shape-specific parameters
             if tool_type == "VBit":
                 params["CuttingEdgeAngle"] = f"{tool_data.get('angle', 90)} °"  # Note: degree symbol
@@ -348,7 +349,7 @@ class PocketWizardCommand:
             elif tool_type == "BallEnd":
                 # Ball nose specific
                 pass  # Diameter is enough for ball end
-            
+
             # Create ToolBit from dict
             tb = ToolBit.from_dict({
                 "name": tool_name,
@@ -356,20 +357,20 @@ class PocketWizardCommand:
                 "parameter": params,
                 "attribute": {}
             })
-            
+
             # Attach to document
             tool = tb.attach_to_doc(doc=doc)
-            
+
             # Create tool controller with the tool
             tc = PathToolController.Create(
                 name=f"TC: {tool_name}",
                 tool=tool,
                 toolNumber=tool_number
             )
-            
+
             if not tc:
                 raise RuntimeError("ToolController.Create returned None")
-            
+
             # Set feeds and speeds on the controller
             if "speed_rpm" in tool_data:
                 tc.SpindleSpeed = tool_data["speed_rpm"]
@@ -377,13 +378,13 @@ class PocketWizardCommand:
                 tc.HorizFeed = tool_data["feed_rate_mm_min"]
             if "plunge_rate_mm_min" in tool_data:
                 tc.VertFeed = tool_data["plunge_rate_mm_min"]
-            
+
             # Add to job's Tools group
             if hasattr(job, "Tools") and job.Tools:
                 job.Tools.Group = job.Tools.Group + [tc]
-            
+
             return tc
-            
+
         except Exception as e:
             App.Console.PrintError(f"Error creating tool controller: {str(e)}\n")
             import traceback
@@ -438,7 +439,7 @@ class PocketWizardDialog(QtGui.QDialog):
 
         tool_select_layout = QtGui.QHBoxLayout()
         tool_select_layout.addWidget(QtGui.QLabel("Tool:"))
-        
+
         self.tool_combo = QtGui.QComboBox()
         for tool in self.tools:
             # Only show end mills suitable for pocketing
@@ -448,7 +449,7 @@ class PocketWizardDialog(QtGui.QDialog):
                 diameter_in = diameter_mm / 25.4
                 display = f"{name} ({diameter_in:.3f}\" / {diameter_mm:.2f}mm)"
                 self.tool_combo.addItem(display, tool)
-        
+
         self.tool_combo.currentIndexChanged.connect(self.on_tool_changed)
         tool_select_layout.addWidget(self.tool_combo, 1)
         tool_layout.addLayout(tool_select_layout)
@@ -458,7 +459,7 @@ class PocketWizardDialog(QtGui.QDialog):
         self.tool_info_label.setStyleSheet("QLabel { color: #666; font-size: 10px; }")
         self.tool_info_label.setWordWrap(True)
         tool_layout.addWidget(self.tool_info_label)
-        
+
         tool_group.setLayout(tool_layout)
         layout.addWidget(tool_group)
 
@@ -521,14 +522,14 @@ class PocketWizardDialog(QtGui.QDialog):
         # Finish pass
         finish_group = QtGui.QGroupBox("Finish Pass")
         finish_layout = QtGui.QVBoxLayout()
-        
+
         self.finish_check = QtGui.QCheckBox("Use finish pass")
         self.finish_check.setToolTip("Add a finish pass around the pocket perimeter")
         self.finish_check.toggled.connect(self.on_finish_toggled)
         finish_layout.addWidget(self.finish_check)
-        
+
         finish_settings_layout = QtGui.QFormLayout()
-        
+
         self.finish_stepover_spin = QtGui.QDoubleSpinBox()
         self.finish_stepover_spin.setRange(0.001, 10.0)
         self.finish_stepover_spin.setValue(self.units_manager.mm_to_display(0.5))
@@ -537,7 +538,7 @@ class PocketWizardDialog(QtGui.QDialog):
         self.finish_stepover_spin.setEnabled(False)
         self.finish_stepover_spin.setToolTip("Finish pass offset from final outline")
         finish_settings_layout.addRow("Finish Offset:", self.finish_stepover_spin)
-        
+
         finish_layout.addLayout(finish_settings_layout)
         finish_group.setLayout(finish_layout)
         layout.addWidget(finish_group)
@@ -557,7 +558,7 @@ class PocketWizardDialog(QtGui.QDialog):
 
         self.setLayout(layout)
         self.resize(500, 600)
-        
+
         # Initialize tool info
         feeds_speeds.configure_feed_spins(self.units_manager, self.feed_spin, self.plunge_spin)
         self.on_tool_changed(0)
@@ -585,7 +586,7 @@ class PocketWizardDialog(QtGui.QDialog):
     def get_settings(self):
         """Return the operation settings as a dict."""
         tool = self.tool_combo.currentData()
-        
+
         settings = {
             "tool_number": self.tool_combo.currentIndex() + 1,
             "tool_data": {
@@ -608,7 +609,7 @@ class PocketWizardDialog(QtGui.QDialog):
             "rest_machining": self.rest_check.isChecked(),
             "finish_stepover_mm": self.units_manager.display_to_mm(self.finish_stepover_spin.value()),
         }
-        
+
         return settings
 
 

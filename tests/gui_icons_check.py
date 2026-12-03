@@ -6,12 +6,18 @@ Loads each command's Pixmap with QIcon, renders it at 16/24/32/64 px and checks 
 empty and not fully transparent. Also writes a contact sheet to /tmp/fs_icons/sheet.png.
 Results: /tmp/fs_icons/icons.out
 """
-import os, sys, traceback
+import os
+import sys
+import traceback
 OUT = "/tmp/fs_icons"
 os.makedirs(OUT, exist_ok=True)
 LOG = open(os.path.join(OUT, "icons.out"), "w")
+
+
 def P(*a):
     LOG.write(" ".join(str(x) for x in a) + "\n"); LOG.flush()
+
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 # FreeCAD has already loaded the installed workbench; drop every module that came from it (or another
@@ -24,8 +30,9 @@ for _k, _mod in list(sys.modules.items()):
         del sys.modules[_k]
 bad = []
 try:
-    import FreeCAD as App, FreeCADGui as Gui
-    from PySide import QtGui, QtCore, QtWidgets
+    import FreeCAD as App  # noqa: F401
+    import FreeCADGui as Gui
+    from PySide import QtGui
     app = QtGui.QApplication.instance()
     captured = {}
     orig = Gui.addCommand

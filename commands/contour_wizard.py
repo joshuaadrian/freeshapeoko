@@ -7,12 +7,11 @@ depth, stepdown, feeds, and holding tabs.
 
 # SPDX-License-Identifier: LGPL-2.1-or-later
 
-import os
 import json
 import FreeCAD as App
 from commands import task_dock
 import FreeCADGui as Gui
-from PySide import QtGui, QtCore
+from PySide import QtGui
 
 import sys
 import freeshapeoko_path
@@ -79,7 +78,7 @@ class ContourWizardCommand:
             from Path.Main import Job as PathJob
         except (ImportError, AttributeError):
             # FreeCAD 0.21
-            import PathScripts.PathJob as PathJob
+            import PathScripts.PathJob as PathJob  # noqa: F401
 
         for obj in doc.Objects:
             if hasattr(obj, "Proxy"):
@@ -91,14 +90,14 @@ class ContourWizardCommand:
     def create_contour_operation(self, job, settings):
         """
         Create a profile operation with the specified settings.
-        
+
         Args:
             job: Path Job object
             settings: dict with tool, side, depth, stepdown, feeds, tabs
         """
         try:
             doc = App.ActiveDocument
-            
+
             # Import Path modules
             try:
                 # FreeCAD 1.x
@@ -107,13 +106,13 @@ class ContourWizardCommand:
                 from Path.Tool import ToolBit
             except (ImportError, AttributeError):
                 # FreeCAD 0.21
-                import PathScripts.PathJob as PathJob
+                import PathScripts.PathJob as PathJob  # noqa: F401
                 import PathScripts.PathProfile as PathProfile
-                from Path import Tool as ToolBit
+                from Path import Tool as ToolBit  # noqa: F401
 
             # Get selected objects
             selection = Gui.Selection.getSelection()
-            
+
             # For sketches, must specify explicit edges - empty tuple profiles model, not sketch
             base_objects = []
             for obj in selection:
@@ -135,7 +134,7 @@ class ContourWizardCommand:
                 tc = self._get_or_create_tool_controller(
                     job, settings["tool_number"], settings.get("tool_data")
                 )
-            
+
             # Workaround for PathUtils.findToolController bug in FreeCAD 1.1.3/1.1.4:
             # With 2+ TCs, headless Profile.Create crashes because PathUtils tries to
             # pop a chooser dialog. Temporarily patch UserInput to return our TC.
@@ -144,17 +143,17 @@ class ContourWizardCommand:
                 from PathScripts import PathUtils
                 if hasattr(PathUtils, "UserInput"):
                     original_user_input = PathUtils.UserInput
-                    
+
                     # Create a mock UserInput that returns our TC
                     class MockUserInput:
                         @staticmethod
                         def selectedToolController():
                             return tc if tc else (job.Tools.Group[0] if job.Tools.Group else None)
-                    
+
                     PathUtils.UserInput = MockUserInput
             except (ImportError, AttributeError) as e:
                 App.Console.PrintWarning(f"Could not patch UserInput: {e}\n")
-            
+
             try:
                 # Create the profile operation with parentJob
                 # FreeCAD 1.1 signature: Create(name, obj=None, parentJob=None)
@@ -164,15 +163,15 @@ class ContourWizardCommand:
                 if original_user_input is not None:
                     try:
                         PathUtils.UserInput = original_user_input
-                    except:
+                    except Exception:
                         pass
-            
+
             if not profile_op:
                 raise RuntimeError("Profile.Create returned None")
-            
+
             # Set Base after creation
             profile_op.Base = base_objects
-            
+
             # Configure side (inside/outside/on-line)
             side_mapping = {
                 "outside": "Outside",
@@ -180,40 +179,40 @@ class ContourWizardCommand:
                 "on": "On",
             }
             profile_op.Side = side_mapping.get(settings["side"], "Outside")
-            
+
             # Clear expressions before setting depth values
             # New operations carry expressions (StartDepth=OpStartDepth, etc.) that override manual values
             profile_op.setExpression("StartDepth", None)
             profile_op.setExpression("FinalDepth", None)
             profile_op.setExpression("StepDown", None)
-            
+
             # Set depth (now that expressions are cleared)
             profile_op.StartDepth = 0.0  # Stock top at Z=0
             profile_op.FinalDepth = -abs(settings["depth_mm"])  # Negative = below stock top
-            
+
             # Set stepdown
             if settings["stepdown_mm"] > 0:
                 profile_op.StepDown = settings["stepdown_mm"]
 
             # Extra offset from the line on the chosen side (negative = toward the line)
             profile_op.OffsetExtra = float(settings.get("offset_mm", 0.0))
-            
+
             # Set feeds and speeds
             if "feed_rate_mm_min" in settings and settings["feed_rate_mm_min"] > 0:
                 if tc: tc.HorizFeed = settings["feed_rate_mm_min"]
             if "plunge_rate_mm_min" in settings and settings["plunge_rate_mm_min"] > 0:
                 if tc: tc.VertFeed = settings["plunge_rate_mm_min"]
-            
+
             # Explicitly set tool controller (already obtained before Create)
             if tc:
                 profile_op.ToolController = tc
-            
+
             # Add holding tabs if requested
             if settings.get("add_tabs", False):
                 profile_op.UseStartPoint = True
                 # Note: Tab creation requires more complex UI - placeholder for now
                 App.Console.PrintMessage("Holding tabs: Create manually with Path → Dressup → Tag\n")
-            
+
             # Add operation to job explicitly
             # Path/Op/Base.py only adds to job under certain conditions
             # Must call job.Proxy.addOperation(op) explicitly
@@ -223,7 +222,7 @@ class ContourWizardCommand:
                 # Fallback: add to Operations group directly
                 if hasattr(job, "Operations"):
                     job.Operations.Group = job.Operations.Group + [profile_op]
-            
+
             # Recompute to generate toolpath
             doc.recompute()
             try:
@@ -231,24 +230,25 @@ class ContourWizardCommand:
                 repair_document(doc)
             except Exception as _e:
                 App.Console.PrintLog(f"view provider repair failed: {_e}\n")
-            
+
             # DIAGNOSTIC: Print depth values after recompute
             App.Console.PrintLog(f"Profile op '{profile_op.Label}' after recompute:\n")
             App.Console.PrintLog(f"  StartDepth: {profile_op.StartDepth}\n")
             App.Console.PrintLog(f"  FinalDepth: {profile_op.FinalDepth}\n")
             App.Console.PrintLog(f"  StepDown: {profile_op.StepDown}\n")
-            App.Console.PrintLog(f"  Path commands: {len(profile_op.Path.Commands) if hasattr(profile_op, 'Path') else 'No Path'}\n")
-            
+            n_cmds = len(profile_op.Path.Commands) if hasattr(profile_op, 'Path') else 'No Path'
+            App.Console.PrintLog(f"  Path commands: {n_cmds}\n")
+
             # Verify operation generated path
             if hasattr(profile_op, "Path") and len(profile_op.Path.Commands) == 0:
                 App.Console.PrintWarning(
                     f"Profile operation '{profile_op.Label}' has no path commands. "
                     "Check geometry selection.\n"
                 )
-            
+
             Gui.Selection.clearSelection()
             Gui.Selection.addSelection(profile_op)
-            
+
             App.Console.PrintMessage(f"Created profile operation: {profile_op.Label}\n")
             App.Console.PrintMessage(f"Side: {profile_op.Side}, Depth: {profile_op.FinalDepth.Value}mm\n")
 
@@ -277,10 +277,10 @@ class ContourWizardCommand:
         try:
             from Path.Tool.toolbit.models.base import ToolBit
             from Path.Tool import Controller as PathToolController
-            
+
             doc = App.ActiveDocument
             tool_name = tool_data.get("name", f"Tool {tool_number}")
-            
+
             # Map Carbide tool types to FreeCAD shape files
             tool_type = tool_data.get("type", "EndMill")
             shape_map = {
@@ -289,14 +289,14 @@ class ContourWizardCommand:
                 "VBit": "v-bit.fcstd",  # Note: hyphen, not underscore
             }
             shape_file = shape_map.get(tool_type, "endmill.fcstd")
-            
+
             # Build parameter dict with UNIT STRINGS (required by ToolBit.from_dict)
             diameter_mm = tool_data.get("diameter", 6.35)
             params = {
                 "Diameter": f"{diameter_mm} mm",
                 "Flutes": tool_data.get("flutes", 2),  # Integer, no unit
             }
-            
+
             # Add shape-specific parameters
             if tool_type == "VBit":
                 params["CuttingEdgeAngle"] = f"{tool_data.get('angle', 90)} °"  # Note: degree symbol
@@ -304,7 +304,7 @@ class ContourWizardCommand:
             elif tool_type == "BallEnd":
                 # Ball nose specific
                 pass  # Diameter is enough for ball end
-            
+
             # Create ToolBit from dict
             tb = ToolBit.from_dict({
                 "name": tool_name,
@@ -312,20 +312,20 @@ class ContourWizardCommand:
                 "parameter": params,
                 "attribute": {}
             })
-            
+
             # Attach to document
             tool = tb.attach_to_doc(doc=doc)
-            
+
             # Create tool controller with the tool
             tc = PathToolController.Create(
                 name=f"TC: {tool_name}",
                 tool=tool,
                 toolNumber=tool_number
             )
-            
+
             if not tc:
                 raise RuntimeError("ToolController.Create returned None")
-            
+
             # Set feeds and speeds on the controller
             if "speed_rpm" in tool_data:
                 tc.SpindleSpeed = tool_data["speed_rpm"]
@@ -333,13 +333,13 @@ class ContourWizardCommand:
                 tc.HorizFeed = tool_data["feed_rate_mm_min"]
             if "plunge_rate_mm_min" in tool_data:
                 tc.VertFeed = tool_data["plunge_rate_mm_min"]
-            
+
             # Add to job's Tools group
             if hasattr(job, "Tools") and job.Tools:
                 job.Tools.Group = job.Tools.Group + [tc]
-            
+
             return tc
-            
+
         except Exception as e:
             App.Console.PrintError(f"Error creating tool controller: {str(e)}\n")
             import traceback
@@ -394,7 +394,7 @@ class ContourWizardDialog(QtGui.QDialog):
 
         tool_select_layout = QtGui.QHBoxLayout()
         tool_select_layout.addWidget(QtGui.QLabel("Tool:"))
-        
+
         self.tool_combo = QtGui.QComboBox()
         for tool in self.tools:
             # Only show end mills suitable for profiling
@@ -404,7 +404,7 @@ class ContourWizardDialog(QtGui.QDialog):
                 diameter_in = diameter_mm / 25.4
                 display = f"{name} ({diameter_in:.3f}\" / {diameter_mm:.2f}mm)"
                 self.tool_combo.addItem(display, tool)
-        
+
         self.tool_combo.currentIndexChanged.connect(self.on_tool_changed)
         tool_select_layout.addWidget(self.tool_combo, 1)
         tool_layout.addLayout(tool_select_layout)
@@ -414,7 +414,7 @@ class ContourWizardDialog(QtGui.QDialog):
         self.tool_info_label.setStyleSheet("QLabel { color: #666; font-size: 10px; }")
         self.tool_info_label.setWordWrap(True)
         tool_layout.addWidget(self.tool_info_label)
-        
+
         tool_group.setLayout(tool_layout)
         layout.addWidget(tool_group)
 
@@ -486,11 +486,11 @@ class ContourWizardDialog(QtGui.QDialog):
         # Tabs
         tabs_group = QtGui.QGroupBox("Holding Tabs")
         tabs_layout = QtGui.QVBoxLayout()
-        
+
         self.tabs_check = QtGui.QCheckBox("Add holding tabs for cutouts")
         self.tabs_check.setToolTip("Tabs prevent cutout parts from moving during cutting")
         tabs_layout.addWidget(self.tabs_check)
-        
+
         tabs_note = QtGui.QLabel(
             "<i>Note: Tabs must be positioned manually after operation is created using "
             "Path → Dressup → Tag</i>"
@@ -498,7 +498,7 @@ class ContourWizardDialog(QtGui.QDialog):
         tabs_note.setWordWrap(True)
         tabs_note.setStyleSheet("QLabel { color: #666; font-size: 10px; }")
         tabs_layout.addWidget(tabs_note)
-        
+
         tabs_group.setLayout(tabs_layout)
         layout.addWidget(tabs_group)
 
@@ -512,7 +512,7 @@ class ContourWizardDialog(QtGui.QDialog):
 
         self.setLayout(layout)
         self.resize(500, 550)
-        
+
         # Initialize tool info
         feeds_speeds.configure_feed_spins(self.units_manager, self.feed_spin, self.plunge_spin)
         self.on_tool_changed(0)
@@ -535,7 +535,7 @@ class ContourWizardDialog(QtGui.QDialog):
     def get_settings(self):
         """Return the operation settings as a dict."""
         tool = self.tool_combo.currentData()
-        
+
         settings = {
             "tool_number": self.tool_combo.currentIndex() + 1,
             "tool_data": {
@@ -557,7 +557,7 @@ class ContourWizardDialog(QtGui.QDialog):
             "plunge_rate_mm_min": feeds_speeds.feed_from_display(self.units_manager, self.plunge_spin.value()),
             "add_tabs": self.tabs_check.isChecked(),
         }
-        
+
         return settings
 
 

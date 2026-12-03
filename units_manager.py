@@ -19,19 +19,19 @@ class UnitsManager:
     """
     Manages unit preferences and conversions between imperial and metric.
     """
-    
+
     IMPERIAL = "imperial"
     METRIC = "metric"
-    
+
     def __init__(self):
         self._preference_file = None
         self._current_units = self.IMPERIAL  # Default to imperial
-    
+
     def _get_preference_file(self):
         """Get the path to the units preference file."""
         if self._preference_file:
             return self._preference_file
-        
+
         try:
             import FreeCAD as App
             # Try to use FreeCAD's user config directory
@@ -40,30 +40,30 @@ class UnitsManager:
             if not os.path.exists(freeshapeoko_dir):
                 os.makedirs(freeshapeoko_dir)
             self._preference_file = os.path.join(freeshapeoko_dir, "units_preference.json")
-        except:
+        except Exception:
             # Fallback for testing without FreeCAD
             import tempfile
             self._preference_file = os.path.join(tempfile.gettempdir(), "freeshapeoko_units.json")
-        
+
         return self._preference_file
-    
+
     def get_units(self):
         """Get the current preferred units."""
         return self._current_units
-    
+
     def set_units(self, units):
         """
         Set the preferred units and save to preferences.
-        
+
         Args:
             units: "imperial" or "metric"
         """
         if units not in (self.IMPERIAL, self.METRIC):
             raise ValueError(f"Invalid units: {units}. Must be 'imperial' or 'metric'")
-        
+
         self._current_units = units
         self._save_preference()
-    
+
     def load_preference(self):
         """Load the saved units preference."""
         try:
@@ -77,9 +77,9 @@ class UnitsManager:
         except Exception:
             # If loading fails, keep default
             pass
-        
+
         return self._current_units
-    
+
     def _save_preference(self):
         """Save the current units preference."""
         try:
@@ -89,50 +89,50 @@ class UnitsManager:
         except Exception:
             # If saving fails, just continue
             pass
-    
+
     def mm_to_display(self, mm_value):
         """
         Convert from mm (internal) to display units.
-        
+
         Args:
             mm_value: Value in millimeters
-            
+
         Returns:
             Value in current display units
         """
         if self._current_units == self.IMPERIAL:
             return mm_value * INCH_PER_MM
         return mm_value
-    
+
     def display_to_mm(self, display_value):
         """
         Convert from display units to mm (internal).
-        
+
         Args:
             display_value: Value in current display units
-            
+
         Returns:
             Value in millimeters
         """
         if self._current_units == self.IMPERIAL:
             return display_value * MM_PER_INCH
         return display_value
-    
+
     def get_unit_label(self):
         """Get the unit label for display."""
         return " in" if self._current_units == self.IMPERIAL else " mm"
-    
+
     def get_post_processor_arg(self):
         """Get the post-processor argument for current units."""
         return "--imperial" if self._current_units == self.IMPERIAL else "--metric"
-    
+
     def get_default_stock_dimensions(self, profile=None):
         """
         Get default stock dimensions in mm, appropriate for current units.
-        
+
         Args:
             profile: Optional machine profile for sizing
-            
+
         Returns:
             dict with "length", "width", "height" in mm
         """
@@ -150,7 +150,7 @@ class UnitsManager:
                 "width": 200.0,
                 "height": 19.0,
             }
-    
+
     def get_decimal_places(self):
         """Get appropriate decimal places for current units."""
         # Imperial: 3 decimals (0.001" = ~0.025mm precision)

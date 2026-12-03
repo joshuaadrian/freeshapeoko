@@ -80,7 +80,7 @@ def _make_job(doc, dims):
     if App.GuiUp:
         from commands.new_project import NewProjectCommand
         return NewProjectCommand()._create_job_with_stock(doc, dims)
-    import Part
+    import Part  # noqa: F401
     from Path.Main import Job as PathJob
     from Path.Main import Stock as PathStock
     import feeds_speeds
@@ -115,7 +115,7 @@ def import_c2d(path, doc=None, job=None, make_toolpaths=True, new_job=None):
         job = cam_ops.find_job(doc)
     if job is None:
         job = _make_job(doc, _stock_dims(data, vecs))
-    import Part
+    import Part  # noqa: F401
     group = doc.addObject("App::DocumentObjectGroup", "CarbideCreateVectors")
     group.Label = "Carbide Create: " + os.path.basename(path)
     features, by_id = [], {}

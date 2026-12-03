@@ -84,7 +84,8 @@ class SimulateCommand:
         return {
             "Pixmap": icon_path,
             "MenuText": "Simulate Toolpaths",
-            "ToolTip": "Preview the cut in 3D: wood-like stock, per-toolpath show / hide, step highlighting and a run-time estimate",
+            "ToolTip": ("Preview the cut in 3D: wood-like stock, per-toolpath show / hide, step highlighting "
+                        "and a run-time estimate"),
         }
 
     def IsActive(self):

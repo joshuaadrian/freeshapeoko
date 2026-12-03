@@ -19,13 +19,14 @@ try:
 except (ImportError, ModuleNotFoundError):
     FREECAD_AVAILABLE = False
     # Create a minimal mock for testing
+
     class MachineProfile:
         def __init__(self, name, work_area_x, work_area_y, work_area_z):
             self.name = name
             self.work_area_x = work_area_x
             self.work_area_y = work_area_y
             self.work_area_z = work_area_z
-        
+
         def check_bounds(self, x, y, z):
             warnings = []
             if x > self.work_area_x:
@@ -47,12 +48,12 @@ class TestNewProjectLogic(unittest.TestCase):
             "width": 200.0,
             "height": 19.0,
         }
-        
+
         # Basic validation
         self.assertIsInstance(stock_dims["length"], float)
         self.assertIsInstance(stock_dims["width"], float)
         self.assertIsInstance(stock_dims["height"], float)
-        
+
         self.assertGreater(stock_dims["length"], 0)
         self.assertGreater(stock_dims["width"], 0)
         self.assertGreater(stock_dims["height"], 0)
@@ -60,7 +61,7 @@ class TestNewProjectLogic(unittest.TestCase):
     def test_project_type_names(self):
         """Test that project type identifiers are valid."""
         valid_types = ["2d_carving", "3d_carving", "vcarve"]
-        
+
         for ptype in valid_types:
             self.assertIsInstance(ptype, str)
             self.assertNotIn(" ", ptype)  # No spaces in identifiers
@@ -74,15 +75,15 @@ class TestNewProjectLogic(unittest.TestCase):
             work_area_y=400.0,
             work_area_z=100.0
         )
-        
+
         # Default thickness for 3/4" plywood
         default_thickness = 19.0
         self.assertAlmostEqual(default_thickness, 19.0, places=1)
-        
+
         # Default stock should fit well within machine envelope
         default_length = min(300.0, profile.work_area_x * 0.7)
         default_width = min(200.0, profile.work_area_y * 0.7)
-        
+
         self.assertLess(default_length, profile.work_area_x)
         self.assertLess(default_width, profile.work_area_y)
         self.assertLess(default_thickness, profile.work_area_z)
@@ -95,17 +96,17 @@ class TestNewProjectLogic(unittest.TestCase):
             work_area_y=400.0,
             work_area_z=100.0
         )
-        
+
         # Stock within bounds
         in_bounds, warnings = profile.check_bounds(300.0, 300.0, 50.0)
         self.assertTrue(in_bounds)
         self.assertEqual(len(warnings), 0)
-        
+
         # Stock exceeds X
         in_bounds, warnings = profile.check_bounds(500.0, 300.0, 50.0)
         self.assertFalse(in_bounds)
         self.assertGreater(len(warnings), 0)
-        
+
         # Stock exceeds multiple dimensions
         in_bounds, warnings = profile.check_bounds(500.0, 500.0, 150.0)
         self.assertFalse(in_bounds)
@@ -121,7 +122,7 @@ class TestNewProjectLogic(unittest.TestCase):
                 "vcarve": "Shapeoko_VCarve_Project",
             }
             return names.get(project_type, "Shapeoko_Project")
-        
+
         self.assertEqual(get_project_doc_name("2d_carving"), "Shapeoko_2D_Project")
         self.assertEqual(get_project_doc_name("3d_carving"), "Shapeoko_3D_Project")
         self.assertEqual(get_project_doc_name("vcarve"), "Shapeoko_VCarve_Project")
@@ -133,7 +134,7 @@ class TestNewProjectLogic(unittest.TestCase):
         default_args = "--precision=4 --safe-z=10"
         self.assertIn("--precision", default_args)
         self.assertIn("--safe-z", default_args)
-        
+
         # Profile-specific args
         profile_args = "--precision=3 --imperial --safe-z=0.5"
         self.assertIn("--imperial", profile_args)
@@ -146,7 +147,7 @@ class TestNewProjectLogic(unittest.TestCase):
             "3d_carving": "3D workflow with model import",
             "vcarve": "V-carve workflow with text/vectors",
         }
-        
+
         for ptype, description in project_types.items():
             self.assertIsInstance(ptype, str)
             self.assertIsInstance(description, str)
@@ -160,21 +161,21 @@ class TestNewProjectIntegration(unittest.TestCase):
         """Test that the command can be imported and has correct attributes."""
         if not FREECAD_AVAILABLE:
             self.skipTest("FreeCAD not available")
-        
+
         try:
             # Import the command module
             sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(__file__)), 'commands'))
             import new_project
-            
+
             # Check that the command class exists
             self.assertTrue(hasattr(new_project, 'NewProjectCommand'))
-            
+
             # Check that it has required methods
             cmd_class = new_project.NewProjectCommand
             self.assertTrue(hasattr(cmd_class, 'GetResources'))
             self.assertTrue(hasattr(cmd_class, 'Activated'))
             self.assertTrue(hasattr(cmd_class, 'IsActive'))
-            
+
         except ImportError as e:
             # FreeCAD not available in test environment
             self.skipTest(f"Import failed: {e}")
@@ -185,11 +186,11 @@ class TestNewProjectIntegration(unittest.TestCase):
         default_thickness = 19.0  # 3/4" plywood
         default_length = 300.0
         default_width = 200.0
-        
+
         self.assertGreater(default_thickness, 0)
         self.assertGreater(default_length, 0)
         self.assertGreater(default_width, 0)
-        
+
         # Reasonable ranges
         self.assertLess(default_thickness, 100.0)  # Not too thick
         self.assertGreater(default_thickness, 1.0)  # Not too thin
@@ -199,13 +200,13 @@ def run_tests():
     """Run all tests."""
     loader = unittest.TestLoader()
     suite = unittest.TestSuite()
-    
+
     suite.addTests(loader.loadTestsFromTestCase(TestNewProjectLogic))
     suite.addTests(loader.loadTestsFromTestCase(TestNewProjectIntegration))
-    
+
     runner = unittest.TextTestRunner(verbosity=2)
     result = runner.run(suite)
-    
+
     return result.wasSuccessful()
 
 

@@ -175,7 +175,8 @@ def _check_toolpath(h, tp, step0, st, issues):
                     inside = _inside_tapered(h, bit, xs, ys, zs)
                 else:
                     inside = zs < surf - 0.02
-                inside &= zs >= h.bottom - 1e-6                           # below the bottom is the 'bottom' check's business
+                # below the bottom is the 'bottom' check's business
+                inside &= zs >= h.bottom - 1e-6
                 if inside.any():
                     i = int(np.argmax(inside))
                     _record(issues, RAPID_STOCK, tp.label, step, (xs[i], ys[i], zs[i]),

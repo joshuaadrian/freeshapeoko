@@ -5,19 +5,27 @@
 Writes /tmp/fs_shots/{disconnected,connected-idle,alarm}.png (452 px wide, like the UX mockups)
 and a log to /tmp/fs_shots/shots.out. Never touches a serial port or the user's settings.
 """
-import os, sys, time, traceback
+import os
+import sys
+import time
+import traceback
 OUT = "/tmp/fs_shots"
 os.makedirs(OUT, exist_ok=True)
 LOG = open(os.path.join(OUT, "shots.out"), "w")
+
+
 def P(*a):
     LOG.write(" ".join(str(x) for x in a) + "\n"); LOG.flush()
+
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 for _m in [k for k in list(sys.modules) if k.split(".")[0] in ("commands", "machine", "freeshapeoko_path")]:
     del sys.modules[_m]
 try:
-    import FreeCAD as App, FreeCADGui as Gui
-    from PySide import QtGui, QtCore, QtWidgets
+    import FreeCAD as App  # noqa: F401
+    import FreeCADGui as Gui
+    from PySide import QtGui, QtWidgets
     app = QtGui.QApplication.instance()
     Gui.getMainWindow().findChild(QtWidgets.QMdiArea).hide()
     QtGui.QMessageBox.question = staticmethod(lambda *a, **k: QtGui.QMessageBox.Yes)
@@ -68,7 +76,7 @@ try:
                 P("  tab", i, pg.minimumSizeHint().width())
                 for ch in pg.findChildren(QtGui.QWidget):
                     if ch.minimumSizeHint().width() > 120:
-                        P("     ", ch.metaObject().className(), ch.objectName(), ch.minimumSizeHint().width(), getattr(ch, 'text', lambda: '')()[:40] if hasattr(ch,'text') else '', ch.parentWidget().metaObject().className())
+                        P("     ", ch.metaObject().className(), ch.objectName(), ch.minimumSizeHint().width(), getattr(ch, 'text', lambda: '')()[:40] if hasattr(ch, 'text') else '', ch.parentWidget().metaObject().className())
             for w in panel.findChildren(QtGui.QWidget):
                 if w.isVisible() and w.minimumSizeHint().width() > 300:
                     P("  wide:", w.metaObject().className(), w.objectName(), w.minimumSizeHint().width())

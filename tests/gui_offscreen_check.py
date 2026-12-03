@@ -54,12 +54,20 @@ stash, offline error, not a git checkout); screenshots in /tmp/fs_update/.
 wizards: 3D Rough / 3D Finish wizards on an undercut model (warning row, quality presets,
 scallop label, strategy combo), the Post Settings dialog's sender presets and the Tiled Post dialog.
 """
-import os, sys, time, traceback
+import os
+import sys
+import time
+import traceback
 LOGPATH = os.environ.get("FS_LOG", "/tmp/fsgui5.out")     # FS_LOG=... keeps parallel runs apart
 LOG = open(LOGPATH, "w")
+
+
 def P(*a):
     LOG.write(" ".join(str(x) for x in a) + "\n"); LOG.flush()
-import FreeCAD as App, FreeCADGui as Gui
+
+
+import FreeCAD as App
+import FreeCADGui as Gui
 for fn in ("PrintMessage", "PrintWarning", "PrintError"):
     def mk(fn, orig):
         def f(s, *a):
@@ -85,6 +93,7 @@ if os.environ.get("FS_ROOT"):     # test a checkout other than the installed wor
                os.path.join(_macro, "freeshapeoko_grbl_post.py"))
     _pp.macroFilePath = lambda: _macro + "/"
 
+
 def check(job, label):
     vp = job.ViewObject.Proxy
     P(label, "JOB proxy:", type(vp).__name__, "ext:", job.ViewObject.hasExtension("Gui::ViewProviderGroupExtensionPython"),
@@ -104,6 +113,7 @@ def check(job, label):
     except Exception:
         P(label, "GUI FAIL", traceback.format_exc()[-400:])
 
+
 def _old_style_job():
     """Job via Path.Main.Job.Create, no Job view provider (pre-2d83b91)."""
     from Path.Main import Job as PathJob, Stock as PathStock
@@ -121,6 +131,7 @@ def _old_style_job():
         doc.removeObject(tc.Name)
     feeds_speeds.set_job_choice(job, "hardwood", "carbide_compact_router")
     return doc, job
+
 
 CCPRO_COMMANDS = ["FreeShapeoko_Chamfer", "FreeShapeoko_TextOnPath", "FreeShapeoko_TraceImage", "FreeShapeoko_Texture"]
 
@@ -150,7 +161,7 @@ def _make_old_fixture(path):
 
 def _dressup_ok(job, label):
     import Path.Dressup.Utils as PathDressup
-    import cam_ops
+    import cam_ops  # noqa: F401
     for op in job.Operations.Group:
         try:
             tc = PathDressup.toolController(op)
@@ -158,11 +169,13 @@ def _dressup_ok(job, label):
         except Exception:
             P(label, "toolController FAIL", getattr(op, "Name", None), traceback.format_exc()[-400:])
 
+
 try:
     which = os.environ.get("FS_CASE", "new")
     if which == "vcarve":
-        import Part, cam_ops
-        from commands.op_view import repair_document, attach_job_view_provider
+        import Part
+        import cam_ops
+        from commands.op_view import repair_document, attach_job_view_provider  # noqa: F401
         doc, job = _old_style_job()
         sk = doc.addObject("Sketcher::SketchObject", "Sq")
         pts = [App.Vector(20, 20, 0), App.Vector(80, 20, 0), App.Vector(80, 80, 0), App.Vector(20, 80, 0)]
@@ -204,13 +217,16 @@ try:
         _dressup_ok(job, "VPRUNE")
         P("VOK")
     elif which == "vcarvewiz":
-        import Part, cam_ops, vcarve
+        import Part
+        import cam_ops
+        import vcarve
         from PySide import QtGui
         from commands.new_project import NewProjectCommand
         import commands.advanced_wizards as aw
         import commands.vcarve_wizard as vw
         doc = App.newDocument("VcwT"); App.setActiveDocument("VcwT")
         job = NewProjectCommand()._create_job_with_stock(doc, {"length": 100, "width": 100, "height": 20})
+
         def rect(x0, y0, x1, y1, name):
             sk = doc.addObject("Sketcher::SketchObject", name)
             pts = [App.Vector(x0, y0, 0), App.Vector(x1, y0, 0), App.Vector(x1, y1, 0), App.Vector(x0, y1, 0)]
@@ -224,6 +240,7 @@ try:
         doc.recompute()
         vcarve.clear_last()
         seen = {}
+
         def fake_exec(self):
             seen.setdefault("titles", []).append(self.windowTitle())
             seen.setdefault("sel", []).append(self.sel_label.text())
@@ -277,7 +294,9 @@ try:
         _dressup_ok(job, "VCW")
         P("VCWOK")
     elif which == "relief":
-        import Part, cam_ops, relief
+        import Part
+        import cam_ops
+        import relief  # noqa: F401
         from PySide import QtGui
         from commands.new_project import NewProjectCommand
         import commands.advanced_wizards as aw
@@ -287,6 +306,7 @@ try:
         c = doc.addObject("Part::Feature", "Circle")
         c.Shape = Part.Face(Part.Wire(Part.makeCircle(25, App.Vector(50, 50, 0)))); doc.recompute()
         seen = {}
+
         def fake_exec(self):
             btn = [b for b in self.findChildren(QtGui.QPushButton) if b.text() == "Preview"][0]
             btn.click()
@@ -308,7 +328,8 @@ try:
         P("REL exceptions:", exceptions or "none")
         P("ROK")
     elif which == "wizards":
-        import Part, cam_ops
+        import Part
+        import cam_ops
         from PySide import QtGui
         from commands.new_project import NewProjectCommand
         import commands.advanced_wizards as aw
@@ -320,6 +341,7 @@ try:
             Part.makeBox(60, 60, 5, App.Vector(20, 20, -10))).removeSplitter()
         m = doc.addObject("Part::Feature", "Mushroom"); m.Shape = mush; doc.recompute()
         seen = {}
+
         def fake_exec(self):
             labels = [w.text() for w in self.findChildren(QtGui.QLabel)]
             seen.setdefault("undercut", []).append(any("Undercut warning" in t for t in labels))
@@ -447,6 +469,7 @@ try:
 
             class Picky(QtGui.QDialog):          # accept() refuses once (validation), then accepts
                 tries = 0
+
                 def accept(self):
                     Picky.tries += 1
                     if Picky.tries > 1:
@@ -493,7 +516,7 @@ try:
         sys.path.insert(0, os.path.join(os.environ.get("FS_ROOT", "."), "tests"))
         import updater_fixture as ufx
         import updater
-        from PySide import QtGui, QtCore
+        from PySide import QtGui
         from commands import update_command as uc
         assert os.path.dirname(os.path.abspath(uc.__file__)).startswith(os.environ.get("FS_ROOT", "/")) or True
         os.makedirs("/tmp/fs_update", exist_ok=True)
@@ -506,10 +529,12 @@ try:
         if act is None:      # the workbench toolbars are not built in this headless run: stand in for FreeCAD's action
             act = QtGui.QAction(mw); act.setObjectName(uc.CMD_NAME); act.setIcon(QtGui.QIcon(uc.icon_path()))
         spin = uc.spin
+
         def px(action, size=32):
             img = action.icon().pixmap(size, size).toImage().convertToFormat(QtGui.QImage.Format.Format_ARGB32)
             c = QtGui.QColor(img.pixel(img.width() - max(4, size // 6), max(4, size // 6)))
             return img, (c.red(), c.green(), c.blue(), c.alpha())
+
         def is_red(c): return c[0] > 200 and c[1] < 120 and c[2] < 120 and c[3] > 200
         saved_pref = uc.auto_check_enabled()
         uc.set_auto_check(True)
@@ -641,6 +666,7 @@ try:
         job = NewProjectCommand()._create_job_with_stock(doc, {"length": 200, "width": 150, "height": 12.7})
         shown = {}
         orig_exec = cc.C2DImportDialog.exec_
+
         def fake_exec(self):
             shown["into_enabled"] = self.into_job.isEnabled()
             shown["into_checked"] = self.into_job.isChecked()
@@ -667,12 +693,13 @@ try:
         assert not exceptions, exceptions
         P("C2DOK")
     elif which == "new":
-        import Part, cam_ops
+        import Part
+        import cam_ops
         from commands.new_project import NewProjectCommand
         doc = App.newDocument("GuiT"); App.setActiveDocument("GuiT")
         job = NewProjectCommand()._create_job_with_stock(doc, {"length": 100, "width": 100, "height": 20})
-        dome = Part.makeBox(100,100,6,App.Vector(0,0,-20)).fuse(Part.makeSphere(25,App.Vector(50,50,-30)).common(Part.makeBox(100,100,14,App.Vector(0,0,-14)))).removeSplitter()
-        d = doc.addObject("Part::Feature","Dome"); d.Shape = dome; doc.recompute()
+        dome = Part.makeBox(100, 100, 6, App.Vector(0, 0, -20)).fuse(Part.makeSphere(25, App.Vector(50, 50, -30)).common(Part.makeBox(100, 100, 14, App.Vector(0, 0, -14)))).removeSplitter()
+        d = doc.addObject("Part::Feature", "Dome"); d.Shape = dome; doc.recompute()
         cam_ops.prepare_3d_model(job, d)
         op, _ = cam_ops.create_3d_rough(job, cam_ops.find_tool("201"))
         P("ROUGH moves", len(op.Path.Commands), "stepdown", op.StepDown.Value, "tol", op.Tolerance)
@@ -690,7 +717,9 @@ try:
         P("NEWOK")
     elif which == "draw":
         # Draw / Edit toolbars: side panels, values, previews, gestures (simulated events), edit dialogs.
-        import cam_ops, drawing, draw_input
+        import cam_ops
+        import drawing
+        import draw_input  # noqa: F401
         from PySide import QtGui
         from commands.new_project import NewProjectCommand
         import commands
@@ -839,6 +868,7 @@ try:
                     ph.gesture.move = lambda pt, xy: (got.append(("move",)), old_move(pt, xy))[1]
                     ph.gesture.release = lambda pt, xy: (got.append(("release",)), old_rel(pt, xy))[1]
                     vp = coin.SbViewportRegion(400, 300)
+
                     def send(ev):
                         act = coin.SoHandleEventAction(vp)
                         act.setEvent(ev)
@@ -870,6 +900,7 @@ try:
             # cannot skip this check.)
             errs = []
             _orig_con = {fn: getattr(App.Console, fn) for fn in ("PrintError", "PrintWarning", "PrintMessage")}
+
             def _cap(fn, orig):
                 def wrapped(s, *a):
                     txt = (s % a) if a else (s if isinstance(s, str) else str(s))
@@ -884,7 +915,7 @@ try:
                 except Exception:
                     pass
                 sk = drawing.create(doc, "rect", dict(drawing.default_params("rect", job),
-                                                     anchor="bl", x=8, y=8, w=25, h=20))
+                                                      anchor="bl", x=8, y=8, w=25, h=20))
                 try:
                     cam_ops.create_flat_bottom_vcarve(
                         job, [sk], cam_ops.find_tool("301"), cam_ops.find_tool("102"), 3.0)
@@ -897,6 +928,7 @@ try:
                 assert len(handles) == 3 and hook._alive
                 baseline = len(errs)
                 vp = coin.SbViewportRegion(400, 300)
+
                 def send(ev):
                     act = coin.SoHandleEventAction(vp)
                     act.setEvent(ev)
@@ -936,6 +968,7 @@ try:
                 assert dt._active_hook is None
                 # This script runs at module level, so use a list (not nonlocal).
                 seen_after = []
+
                 def count_move(*_a):
                     seen_after.append(1)
                 hook.gesture.move = count_move
@@ -1097,6 +1130,7 @@ try:
             st.SelectCommand().Activated(1)
             tool = st.active_tool()
             Gui.Selection.clearSelection()
+
             def gesture(a, b, shift=False):
                 pa, pb = to_screen(*a), to_screen(*b)
                 mouse(coin.SoButtonEvent.DOWN, pa, shift)
@@ -1140,6 +1174,7 @@ try:
             # align / distribute / centre buttons on the selection
             t_sel = drawing.create(doc, "rect", dict(drawing.default_params("rect", job), anchor="bl", x=60, y=5, w=10, h=10))
             doc.recompute()
+
             def run_arr(name, objs):
                 Gui.Selection.clearSelection()
                 for ob in objs:
@@ -1172,10 +1207,12 @@ try:
             doc.recompute()
         # edit commands (dialogs answered by patching exec_)
         from commands import advanced_wizards as aw
+
         def run_edit(cmd, objs, setup):
             Gui.Selection.clearSelection()
             for o in objs:
                 Gui.Selection.addSelection(o)
+
             def fake_exec(self):
                 setup(self)
                 return 1
@@ -1225,6 +1262,7 @@ try:
         import commands.vcarve_wizard as vw
         star = mk("star", r=15)
         Gui.Selection.clearSelection(); Gui.Selection.addSelection(star)
+
         def fake_vc(self):
             P("DRAW vcarve wizard selection:", self.sel_label.text())
             return 0
@@ -1489,7 +1527,8 @@ try:
         assert not exceptions, exceptions
         P("WEAROK")
     elif which == "ccpro":
-        import Part, cam_ops
+        import Part
+        import cam_ops
         import commands
         import simulation as sim
         from PySide import QtGui
@@ -1507,6 +1546,7 @@ try:
             res = Gui.Command.get(name).getInfo()
             P("CCP cmd", name, res.get("pixmap"))
             assert res.get("pixmap") and not QtGui.QIcon(res["pixmap"]).isNull(), res
+
         def fake_exec(self):
             self.fields["width"][1].setValue(self.um.mm_to_display(1.5))
             c = self.fields["side"][1]
@@ -1525,6 +1565,7 @@ try:
         circ.Shape = Part.Wire([Part.makeCircle(35, App.Vector(60, 50, 0))])
         doc.recompute()
         assert "FreeShapeoko_TextOnPath" in commands.get_draw_commands()
+
         def fake_text(self):
             self.fields["text"][1].setText("FREE")
             self.fields["size"][1].setValue(self.um.mm_to_display(10.0))
@@ -1552,6 +1593,7 @@ try:
         ipath = os.path.join(tempfile.mkdtemp(prefix="fs_trace_"), "logo.png")
         assert img.save(ipath)
         seen = {}
+
         def fake_trace(self):
             seen["before"] = self.trace_info.text()
             self.fields["width"][1].setValue(self.um.mm_to_display(50.0))
@@ -1573,6 +1615,7 @@ try:
         doc.recompute()
         assert len(op.Path.Commands) > 10
         # Texture over the square
+
         def fake_texture(self):
             assert self.tool("bit")["type"] == "BallEnd"
             self.fields["depth"][1].setValue(self.um.mm_to_display(0.8))
@@ -1605,6 +1648,7 @@ try:
         dock = wp.get_dock(False)
         panel = dock.panel
         assert dock.isVisible() and panel.timer.isActive()
+
         def state():
             steps = panel.refresh()
             cur = [s["id"] for s in steps if s["current"]][0]
@@ -1714,6 +1758,7 @@ try:
         import commands.simulate_panel as sp
         from pivy import coin
         panel = sp.open_panel()
+
         def scene_box():
             bba = coin.SoGetBoundingBoxAction(coin.SbViewportRegion())
             bba.apply(panel.overlay.root)

@@ -32,7 +32,7 @@ class ToolbarVisibilityCommand:
         """Called when the command is executed."""
         try:
             import FreeCAD as App
-            import FreeCADGui as Gui
+            import FreeCADGui as Gui  # noqa: F401
             from PySide import QtGui
 
             prefs = get_preferences_manager()
@@ -66,7 +66,7 @@ class ToolbarVisibilityCommand:
     def apply_toolbar_visibility(self, simplified_mode):
         """
         Apply toolbar visibility settings.
-        
+
         Args:
             simplified_mode: True to show only FreeShapeoko toolbars, False for all toolbars
         """
@@ -329,14 +329,14 @@ def apply_toolbar_visibility_on_activation():
     try:
         prefs = get_preferences_manager()
         simplified_mode = prefs.get_simplified_toolbars()
-        
+
         cmd = ToolbarVisibilityCommand()
         cmd.apply_toolbar_visibility(simplified_mode)
     except Exception as e:
         try:
             import FreeCAD as App
             App.Console.PrintLog(f"Could not apply toolbar visibility on activation: {e}\n")
-        except:
+        except Exception:
             pass
     try:
         schedule_draw_edit_toolbar_layout()

@@ -20,7 +20,7 @@ class FreeShapeokoWorkbench(Gui.Workbench):
 
     MenuText = "FreeShapeoko"
     ToolTip = "Shapeoko CNC integration workbench"
-    
+
     def __init__(self):
         """Initialize the workbench."""
         # Import path helper (works with FreeCAD's exec() loading)
@@ -37,19 +37,19 @@ class FreeShapeokoWorkbench(Gui.Workbench):
         mod_path = freeshapeoko_path.mod_path()
         if mod_path not in sys.path:
             sys.path.insert(0, mod_path)
-        
+
         try:
             # Install post-processor into FreeCAD's macro directory
             # (required for FreeCAD 1.1+ to find custom post-processors)
             self._install_post_processor()
-            
+
             # Import commands module (which imports all submodules)
             import commands
-            
+
             # Get command lists
             toolbar_commands = commands.get_toolbar_commands()
             menu_commands = commands.get_menu_commands()
-            
+
             # Set up UI
             self.appendToolbar("FreeShapeoko Draw", commands.get_draw_commands())
             self.appendToolbar("FreeShapeoko Edit", commands.get_edit_commands())
@@ -58,9 +58,9 @@ class FreeShapeokoWorkbench(Gui.Workbench):
             self.appendMenu(["FreeShapeoko", "Draw"], commands.get_draw_commands())
             self.appendMenu(["FreeShapeoko", "Edit"], commands.get_edit_commands())
             self._log_missing_commands(commands.get_draw_commands() + commands.get_edit_commands())
-            
+
             App.Console.PrintLog("FreeShapeoko workbench initialized successfully\n")
-            
+
         except SyntaxError as e:
             # Syntax errors indicate Python version incompatibility
             App.Console.PrintError(
@@ -72,14 +72,14 @@ class FreeShapeokoWorkbench(Gui.Workbench):
             App.Console.PrintError(traceback.format_exc())
             # Re-raise to prevent partial initialization
             raise
-            
+
         except Exception as e:
             App.Console.PrintError(f"Error initializing FreeShapeoko: {e}\n")
             import traceback
             App.Console.PrintError(traceback.format_exc())
             # Re-raise to prevent partial initialization
             raise
-    
+
     def _log_missing_commands(self, names):
         """Report commands listed on a toolbar or menu that never registered."""
         try:
@@ -96,28 +96,28 @@ class FreeShapeokoWorkbench(Gui.Workbench):
     def _install_post_processor(self):
         """
         Install the FreeShapeoko post-processor into FreeCAD's macro directory.
-        
+
         FreeCAD 1.1+ only finds post-processors via Path.Preferences.searchPathsPost(),
         which includes the user macro directory. Install our post there via symlink
         (fallback to copy), and refresh if stale.
         """
         import freeshapeoko_path
         import shutil
-        
+
         try:
             # Source post-processor file
             source_post = freeshapeoko_path.resource_path("post", "freeshapeoko_grbl_post.py")
-            
+
             if not os.path.exists(source_post):
                 App.Console.PrintWarning(
                     f"FreeShapeoko post-processor not found at {source_post}\n"
                 )
                 return
-            
+
             # Target directory: user macro dir
             macro_dir = App.getUserMacroDir(True)
             target_post = os.path.join(macro_dir, "freeshapeoko_grbl_post.py")
-            
+
             # Check if target exists and is current
             needs_install = True
             if os.path.exists(target_post) or os.path.islink(target_post):
@@ -125,18 +125,18 @@ class FreeShapeokoWorkbench(Gui.Workbench):
                 try:
                     source_stat = os.stat(source_post)
                     target_stat = os.stat(target_post)
-                    
+
                     # If symlink points to our source, or file is identical, skip
                     if os.path.islink(target_post):
                         if os.readlink(target_post) == source_post:
                             needs_install = False
-                    elif (source_stat.st_mtime == target_stat.st_mtime and 
+                    elif (source_stat.st_mtime == target_stat.st_mtime and
                           source_stat.st_size == target_stat.st_size):
                         needs_install = False
                 except (OSError, AttributeError):
                     # Broken symlink or stat error, reinstall
                     needs_install = True
-            
+
             if needs_install:
                 # Remove old version if exists
                 if os.path.exists(target_post) or os.path.islink(target_post):
@@ -146,7 +146,7 @@ class FreeShapeokoWorkbench(Gui.Workbench):
                         App.Console.PrintWarning(
                             f"Could not remove old post-processor: {e}\n"
                         )
-                
+
                 # Try symlink first (preserves updates), fallback to copy
                 try:
                     os.symlink(source_post, target_post)
@@ -166,7 +166,7 @@ class FreeShapeokoWorkbench(Gui.Workbench):
                             f"Could not install post-processor: {e}\n"
                         )
                         return
-        
+
         except Exception as e:
             App.Console.PrintWarning(
                 f"Error installing post-processor: {e}\n"
@@ -177,7 +177,7 @@ class FreeShapeokoWorkbench(Gui.Workbench):
         Called when the workbench is activated (switched to).
         """
         import freeshapeoko_path
-        
+
         # Prevent double activation using truly shared guard
         # (FreeCAD execs InitGui.py, so module-level globals don't persist)
         if freeshapeoko_path.get_activation_state():
@@ -186,7 +186,7 @@ class FreeShapeokoWorkbench(Gui.Workbench):
             import traceback
             App.Console.PrintLog("".join(traceback.format_stack()))
             return
-        
+
         # FreeCAD's startup autoload does Activated -> Deactivated -> Activated within the same
         # second on the same instance. Redo the state-restoring work, but only log once.
         import time
@@ -197,14 +197,14 @@ class FreeShapeokoWorkbench(Gui.Workbench):
         freeshapeoko_path.set_activation_state(True)
         self._is_activated = True
         say("FreeShapeoko workbench activated\n")
-        
+
         # Apply toolbar visibility settings
         try:
             from commands.toolbar_visibility import apply_toolbar_visibility_on_activation
             apply_toolbar_visibility_on_activation()
         except Exception as e:
             App.Console.PrintLog(f"Could not apply toolbar visibility: {e}\n")
-        
+
         # Quiet update check (badge on the Check for Updates button only; never a popup)
         try:
             from commands.update_command import start_background_checks
@@ -217,14 +217,14 @@ class FreeShapeokoWorkbench(Gui.Workbench):
             from preferences_manager import get_preferences_manager
             prefs = get_preferences_manager()
             prefs.setup_autoload()
-            
+
             # Set up light theme if enabled
             theme_status = prefs.setup_light_theme()
             if "applied" in theme_status.lower():
                 say(f"FreeShapeoko: {theme_status}\n")
         except Exception as e:
             App.Console.PrintLog(f"Could not set up autoload or theme: {e}\n")
-        
+
         # Show simplified workflow panel if enabled
         try:
             import shapeoko_mode
@@ -232,7 +232,7 @@ class FreeShapeokoWorkbench(Gui.Workbench):
                 # Note: In a full implementation, this would dock the panel
                 # For now, we just log that it would be shown
                 say("Simplified mode is enabled\n")
-                
+
                 # Show FreeShapeoko start page
                 try:
                     import start_page
@@ -244,7 +244,7 @@ class FreeShapeokoWorkbench(Gui.Workbench):
                     start_page.hide_stock_start_page()
                 except Exception as e:
                     App.Console.PrintLog(f"Could not show start page: {e}\n")
-                
+
                 # Optionally intercept Std_New (Cmd+N) to show our project dialog
                 # This only happens in simplified mode
                 self._setup_new_command_override()
@@ -256,17 +256,17 @@ class FreeShapeokoWorkbench(Gui.Workbench):
         Called when the workbench is deactivated (switched away from).
         """
         import freeshapeoko_path
-        
+
         # Reset activation flags (both instance and shared)
         freeshapeoko_path.set_activation_state(False)
         self._is_activated = False
-        
+
         # Restore default Std_New behavior when leaving the workbench
         try:
             self._restore_new_command_override()
         except Exception as e:
             App.Console.PrintError(f"Error restoring Std_New: {e}\n")
-        
+
         # Restore stock start page when leaving the workbench
         try:
             import shapeoko_mode
@@ -275,7 +275,7 @@ class FreeShapeokoWorkbench(Gui.Workbench):
                 start_page.restore_stock_start_page()
         except Exception as e:
             App.Console.PrintLog(f"Could not restore start page: {e}\n")
-        
+
         # Restore previous theme when leaving the workbench (if preference is set)
         try:
             from preferences_manager import get_preferences_manager
@@ -290,14 +290,13 @@ class FreeShapeokoWorkbench(Gui.Workbench):
         """
         Right-click context menu setup.
         """
-        pass
 
     def GetClassName(self):
         """
         Return the C++ class name.
         """
         return "Gui::PythonWorkbench"
-    
+
     def _setup_new_command_override(self):
         """
         Set up Cmd+N / Std_New interception to show FreeShapeoko project dialog.
@@ -307,7 +306,7 @@ class FreeShapeokoWorkbench(Gui.Workbench):
             import shapeoko_mode
             if not shapeoko_mode.is_simplified_mode():
                 return
-            
+
             # Try to find and override the Std_New action
             # This is experimental and may not work on all FreeCAD versions
             mw = Gui.getMainWindow()
@@ -319,20 +318,20 @@ class FreeShapeokoWorkbench(Gui.Workbench):
                             # Store original connections
                             self._original_new_handler = action
                             self._original_new_enabled = action.isEnabled()
-                            
+
                             # Disconnect original and connect ours
                             try:
                                 action.triggered.disconnect()
-                            except:
+                            except Exception:
                                 pass  # May not have been connected
-                            
+
                             action.triggered.connect(self._on_new_triggered)
                             App.Console.PrintLog("FreeShapeoko: Std_New override installed\n")
                         break
         except Exception as e:
             # This is optional functionality, so don't fail if it doesn't work
             App.Console.PrintLog(f"Could not override Std_New (optional): {e}\n")
-    
+
     def _restore_new_command_override(self):
         """
         Restore the original Std_New behavior when leaving the workbench.
@@ -342,9 +341,9 @@ class FreeShapeokoWorkbench(Gui.Workbench):
                 action = self._original_new_handler
                 try:
                     action.triggered.disconnect()
-                except:
+                except Exception:
                     pass
-                
+
                 # Re-trigger original command
                 # Note: We can't fully restore the original connection,
                 # but FreeCAD will handle Std_New normally after disconnect
@@ -352,7 +351,7 @@ class FreeShapeokoWorkbench(Gui.Workbench):
                 App.Console.PrintLog("FreeShapeoko: Std_New override removed\n")
         except Exception as e:
             App.Console.PrintLog(f"Could not restore Std_New: {e}\n")
-    
+
     def _on_new_triggered(self):
         """
         Called when Cmd+N is pressed in simplified mode.

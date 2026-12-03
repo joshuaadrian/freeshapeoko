@@ -8,7 +8,6 @@ user experience.
 SPDX-License-Identifier: LGPL-2.1-or-later
 """
 
-import os
 import FreeCAD as App
 import FreeCADGui as Gui
 from PySide import QtGui, QtCore
@@ -252,7 +251,6 @@ class ShapeokoModePanel(QtGui.QWidget):
     def on_workflow_changed(self, step):
         """Handle workflow step changes."""
         # Could highlight current step, expand it, etc.
-        pass
 
     def toggle_simplified_mode(self, state):
         """Toggle simplified mode on/off."""
@@ -364,7 +362,7 @@ class ShapeokoModePanel(QtGui.QWidget):
 
                 Gui.SendMsgToActiveView("ViewFit")
                 self.workflow.set_step(ShapeokoWorkflowManager.STEP_PREVIEW)
-        except Exception as e:
+        except Exception:
             QtGui.QMessageBox.information(
                 self,
                 "Show Toolpaths",
@@ -452,7 +450,7 @@ def toggle_simplified_mode(enabled):
     When disabled:
     - Restores normal FreeCAD interface
     """
-    global _simplified_mode_enabled, _original_toolbars
+    global _simplified_mode_enabled
 
     _simplified_mode_enabled = enabled
 

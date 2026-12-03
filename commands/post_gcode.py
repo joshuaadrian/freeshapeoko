@@ -12,7 +12,7 @@ import re
 import tempfile
 import FreeCAD as App
 import FreeCADGui as Gui
-from PySide import QtGui, QtCore
+from PySide import QtGui
 
 import sys
 import freeshapeoko_path
@@ -64,13 +64,13 @@ class PostGcodeCommand:
 
         # Run preflight checks
         warnings = self._preflight_check(job)
-        
+
         if warnings:
             # Show warnings
             msg = "Preflight check found the following issues:\n\n"
             msg += "\n".join(f"• {w}" for w in warnings)
             msg += "\n\nDo you want to continue?"
-            
+
             reply = QtGui.QMessageBox.question(
                 None,
                 "Preflight Warnings",
@@ -78,7 +78,7 @@ class PostGcodeCommand:
                 QtGui.QMessageBox.Yes | QtGui.QMessageBox.No,
                 QtGui.QMessageBox.No
             )
-            
+
             if reply != QtGui.QMessageBox.Yes:
                 return
 
@@ -90,27 +90,27 @@ class PostGcodeCommand:
         # Post-process to temporary file first
         temp_file = tempfile.NamedTemporaryFile(mode='w', suffix='.nc', delete=False)
         temp_file.close()
-        
+
         success = self._post_process(job, temp_file.name)
-        
+
         if not success:
             try:
                 os.unlink(temp_file.name)
-            except:
+            except Exception:
                 pass
             return
-        
+
         # Show G-code review panel
         try:
             with open(temp_file.name, 'r') as f:
                 gcode_content = f.read()
-            
+
             dialog = GcodeReviewDialog(job, gcode_content, output_file)
             if dialog.exec_():
                 # User clicked Save - copy temp file to final location
                 import shutil
                 shutil.copy2(temp_file.name, output_file)
-                
+
                 try:
                     from machine import settings as _msettings
                     _msettings.set_last_file(output_file)
@@ -132,7 +132,7 @@ class PostGcodeCommand:
             # Clean up temp file
             try:
                 os.unlink(temp_file.name)
-            except:
+            except Exception:
                 pass
 
     def IsActive(self):
@@ -171,7 +171,7 @@ class PostGcodeCommand:
     def _preflight_check(self, job):
         """
         Run preflight checks on the job.
-        
+
         Returns:
             list of warning strings
         """
@@ -186,10 +186,10 @@ class PostGcodeCommand:
             # Check stock bounds against machine profile
             profile_manager = get_profile_manager()
             profile = profile_manager.get_active_profile()
-            
+
             if profile and hasattr(job, "Stock") and job.Stock:
                 stock = job.Stock
-                
+
                 # Get stock dimensions
                 if hasattr(stock, "Length"):
                     stock_x = stock.Length.Value
@@ -251,12 +251,12 @@ class PostGcodeCommand:
     def _get_output_file(self, job):
         """
         Show save dialog and return selected file path.
-        
+
         Returns:
             file path string or None if cancelled
         """
         doc = App.ActiveDocument
-        
+
         # Get default filename from job or document
         if hasattr(job, "PostProcessorOutputFile") and job.PostProcessorOutputFile:
             default_file = job.PostProcessorOutputFile
@@ -282,7 +282,7 @@ class PostGcodeCommand:
     def _post_process(self, job, output_file):
         """
         Post-process the job and save to file.
-        
+
         Returns:
             True if successful, False otherwise
         """
@@ -299,41 +299,41 @@ class PostGcodeCommand:
             try:
                 # FreeCAD 1.x - use PostProcessorFactory
                 from Path.Post.Processor import PostProcessorFactory
-                
+
                 App.Console.PrintMessage(f"Post-processing job '{job.Label}'...\n")
                 App.Console.PrintMessage(f"Output file: {output_file}\n")
-                
+
                 # Get the post-processor instance
                 post_processor = PostProcessorFactory.get_post_processor(
                     job,
                     job.PostProcessor
                 )
-                
+
                 if not post_processor:
                     raise RuntimeError(f"Could not load post-processor: {job.PostProcessor}")
-                
+
                 # Export - returns list of (subpart, gcode) tuples
                 # Caller must write files (see Path/Post/Command.py line 215)
                 post_data = post_processor.export()
-                
+
                 # Write G-code to file
                 with open(output_file, 'w', encoding='utf-8') as f:
                     for subpart, gcode in post_data:
                         f.write(gcode)
-                
+
             except (ImportError, AttributeError) as e:
                 # FreeCAD 0.21 fallback
                 App.Console.PrintWarning(
                     f"Could not use Path.Post.Processor API ({e}), trying legacy method\n"
                 )
                 import PathScripts.PathPost as PathPost
-                
+
                 # Legacy API - best effort
                 if hasattr(PathPost, 'export'):
                     gcode = PathPost.export([job], output_file, job.PostProcessorArgs)
                 else:
                     raise RuntimeError("Could not find compatible post-processor API")
-            
+
             # Verify file was created
             if not os.path.exists(output_file):
                 raise RuntimeError("Post-processor did not create output file")
@@ -438,7 +438,8 @@ class GcodeReviewDialog(QtGui.QDialog):
                 warning_text += "<br>".join(warnings)
                 warning_label = QtGui.QLabel(warning_text)
                 warning_label.setWordWrap(True)
-                warning_label.setStyleSheet("QLabel { background-color: #fff3cd; padding: 10px; border: 1px solid #ffc107; border-radius: 3px; }")
+                warning_label.setStyleSheet("QLabel { background-color: #fff3cd; padding: 10px; "
+                                            "border: 1px solid #ffc107; border-radius: 3px; }")
                 bounds_layout.addWidget(warning_label)
             else:
                 ok_label = QtGui.QLabel("✓ Within machine capacity")
@@ -502,7 +503,7 @@ class GcodeReviewDialog(QtGui.QDialog):
     def _parse_gcode(self):
         """
         Parse G-code and extract statistics.
-        
+
         Returns:
             dict with line_count, bounds, tools, estimated_time, etc.
         """

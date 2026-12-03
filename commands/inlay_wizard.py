@@ -102,9 +102,9 @@ class InlayCommand:
                 QtGui.QMessageBox.warning(None, self.menu, "The male (plug) does not fit on the stock beside the "
                                           "design. Make the stock bigger or choose 'Same position' and cut it on "
                                           "a separate board.")
-            App.Console.PrintMessage("FreeShapeoko: inlay - female {} toolpath(s), male {} toolpath(s); start {:.2f} mm, "
-                                     "glue gap {:.2f} mm\n".format(len(female), len(male), info["start_depth"],
-                                                                   info["glue_gap"]))
+            App.Console.PrintMessage("FreeShapeoko: inlay - female {} toolpath(s), male {} toolpath(s); "
+                                     "start {:.2f} mm, glue gap {:.2f} mm\n".format(
+                                         len(female), len(male), info["start_depth"], info["glue_gap"]))
             _done(female + male)
         except Exception as e:
             _error(self.menu, e)

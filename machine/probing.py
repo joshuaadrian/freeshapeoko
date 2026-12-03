@@ -40,7 +40,8 @@ BITZERO_V2 = {
     "retract": 10.0,              # mm lift when done
 }
 
-BITSETTER_LOCATION_NOTES = """Carbide does not publish fixed BitSetter coordinates: the BitSetter is bolted at the front-right of
+BITSETTER_LOCATION_NOTES = """\
+Carbide does not publish fixed BitSetter coordinates: the BitSetter is bolted at the front-right of
 the bed and its X/Y is saved after jogging over the button (Carbide Motion setup wizard: "Move to
 Default Position", jog to the centre, "Save BitSetter Configuration" -
 https://guides.carbide3d.com/start-here/setup-machine/ ; Shapeoko 4 XXL assembly guide 10.7:

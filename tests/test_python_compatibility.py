@@ -24,32 +24,32 @@ class TestPythonCompatibility(unittest.TestCase):
         """Get all Python files in the project."""
         python_files = []
         exclude_dirs = {".git", "__pycache__", ".pytest_cache", "build", "dist"}
-        
+
         for root, dirs, files in os.walk(self.workspace):
             # Remove excluded directories from search
             dirs[:] = [d for d in dirs if d not in exclude_dirs]
-            
+
             for file in files:
                 if file.endswith(".py"):
                     python_files.append(os.path.join(root, file))
-        
+
         return python_files
 
     def test_all_files_compile(self):
         """Test that all Python files compile without syntax errors."""
         python_files = self.get_python_files()
-        
+
         self.assertGreater(len(python_files), 0, "No Python files found")
-        
+
         errors = []
-        
+
         for filepath in python_files:
             try:
                 py_compile.compile(filepath, doraise=True)
             except py_compile.PyCompileError as e:
                 rel_path = os.path.relpath(filepath, self.workspace)
                 errors.append(f"{rel_path}: {e.msg}")
-        
+
         if errors:
             error_msg = "Python compilation errors found:\n" + "\n".join(errors)
             self.fail(error_msg)
@@ -57,22 +57,22 @@ class TestPythonCompatibility(unittest.TestCase):
     def test_no_312_only_features(self):
         """Test that code doesn't use Python 3.12+ only features."""
         python_files = self.get_python_files()
-        
+
         # Known Python 3.12+ features to check for
         issues = []
-        
+
         for filepath in python_files:
             with open(filepath, 'r', encoding='utf-8') as f:
                 content = f.read()
                 lines = content.split('\n')
-                
+
                 # Check for f-strings with backslashes in expressions
                 # This is a simplified check - the compile test above is more thorough
                 for i, line in enumerate(lines, 1):
                     # Skip comments
                     if line.strip().startswith('#'):
                         continue
-                    
+
                     # Check for f-string with { and backslash
                     if ('f"' in line or "f'" in line) and '{' in line and '\\' in line:
                         # Heuristic: if backslash appears between { and }, likely issue
@@ -83,7 +83,7 @@ class TestPythonCompatibility(unittest.TestCase):
                             issues.append(
                                 f"{rel_path}:{i}: Possible f-string with backslash in expression"
                             )
-        
+
         if issues:
             warning_msg = "Potential Python 3.12+ features found:\n" + "\n".join(issues)
             # Note: We use compile test as primary check, this is just a warning

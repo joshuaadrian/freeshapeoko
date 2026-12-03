@@ -38,7 +38,7 @@ except ImportError:
 def create_tool_controller(doc, job, name, tool_number, shape_file, diameter_mm, flutes=2, **kwargs):
     """
     Create a ToolController using ToolBit.from_dict (FreeCAD 1.1 proven recipe).
-    
+
     Args:
         doc: FreeCAD document
         job: Path Job object
@@ -48,25 +48,25 @@ def create_tool_controller(doc, job, name, tool_number, shape_file, diameter_mm,
         diameter_mm: Diameter in millimeters
         flutes: Number of flutes (required for attach)
         **kwargs: Additional parameters (angle, tip_diameter for V-bits)
-    
+
     Returns:
         ToolController object
     """
     from Path.Tool.toolbit.models.base import ToolBit
     from Path.Tool import Controller as PathToolController
-    
+
     # Build parameter dict with UNIT STRINGS
     params = {
         "Diameter": f"{diameter_mm} mm",
         "Flutes": flutes,
     }
-    
+
     # Add shape-specific parameters
     if "angle" in kwargs:
         params["CuttingEdgeAngle"] = f"{kwargs['angle']} °"
     if "tip_diameter" in kwargs:
         params["TipDiameter"] = f"{kwargs['tip_diameter']} mm"
-    
+
     # Create ToolBit from dict
     tb = ToolBit.from_dict({
         "name": name,
@@ -74,27 +74,27 @@ def create_tool_controller(doc, job, name, tool_number, shape_file, diameter_mm,
         "parameter": params,
         "attribute": {}
     })
-    
+
     # Attach to document
     tool = tb.attach_to_doc(doc=doc)
-    
+
     # Create tool controller with the tool
     tc = PathToolController.Create(name, tool=tool, toolNumber=tool_number)
     tc.SpindleSpeed = kwargs.get("spindle_speed", 18000)
     tc.HorizFeed = kwargs.get("horiz_feed", 1500)
     tc.VertFeed = kwargs.get("vert_feed", 500)
-    
+
     return tc
 
 
 def patch_user_input_for_tc(tc):
     """
     Context manager to patch PathUtils.UserInput during operation creation.
-    
+
     Workaround for PathUtils.findToolController bug in FreeCAD 1.1.3/1.1.4:
     With 2+ tool controllers, headless operation Create crashes trying to pop
     a chooser dialog. This patches UserInput to return the specified TC.
-    
+
     Usage:
         with patch_user_input_for_tc(my_tc):
             op = Profile.Create("Profile", obj=None, parentJob=job)
@@ -103,34 +103,35 @@ def patch_user_input_for_tc(tc):
         def __init__(self, tc_to_return):
             self.tc = tc_to_return
             self.original_user_input = None
-            
+
         def __enter__(self):
             try:
                 from PathScripts import PathUtils
                 if hasattr(PathUtils, "UserInput"):
                     self.original_user_input = PathUtils.UserInput
-                    
+
                     # Create a mock UserInput that returns our TC
                     tc = self.tc
+
                     class MockUserInput:
                         @staticmethod
                         def selectedToolController():
                             return tc
-                    
+
                     PathUtils.UserInput = MockUserInput
             except (ImportError, AttributeError):
                 pass
             return self
-            
+
         def __exit__(self, exc_type, exc_val, exc_tb):
             if self.original_user_input is not None:
                 try:
                     from PathScripts import PathUtils
                     PathUtils.UserInput = self.original_user_input
-                except:
+                except Exception:
                     pass
             return False
-    
+
     return PatchContext(tc)
 
 
@@ -169,20 +170,20 @@ class TestJobCreation(unittest.TestCase):
         job = PathJob.Create("TestJob", [placeholder])
         self.assertIsNotNone(job, "Job creation failed")
         self.assertTrue(hasattr(job, "Stock"), "Job has no Stock property")
-        
+
         # Remove default stock and create explicit stock
         if job.Stock:
             self.doc.removeObject(job.Stock.Name)
-        
+
         # Create new stock with exact dimensions
         # Stock from (0,0,-20) to (300,300,0) - top at Z=0
         extent = App.Vector(300, 300, 20)
         placement = App.Placement(App.Vector(0, 0, -20), App.Rotation())
         job.Stock = PathStock.CreateBox(job, extent, placement)
-        
+
         self.assertIsNotNone(job.Stock, "Stock creation failed")
         self.doc.recompute()
-        
+
         # Verify stock dimensions
         self.assertAlmostEqual(job.Stock.Length.Value, 300, places=1)
         self.assertAlmostEqual(job.Stock.Width.Value, 300, places=1)
@@ -197,14 +198,14 @@ class TestProfileOperation(unittest.TestCase):
         """Create a test document with job."""
         self.doc = App.newDocument("TestDoc")
         self.test_dir = tempfile.mkdtemp()
-        
+
         # Create job
         try:
             from Path.Main import Job as PathJob
             from Path.Main import Stock as PathStock
         except ImportError:
             self.skipTest("Path.Main modules not available")
-        
+
         # Create placeholder and job
         placeholder = self.doc.addObject("Part::Box", "Placeholder")
         placeholder.Length = 100
@@ -213,7 +214,7 @@ class TestProfileOperation(unittest.TestCase):
         # Z ZERO CONVENTION: Stock top at Z=0, model from -height to 0
         placeholder.Placement.Base = App.Vector(0, 0, -10)
         self.doc.recompute()
-        
+
         self.job = PathJob.Create("TestJob", [placeholder])
         extent = App.Vector(100, 100, 10)
         # Stock from (0,0,-10) to (100,100,0) - top at Z=0
@@ -230,7 +231,7 @@ class TestProfileOperation(unittest.TestCase):
         """Test creating a Profile operation with parentJob."""
         try:
             from Path.Op.Profile import Create as ProfileCreate
-            from Path.Tool import Controller as PathToolController
+            from Path.Tool import Controller as PathToolController  # noqa: F401
         except ImportError:
             self.skipTest("Path.Op.Profile not available")
 
@@ -240,12 +241,12 @@ class TestProfileOperation(unittest.TestCase):
             self.doc, self.job, "TC: 1/8 EM", 1, "endmill.fcstd", 3.175,
             spindle_speed=18000, horiz_feed=1000, vert_feed=300
         )
-        
+
         tc2 = create_tool_controller(
             self.doc, self.job, "TC: 1/4 EM", 2, "endmill.fcstd", 6.35,
             spindle_speed=18000, horiz_feed=1500, vert_feed=500
         )
-        
+
         self.job.Tools.Group = self.job.Tools.Group + [tc1, tc2]
         self.doc.recompute()
 
@@ -261,18 +262,18 @@ class TestProfileOperation(unittest.TestCase):
         # Patch UserInput to avoid PathUtils.findToolController crash with 2+ TCs
         with patch_user_input_for_tc(tc2):
             profile_op = ProfileCreate("TestProfile", obj=None, parentJob=self.job)
-        
+
         self.assertIsNotNone(profile_op, "Profile operation creation failed")
-        
+
         # Set base with explicit edge names
         profile_op.Base = [(sketch, ("Edge1", "Edge2", "Edge3", "Edge4"))]
-        
+
         # Clear expressions before setting depth values
         # New operations carry expressions that override manual values
         profile_op.setExpression("StartDepth", None)
         profile_op.setExpression("FinalDepth", None)
         profile_op.setExpression("StepDown", None)
-        
+
         # Set depth parameters (now that expressions are cleared)
         # Stock top is Z=0, cut down to Z=-5
         profile_op.StartDepth = 0.0  # Start at stock top
@@ -280,17 +281,17 @@ class TestProfileOperation(unittest.TestCase):
         profile_op.StepDown = 2.5     # 2.5mm per pass (expect 2 passes)
         profile_op.Side = "Outside"
         profile_op.ToolController = tc2  # Use the 1/4" endmill
-        
+
         # Add to job explicitly via Proxy
         if hasattr(self.job, "Proxy") and hasattr(self.job.Proxy, "addOperation"):
             self.job.Proxy.addOperation(profile_op, before=None)
         else:
             self.job.Operations.Group = self.job.Operations.Group + [profile_op]
-        
+
         self.doc.recompute()
-        
+
         # DIAGNOSTIC: Print depth values after recompute
-        print(f"\n[Profile Op Diagnostics]")
+        print("\n[Profile Op Diagnostics]")
         print(f"  StartDepth: {profile_op.StartDepth}")
         print(f"  FinalDepth: {profile_op.FinalDepth}")
         print(f"  StepDown: {profile_op.StepDown}")
@@ -298,23 +299,23 @@ class TestProfileOperation(unittest.TestCase):
         if len(profile_op.Path.Commands) > 0:
             # Show first few commands
             print(f"  First 5 commands: {[(cmd.Name, cmd.Parameters) for cmd in profile_op.Path.Commands[:5]]}")
-        
+
         # Verify operation was added
         self.assertIn(profile_op, self.job.Operations.Group)
-        
+
         # Verify operation has path commands
         self.assertGreater(len(profile_op.Path.Commands), 0, "Profile has no path commands")
-        
+
         # Verify depth parameters are correct after recompute
         # Compare .Value property to avoid "Unit mismatch" error with Quantity objects
-        self.assertAlmostEqual(profile_op.StartDepth.Value, 0.0, places=2, 
+        self.assertAlmostEqual(profile_op.StartDepth.Value, 0.0, places=2,
                                msg="StartDepth should be 0 (stock top)")
         self.assertAlmostEqual(profile_op.FinalDepth.Value, -5.0, places=2,
                                msg="FinalDepth should be -5.0 (5mm below stock top)")
-        
+
         # Verify tool diameter is correct (not default 5mm)
         if hasattr(tc2, "Tool") and tc2.Tool and hasattr(tc2.Tool, "Diameter"):
-            self.assertAlmostEqual(tc2.Tool.Diameter, 6.35, places=2, 
+            self.assertAlmostEqual(tc2.Tool.Diameter, 6.35, places=2,
                                    msg="Tool diameter should be 6.35mm (1/4\"), not default 5mm")
 
 
@@ -326,14 +327,14 @@ class TestPocketOperation(unittest.TestCase):
         """Create a test document with job."""
         self.doc = App.newDocument("TestDoc")
         self.test_dir = tempfile.mkdtemp()
-        
+
         # Create job
         try:
             from Path.Main import Job as PathJob
             from Path.Main import Stock as PathStock
         except ImportError:
             self.skipTest("Path.Main modules not available")
-        
+
         placeholder = self.doc.addObject("Part::Box", "Placeholder")
         placeholder.Length = 100
         placeholder.Width = 100
@@ -341,7 +342,7 @@ class TestPocketOperation(unittest.TestCase):
         # Z ZERO CONVENTION: Stock top at Z=0, model from -height to 0
         placeholder.Placement.Base = App.Vector(0, 0, -10)
         self.doc.recompute()
-        
+
         self.job = PathJob.Create("TestJob", [placeholder])
         extent = App.Vector(100, 100, 10)
         # Stock from (0,0,-10) to (100,100,0) - top at Z=0
@@ -359,7 +360,7 @@ class TestPocketOperation(unittest.TestCase):
         try:
             # Use PocketShape (2D pocket), not Pocket (3D pocket)
             from Path.Op.PocketShape import Create as PocketCreate
-            from Path.Tool import Controller as PathToolController
+            from Path.Tool import Controller as PathToolController  # noqa: F401
         except ImportError:
             self.skipTest("Path.Op.PocketShape not available")
 
@@ -368,12 +369,12 @@ class TestPocketOperation(unittest.TestCase):
             self.doc, self.job, "TC: 1/8 EM", 1, "endmill.fcstd", 3.175,
             spindle_speed=18000, horiz_feed=1000, vert_feed=300
         )
-        
+
         tc2 = create_tool_controller(
             self.doc, self.job, "TC: 1/4 EM", 2, "endmill.fcstd", 6.35,
             spindle_speed=18000, horiz_feed=1500, vert_feed=500
         )
-        
+
         self.job.Tools.Group = self.job.Tools.Group + [tc1, tc2]
         self.doc.recompute()
 
@@ -385,7 +386,7 @@ class TestPocketOperation(unittest.TestCase):
         for i in range(4):
             sketch.addGeometry(Part.LineSegment(pts[i], pts[(i+1) % 4]))
         self.doc.recompute()
-        
+
         # Build face from sketch edges (as shown in probe)
         face_obj = self.doc.addObject("Part::Feature", "PocketFace")
         face_obj.Shape = Part.Face(Part.Wire(sketch.Shape.Edges))
@@ -397,17 +398,17 @@ class TestPocketOperation(unittest.TestCase):
         # Patch UserInput to avoid PathUtils.findToolController crash with 2+ TCs
         with patch_user_input_for_tc(tc2):
             pocket_op = PocketCreate("TestPocket", obj=None, parentJob=self.job)
-        
+
         self.assertIsNotNone(pocket_op, "Pocket operation creation failed")
-        
+
         # Set base to the face object (with tuple of face names)
         pocket_op.Base = [(face_obj, ("Face1",))]
-        
+
         # Clear expressions before setting depth values
         pocket_op.setExpression("StartDepth", None)
         pocket_op.setExpression("FinalDepth", None)
         pocket_op.setExpression("StepDown", None)
-        
+
         # Set depth parameters (now that expressions are cleared)
         # Stock top is Z=0, pocket down to Z=-5
         pocket_op.StartDepth = 0.0  # Start at stock top
@@ -415,17 +416,17 @@ class TestPocketOperation(unittest.TestCase):
         pocket_op.StepDown = 2.5     # 2.5mm per pass
         pocket_op.StepOver = 40      # 40% of tool diameter
         pocket_op.ToolController = tc2  # Use the 1/4" endmill
-        
+
         # Add to job explicitly via Proxy
         if hasattr(self.job, "Proxy") and hasattr(self.job.Proxy, "addOperation"):
             self.job.Proxy.addOperation(pocket_op, before=None)
         else:
             self.job.Operations.Group = self.job.Operations.Group + [pocket_op]
-        
+
         self.doc.recompute()
-        
+
         # DIAGNOSTIC: Print depth values after recompute
-        print(f"\n[Pocket Op Diagnostics]")
+        print("\n[Pocket Op Diagnostics]")
         print(f"  StartDepth: {pocket_op.StartDepth}")
         print(f"  FinalDepth: {pocket_op.FinalDepth}")
         print(f"  StepDown: {pocket_op.StepDown}")
@@ -433,13 +434,13 @@ class TestPocketOperation(unittest.TestCase):
         print(f"  Path.Commands: {len(pocket_op.Path.Commands)}")
         if len(pocket_op.Path.Commands) > 0:
             print(f"  First 5 commands: {[(cmd.Name, cmd.Parameters) for cmd in pocket_op.Path.Commands[:5]]}")
-        
+
         # Verify operation was added
         self.assertIn(pocket_op, self.job.Operations.Group)
-        
+
         # Verify operation has path commands
         self.assertGreater(len(pocket_op.Path.Commands), 0, "Pocket has no path commands")
-        
+
         # Verify depth parameters are correct after recompute
         # Compare .Value property to avoid "Unit mismatch" error with Quantity objects
         self.assertAlmostEqual(pocket_op.StartDepth.Value, 0.0, places=2,
@@ -456,13 +457,13 @@ class TestToolController(unittest.TestCase):
         """Create a test document with job."""
         self.doc = App.newDocument("TestDoc")
         self.test_dir = tempfile.mkdtemp()
-        
+
         try:
             from Path.Main import Job as PathJob
             from Path.Main import Stock as PathStock
         except ImportError:
             self.skipTest("Path.Main modules not available")
-        
+
         placeholder = self.doc.addObject("Part::Box", "Placeholder")
         placeholder.Length = 100
         placeholder.Width = 100
@@ -470,7 +471,7 @@ class TestToolController(unittest.TestCase):
         # Z ZERO CONVENTION: Stock top at Z=0, model from -height to 0
         placeholder.Placement.Base = App.Vector(0, 0, -10)
         self.doc.recompute()
-        
+
         self.job = PathJob.Create("TestJob", [placeholder])
         extent = App.Vector(100, 100, 10)
         # Stock from (0,0,-10) to (100,100,0) - top at Z=0
@@ -498,25 +499,25 @@ class TestToolController(unittest.TestCase):
             toolNumber=1
         )
         self.assertIsNotNone(tc, "ToolController creation failed")
-        
+
         # Set properties
         tc.SpindleSpeed = 18000
         tc.HorizFeed = 1500
         tc.VertFeed = 500
-        
+
         # Set tool properties if available
         if hasattr(tc, "Tool") and tc.Tool:
             if hasattr(tc.Tool, "Diameter"):
                 tc.Tool.Diameter = 6.35  # 1/4"
             if hasattr(tc.Tool, "Flutes"):
                 tc.Tool.Flutes = 2
-        
+
         # Add to job's Tools group
         if hasattr(self.job, "Tools") and self.job.Tools:
             self.job.Tools.Group = self.job.Tools.Group + [tc]
-        
+
         self.doc.recompute()
-        
+
         # Verify tool was added
         self.assertEqual(tc.ToolNumber, 1)
         self.assertEqual(tc.SpindleSpeed, 18000)
@@ -531,15 +532,15 @@ class TestPostProcessor(unittest.TestCase):
         """Create a test document with job and operation."""
         self.doc = App.newDocument("TestDoc")
         self.test_dir = tempfile.mkdtemp()
-        
+
         try:
             from Path.Main import Job as PathJob
             from Path.Main import Stock as PathStock
             from Path.Op.Profile import Create as ProfileCreate
-            from Path.Tool import Controller as PathToolController
+            from Path.Tool import Controller as PathToolController  # noqa: F401
         except ImportError:
             self.skipTest("Path modules not available")
-        
+
         # Create job
         placeholder = self.doc.addObject("Part::Box", "Placeholder")
         placeholder.Length = 100
@@ -548,65 +549,65 @@ class TestPostProcessor(unittest.TestCase):
         # Z ZERO CONVENTION: Stock top at Z=0, model from -height to 0
         placeholder.Placement.Base = App.Vector(0, 0, -10)
         self.doc.recompute()
-        
+
         self.job = PathJob.Create("TestJob", [placeholder])
         extent = App.Vector(100, 100, 10)
         # Stock from (0,0,-10) to (100,100,0) - top at Z=0
         placement = App.Placement(App.Vector(0, 0, -10), App.Rotation())
         self.job.Stock = PathStock.CreateBox(self.job, extent, placement)
-        
+
         # Set post-processor
         self.job.PostProcessor = "freeshapeoko_grbl"
         self.job.PostProcessorArgs = "--precision=4 --safe-z=10 --metric"
-        
+
         # Create TWO tool controllers to test PathUtils.findToolController bug fix
         tc1 = create_tool_controller(
             self.doc, self.job, "TC: 1/8 EM", 1, "endmill.fcstd", 3.175,
             spindle_speed=18000, horiz_feed=1000, vert_feed=300
         )
-        
+
         tc2 = create_tool_controller(
             self.doc, self.job, "TC: 1/4 EM", 2, "endmill.fcstd", 6.35,
             spindle_speed=18000, horiz_feed=1500, vert_feed=500
         )
-        
+
         self.job.Tools.Group = self.job.Tools.Group + [tc1, tc2]
         self.doc.recompute()
-        
+
         # Create closed rectangle sketch with explicit edges
         sketch = self.doc.addObject("Sketcher::SketchObject", "Sketch")
-        pts = [App.Vector(20, 20, 0), App.Vector(80, 20, 0), 
+        pts = [App.Vector(20, 20, 0), App.Vector(80, 20, 0),
                App.Vector(80, 80, 0), App.Vector(20, 80, 0)]
         for i in range(4):
             sketch.addGeometry(Part.LineSegment(pts[i], pts[(i+1) % 4]))
         self.doc.recompute()
-        
+
         # Create profile operation with explicit edge names
         # Patch UserInput to avoid PathUtils.findToolController crash with 2+ TCs
         with patch_user_input_for_tc(tc2):
             profile_op = ProfileCreate("Profile", obj=None, parentJob=self.job)
-        
+
         profile_op.Base = [(sketch, ("Edge1", "Edge2", "Edge3", "Edge4"))]
-        
+
         # Clear expressions before setting depth values
         profile_op.setExpression("StartDepth", None)
         profile_op.setExpression("FinalDepth", None)
         profile_op.setExpression("StepDown", None)
-        
+
         # Set depth parameters
         profile_op.StartDepth = 0.0  # Start at stock top
         profile_op.FinalDepth = -5.0  # Cut 5mm deep
         profile_op.StepDown = 2.5     # 2.5mm per pass
         profile_op.ToolController = tc2
-        
+
         # Add to job
         if hasattr(self.job, "Proxy") and hasattr(self.job.Proxy, "addOperation"):
             self.job.Proxy.addOperation(profile_op, before=None)
-        
+
         self.doc.recompute()
-        
+
         # DIAGNOSTIC: Print post-processor test op values
-        print(f"\n[PostProcessor Test Op Diagnostics]")
+        print("\n[PostProcessor Test Op Diagnostics]")
         print(f"  StartDepth: {profile_op.StartDepth}")
         print(f"  FinalDepth: {profile_op.FinalDepth}")
         print(f"  StepDown: {profile_op.StepDown}")
@@ -627,35 +628,35 @@ class TestPostProcessor(unittest.TestCase):
         # Set output file
         output_file = os.path.join(self.test_dir, "test_output.nc")
         self.job.PostProcessorOutputFile = output_file
-        
+
         # Get post-processor instance
         post_processor = PostProcessorFactory.get_post_processor(
             self.job,
             self.job.PostProcessor
         )
-        
+
         self.assertIsNotNone(post_processor, "Could not get post-processor")
-        
+
         # Export G-code - returns list of (subpart, gcode) tuples
         post_data = post_processor.export()
-        
+
         self.assertIsInstance(post_data, list, "export() should return a list")
         self.assertGreater(len(post_data), 0, "export() returned empty list")
-        
+
         # Write G-code to file
         with open(output_file, 'w', encoding="utf-8") as f:
             for subpart, gcode in post_data:
                 f.write(gcode)
-        
+
         # Verify file was created
         self.assertTrue(os.path.exists(output_file), "G-code file not created")
-        
+
         # Read and verify G-code content
         with open(output_file, 'r', encoding="utf-8") as f:
             gcode_content = f.read()
-        
+
         self.assertGreater(len(gcode_content), 100, "G-code output too short")
-        
+
         # Check for essential G-code elements
         self.assertTrue(
             "G21" in gcode_content or "G20" in gcode_content,
@@ -666,33 +667,33 @@ class TestPostProcessor(unittest.TestCase):
             "M2" in gcode_content or "M30" in gcode_content,
             "Missing program end (M2/M30)"
         )
-        
+
         # Check for actual cutting moves
         self.assertTrue(
             " G1 " in gcode_content or " G01 " in gcode_content or "\nG1 " in gcode_content or gcode_content.startswith("G1 "),
             "Missing G1 feed moves (no actual cutting)"
         )
-        
+
         # Check for negative Z (actual depth) - Z below stock top (0)
         self.assertIn("Z-", gcode_content, "Missing negative Z depth (no cutting depth)")
-        
+
         # Check for tool change with INTEGER tool number (not T1.0)
         self.assertIn("M6 T2", gcode_content, "Missing M6 T2 tool change")
         self.assertNotIn("T1.", gcode_content, "Tool number should be integer (M6 T1), not float (T1.0)")
-        
+
         # Check for spindle on after tool change
         self.assertIn("M3 S", gcode_content, "Missing M3 S (spindle on with speed)")
-        
+
         # Check for feed rate on G1 moves
         # Find G1 lines and verify at least some have F
         g1_lines = [l for l in gcode_content.splitlines() if l.strip().startswith("G1 ") or l.strip().startswith("G01 ")]
         self.assertGreater(len(g1_lines), 0, "No G1 lines found")
         has_feed = any(" F" in line for line in g1_lines)
         self.assertTrue(has_feed, "G1 moves missing feed rate (F) - GRBL will error")
-        
+
         # Check for safe moves
         self.assertIn("G0", gcode_content, "Missing rapid moves (G0)")
-        
+
         # Verify no unsupported commands for GRBL
         self.assertNotIn("G43", gcode_content, "Contains unsupported G43")
 
@@ -705,15 +706,15 @@ class TestImperialUnits(unittest.TestCase):
         """Create a test document with job and operation."""
         self.doc = App.newDocument("TestDoc")
         self.test_dir = tempfile.mkdtemp()
-        
+
         try:
             from Path.Main import Job as PathJob
             from Path.Main import Stock as PathStock
             from Path.Op.Profile import Create as ProfileCreate
-            from Path.Tool import Controller as PathToolController
+            from Path.Tool import Controller as PathToolController  # noqa: F401
         except ImportError:
             self.skipTest("Path modules not available")
-        
+
         # Create job
         placeholder = self.doc.addObject("Part::Box", "Placeholder")
         placeholder.Length = 100
@@ -722,66 +723,66 @@ class TestImperialUnits(unittest.TestCase):
         # Z ZERO CONVENTION: Stock top at Z=0, model from -height to 0
         placeholder.Placement.Base = App.Vector(0, 0, -10)
         self.doc.recompute()
-        
+
         self.job = PathJob.Create("TestJob", [placeholder])
         extent = App.Vector(100, 100, 10)
         # Stock from (0,0,-10) to (100,100,0) - top at Z=0
         placement = App.Placement(App.Vector(0, 0, -10), App.Rotation())
         self.job.Stock = PathStock.CreateBox(self.job, extent, placement)
-        
+
         # Set post-processor to IMPERIAL
         self.job.PostProcessor = "freeshapeoko_grbl"
         self.job.PostProcessorArgs = "--precision=4 --safe-z=0.5 --imperial"
-        
+
         # Create TWO tool controllers to test PathUtils.findToolController bug fix
         tc1 = create_tool_controller(
             self.doc, self.job, "TC: 1/8", 1, "endmill.fcstd", 3.175,
             spindle_speed=18000, horiz_feed=1000, vert_feed=300
         )
-        
+
         tc2 = create_tool_controller(
             self.doc, self.job, "TC: 1/4", 2, "endmill.fcstd", 6.35,
             spindle_speed=18000, horiz_feed=1500, vert_feed=500
         )
-        
+
         self.job.Tools.Group = self.job.Tools.Group + [tc1, tc2]
         self.doc.recompute()
-        
+
         # Create closed rectangle sketch with explicit edges
         sketch = self.doc.addObject("Sketcher::SketchObject", "Sketch")
-        pts = [App.Vector(20, 20, 0), App.Vector(80, 20, 0), 
+        pts = [App.Vector(20, 20, 0), App.Vector(80, 20, 0),
                App.Vector(80, 80, 0), App.Vector(20, 80, 0)]
         for i in range(4):
             sketch.addGeometry(Part.LineSegment(pts[i], pts[(i+1) % 4]))
         self.doc.recompute()
-        
+
         # Create profile operation with explicit edges and proper settings
         # Patch UserInput to avoid PathUtils.findToolController crash with 2+ TCs
         with patch_user_input_for_tc(tc2):
             profile_op = ProfileCreate("Profile", obj=None, parentJob=self.job)
-        
+
         profile_op.Base = [(sketch, ("Edge1", "Edge2", "Edge3", "Edge4"))]
-        
+
         # Clear expressions before setting depth values
         profile_op.setExpression("StartDepth", None)
         profile_op.setExpression("FinalDepth", None)
         profile_op.setExpression("StepDown", None)
-        
+
         # Set depth parameters
         profile_op.StartDepth = 0.0  # Start at stock top
         profile_op.FinalDepth = -5.0  # Cut 5mm deep
         profile_op.StepDown = 2.5     # 2.5mm per pass
         profile_op.ToolController = tc2
-        
+
         if hasattr(self.job, "Proxy") and hasattr(self.job.Proxy, "addOperation"):
             self.job.Proxy.addOperation(profile_op, before=None)
         else:
             self.job.Operations.Group = self.job.Operations.Group + [profile_op]
-        
+
         self.doc.recompute()
-        
+
         # DIAGNOSTIC: Print imperial op depth values
-        print(f"\n[Imperial Profile Op Diagnostics]")
+        print("\n[Imperial Profile Op Diagnostics]")
         print(f"  StartDepth: {profile_op.StartDepth}")
         print(f"  FinalDepth: {profile_op.FinalDepth}")
         print(f"  StepDown: {profile_op.StepDown}")
@@ -802,24 +803,24 @@ class TestImperialUnits(unittest.TestCase):
         # Set output file
         output_file = os.path.join(self.test_dir, "imperial_output.nc")
         self.job.PostProcessorOutputFile = output_file
-        
+
         # Get post-processor instance
         post_processor = PostProcessorFactory.get_post_processor(self.job, self.job.PostProcessor)
         self.assertIsNotNone(post_processor)
-        
+
         # Export G-code
         post_data = post_processor.export()
         with open(output_file, 'w', encoding="utf-8") as f:
             for subpart, gcode in post_data:
                 f.write(gcode)
-        
+
         # Read and verify
         with open(output_file, 'r', encoding="utf-8") as f:
             gcode_content = f.read()
-        
+
         # Check for G20 (imperial)
         self.assertIn("G20", gcode_content, "Missing G20 for imperial units")
-        
+
         # Check that coordinates are in inches (should be small values)
         # 100mm = 3.937in, 5mm = 0.197in
         # Look for decimal inch values
@@ -827,12 +828,12 @@ class TestImperialUnits(unittest.TestCase):
             any(coord in gcode_content for coord in ["X3.", "X0.", "Y3.", "Y0.", "Z-0."]),
             "Coordinates don't appear to be converted to inches"
         )
-        
+
         # Check for proper tool change and spindle commands (uses TC2)
         self.assertIn("M6 T2", gcode_content, "Missing M6 T2 tool change (uses tc2)")
         self.assertNotIn("T2.", gcode_content, "Tool number should be integer")
         self.assertIn("M3 S", gcode_content, "Missing M3 S (spindle on)")
-        
+
         # Check imperial safe Z (should be ~0.3937" for 10mm)
         # With --safe-z=0.5, SAFE_Z is 0.5*25.4=12.7mm, displays as 0.5"
         # Look for safe Z move in header
@@ -840,7 +841,7 @@ class TestImperialUnits(unittest.TestCase):
             any(("G0 Z0.5" in line or "G0 Z0.3937" in line) for line in gcode_content.splitlines()),
             "Imperial safe Z should be ~0.5\" (from --safe-z=0.5) or 0.3937\" (10mm default)"
         )
-        
+
         # Check for feed rate on G1 moves
         g1_lines = [l for l in gcode_content.splitlines() if l.strip().startswith("G1 ")]
         self.assertGreater(len(g1_lines), 0, "No G1 lines found")
@@ -856,13 +857,13 @@ class TestDrillingOperation(unittest.TestCase):
         """Create a test document with job."""
         self.doc = App.newDocument("TestDoc")
         self.test_dir = tempfile.mkdtemp()
-        
+
         try:
             from Path.Main import Job as PathJob
             from Path.Main import Stock as PathStock
         except ImportError:
             self.skipTest("Path.Main modules not available")
-        
+
         # Create job
         placeholder = self.doc.addObject("Part::Box", "Placeholder")
         placeholder.Length = 100
@@ -871,7 +872,7 @@ class TestDrillingOperation(unittest.TestCase):
         # Z ZERO CONVENTION: Stock top at Z=0, model from -height to 0
         placeholder.Placement.Base = App.Vector(0, 0, -10)
         self.doc.recompute()
-        
+
         self.job = PathJob.Create("TestJob", [placeholder])
         extent = App.Vector(100, 100, 10)
         # Stock from (0,0,-10) to (100,100,0) - top at Z=0
@@ -888,7 +889,7 @@ class TestDrillingOperation(unittest.TestCase):
         """Test creating a Drilling operation with parentJob."""
         try:
             from Path.Op.Drilling import Create as DrillingCreate
-            from Path.Tool import Controller as PathToolController
+            from Path.Tool import Controller as PathToolController  # noqa: F401
         except ImportError:
             self.skipTest("Path.Op.Drilling not available")
 
@@ -897,12 +898,12 @@ class TestDrillingOperation(unittest.TestCase):
             self.doc, self.job, "TC: 1/8 EM", 1, "endmill.fcstd", 3.175,
             spindle_speed=18000, horiz_feed=1000, vert_feed=300
         )
-        
+
         tc2 = create_tool_controller(
             self.doc, self.job, "TC: 1/4 EM", 2, "endmill.fcstd", 6.35,
             spindle_speed=18000, horiz_feed=1500, vert_feed=500
         )
-        
+
         self.job.Tools.Group = self.job.Tools.Group + [tc1, tc2]
         self.doc.recompute()
 
@@ -919,39 +920,39 @@ class TestDrillingOperation(unittest.TestCase):
         # Patch UserInput to avoid PathUtils.findToolController crash with 2+ TCs
         with patch_user_input_for_tc(tc2):
             drilling_op = DrillingCreate("TestDrilling", obj=None, parentJob=self.job)
-        
+
         self.assertIsNotNone(drilling_op, "Drilling operation creation failed")
-        
+
         # Set base with explicit edge names (circles are edges in sketch)
         drilling_op.Base = [(sketch, ("Edge1", "Edge2", "Edge3"))]
-        
+
         # Clear expressions before setting depth values
         # Drilling ops have expressions on StartDepth, FinalDepth, and PeckDepth
         drilling_op.setExpression("StartDepth", None)
         drilling_op.setExpression("FinalDepth", None)
         drilling_op.setExpression("PeckDepth", None)
-        
+
         # Set depth parameters
         # Stock top is Z=0, drill down to Z=-8
         drilling_op.StartDepth = 0.0  # Start at stock top
         drilling_op.FinalDepth = -8.0  # Drill 8mm deep (negative = below stock top)
-        
+
         # Enable peck drilling
         drilling_op.PeckEnabled = True
         drilling_op.PeckDepth = 2.0  # 2mm peck depth
-        
+
         drilling_op.ToolController = tc2  # Use the 1/4" endmill
-        
+
         # Add to job explicitly via Proxy
         if hasattr(self.job, "Proxy") and hasattr(self.job.Proxy, "addOperation"):
             self.job.Proxy.addOperation(drilling_op, before=None)
         else:
             self.job.Operations.Group = self.job.Operations.Group + [drilling_op]
-        
+
         self.doc.recompute()
-        
+
         # DIAGNOSTIC: Print depth values after recompute
-        print(f"\n[Drilling Op Diagnostics]")
+        print("\n[Drilling Op Diagnostics]")
         print(f"  ExpressionEngine: {drilling_op.ExpressionEngine}")
         print(f"  StartDepth: {drilling_op.StartDepth}")
         print(f"  FinalDepth: {drilling_op.FinalDepth}")
@@ -965,44 +966,44 @@ class TestDrillingOperation(unittest.TestCase):
             z_moves = [cmd.Parameters.get('Z') for cmd in drilling_op.Path.Commands if 'Z' in cmd.Parameters]
             if z_moves:
                 print(f"  Z values: min={min(z_moves):.3f}, max={max(z_moves):.3f}")
-        
+
         # Verify operation was added
         self.assertIn(drilling_op, self.job.Operations.Group)
-        
+
         # Verify operation has path commands
         self.assertGreater(len(drilling_op.Path.Commands), 0, "Drilling has no path commands")
-        
+
         # Verify depth parameters are correct after recompute
         self.assertAlmostEqual(drilling_op.StartDepth.Value, 0.0, places=2,
                                msg="StartDepth should be 0 (stock top)")
         self.assertAlmostEqual(drilling_op.FinalDepth.Value, -8.0, places=2,
                                msg="FinalDepth should be -8.0 (8mm below stock top)")
-        
+
         # Verify peck drilling is enabled
         self.assertTrue(drilling_op.PeckEnabled, "PeckEnabled should be True")
-        self.assertAlmostEqual(drilling_op.PeckDepth.Value, 2.0, places=2, 
+        self.assertAlmostEqual(drilling_op.PeckDepth.Value, 2.0, places=2,
                                msg="PeckDepth should be 2.0mm")
-        
+
         # CRITICAL: Post-process and verify G-code has no canned cycles
         # Drilling ops emit G81/G82/G83 which GRBL doesn't support
         # Post-processor MUST expand them to G0/G1 moves
         output_file = os.path.join(self.test_dir, "drilling_test.nc")
-        
+
         # Load repo's post-processor directly (not installed version)
         repo_post_path = os.path.join(
             os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
             "post", "freeshapeoko_grbl_post.py"
         )
-        
+
         try:
             # Import the repo's post-processor module directly
             import importlib.util
             spec = importlib.util.spec_from_file_location("freeshapeoko_grbl_post", repo_post_path)
             post_module = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(post_module)
-            
+
             print(f"\n[Post-processor loaded from: {repo_post_path}]")
-            
+
             # Call export function directly
             # Pass TCs + operations (the Job itself has no Path), like the CAM exporter does
             post_objects = list(self.job.Tools.Group) + list(self.job.Operations.Group)
@@ -1011,7 +1012,7 @@ class TestDrillingOperation(unittest.TestCase):
                 output_file,
                 "--precision=4 --safe-z=10 --metric"
             )
-            
+
             # post_data is list of (subpart, gcode) tuples
             if isinstance(post_data, list):
                 with open(output_file, 'w', encoding="utf-8") as f:
@@ -1021,52 +1022,52 @@ class TestDrillingOperation(unittest.TestCase):
                 # Fallback: write directly
                 with open(output_file, 'w', encoding="utf-8") as f:
                     f.write(str(post_data))
-            
+
             # Read posted G-code
             with open(output_file, 'r', encoding="utf-8") as f:
                 gcode_content = f.read()
-            
-            print(f"\n[Drilling G-code Verification]")
+
+            print("\n[Drilling G-code Verification]")
             print(f"  Post loaded from: {repo_post_path}")
             print(f"  Output file: {output_file}")
             print(f"  G-code length: {len(gcode_content)} bytes")
-            
+
             # Assert NO canned cycles (G81/G82/G83) - check actual commands, not comments
             # Strip comments before checking
             import re
             gcode_no_comments = re.sub(r';.*$', '', gcode_content, flags=re.MULTILINE)
             gcode_no_comments = re.sub(r'\([^)]*\)', '', gcode_no_comments)
-            
+
             self.assertNotIn("G81", gcode_no_comments, "Posted G-code contains G81 (should be expanded)")
             self.assertNotIn("G82", gcode_no_comments, "Posted G-code contains G82 (should be expanded)")
             self.assertNotIn("G83", gcode_no_comments, "Posted G-code contains G83 (should be expanded)")
-            
+
             # Assert HAS G1 moves to Z=-8 (or close to it)
             # Find all G1 Z moves with F (feed rate)
             g1_z_pattern = r'G1.*Z([-+]?\d+\.?\d*)'
             g1_z_moves = re.findall(g1_z_pattern, gcode_content)
             g1_z_values = [float(z) for z in g1_z_moves]
-            
+
             # Find G1 moves with F parameter
             g1_with_f = re.findall(r'G1.*F\d+', gcode_content)
-            
+
             print(f"  G1 Z moves found: {len(g1_z_values)}")
             if g1_z_values:
                 print(f"  Z values: min={min(g1_z_values):.3f}, max={max(g1_z_values):.3f}")
             print(f"  G1 moves with F: {len(g1_with_f)}")
-            
+
             # Should have G1 moves to around Z=-8 (drilling depth)
             self.assertGreater(len(g1_z_values), 0, "No G1 Z moves found in drilling G-code")
-            
+
             # Check that at least one G1 move goes to depth (Z=-8 or very close)
             deep_moves = [z for z in g1_z_values if z < -7.5]  # Allow some tolerance
-            self.assertGreater(len(deep_moves), 0, 
-                              f"No G1 moves to drilling depth (expected Z~=-8, found Z min={min(g1_z_values) if g1_z_values else 'none'})")
-            
+            self.assertGreater(len(deep_moves), 0,
+                               f"No G1 moves to drilling depth (expected Z~=-8, found Z min={min(g1_z_values) if g1_z_values else 'none'})")
+
             # CRITICAL: Assert G1 moves have F (feed rate) - GRBL will error without it
-            self.assertGreater(len(g1_with_f), 0, 
-                              "No G1 moves with F parameter - GRBL will error with undefined feed rate")
-            
+            self.assertGreater(len(g1_with_f), 0,
+                               "No G1 moves with F parameter - GRBL will error with undefined feed rate")
+
         except Exception as e:
             print(f"[Drilling G-code Verification] Error: {e}")
             import traceback
@@ -1082,13 +1083,13 @@ class TestVCarveOperation(unittest.TestCase):
         """Create a test document with job."""
         self.doc = App.newDocument("TestDoc")
         self.test_dir = tempfile.mkdtemp()
-        
+
         try:
             from Path.Main import Job as PathJob
             from Path.Main import Stock as PathStock
         except ImportError:
             self.skipTest("Path.Main modules not available")
-        
+
         # Create job
         placeholder = self.doc.addObject("Part::Box", "Placeholder")
         placeholder.Length = 100
@@ -1097,7 +1098,7 @@ class TestVCarveOperation(unittest.TestCase):
         # Z ZERO CONVENTION: Stock top at Z=0, model from -height to 0
         placeholder.Placement.Base = App.Vector(0, 0, -10)
         self.doc.recompute()
-        
+
         self.job = PathJob.Create("TestJob", [placeholder])
         extent = App.Vector(100, 100, 10)
         # Stock from (0,0,-10) to (100,100,0) - top at Z=0
@@ -1114,7 +1115,7 @@ class TestVCarveOperation(unittest.TestCase):
         """Test creating a V-carve operation with parentJob."""
         try:
             from Path.Op.Vcarve import Create as VcarveCreate
-            from Path.Tool import Controller as PathToolController
+            from Path.Tool import Controller as PathToolController  # noqa: F401
         except ImportError:
             self.skipTest("Path.Op.Vcarve not available")
 
@@ -1124,25 +1125,25 @@ class TestVCarveOperation(unittest.TestCase):
             spindle_speed=18000, horiz_feed=1200, vert_feed=400,
             angle=60, tip_diameter=0.1
         )
-        
+
         tc2 = create_tool_controller(
             self.doc, self.job, "TC: 90° V-bit", 2, "v-bit.fcstd", 6.35,
             spindle_speed=18000, horiz_feed=1200, vert_feed=400,
             angle=90, tip_diameter=0.1
         )
-        
+
         self.job.Tools.Group = self.job.Tools.Group + [tc1, tc2]
         self.doc.recompute()
 
         # Create CLOSED sketch for V-carving (rectangle, like probe_vcarve.py)
         # Vcarve needs closed shapes; open edges give "no engraveable element"
         sketch = self.doc.addObject("Sketcher::SketchObject", "VCarveSketch")
-        pts = [App.Vector(20, 20, 0), App.Vector(60, 20, 0), 
+        pts = [App.Vector(20, 20, 0), App.Vector(60, 20, 0),
                App.Vector(60, 50, 0), App.Vector(20, 50, 0)]
         for i in range(4):
             sketch.addGeometry(Part.LineSegment(pts[i], pts[(i+1) % 4]))
         self.doc.recompute()
-        
+
         # Build Part::Feature face from closed sketch (REQUIRED for Vcarve)
         face_obj = self.doc.addObject("Part::Feature", "VCarveFace")
         face_obj.Shape = Part.Face(Part.Wire(sketch.Shape.Edges))
@@ -1152,32 +1153,32 @@ class TestVCarveOperation(unittest.TestCase):
         # Patch UserInput to avoid PathUtils.findToolController crash with 2+ TCs
         with patch_user_input_for_tc(tc2):
             vcarve_op = VcarveCreate("TestVCarve", obj=None, parentJob=self.job)
-        
+
         self.assertIsNotNone(vcarve_op, "V-carve operation creation failed")
-        
+
         # Set base to Part::Feature face (REQUIRED, not sketch edges)
         vcarve_op.Base = [(face_obj, ("Face1",))]
-        
+
         # Clear expressions before setting depth values
         vcarve_op.setExpression("StartDepth", None)
         vcarve_op.setExpression("FinalDepth", None)
-        
+
         # Set depth parameters
         # Stock top is Z=0, max V-carve depth to Z=-3
         vcarve_op.StartDepth = 0.0  # Start at stock top
         vcarve_op.FinalDepth = -3.0  # Max V-carve depth 3mm (negative = below stock top)
         vcarve_op.ToolController = tc2  # Use the 90° V-bit
-        
+
         # Add to job explicitly via Proxy
         if hasattr(self.job, "Proxy") and hasattr(self.job.Proxy, "addOperation"):
             self.job.Proxy.addOperation(vcarve_op, before=None)
         else:
             self.job.Operations.Group = self.job.Operations.Group + [vcarve_op]
-        
+
         self.doc.recompute()
-        
+
         # DIAGNOSTIC: Print depth values after recompute
-        print(f"\n[V-Carve Op Diagnostics]")
+        print("\n[V-Carve Op Diagnostics]")
         print(f"  ExpressionEngine: {vcarve_op.ExpressionEngine}")
         print(f"  StartDepth: {vcarve_op.StartDepth}")
         print(f"  FinalDepth: {vcarve_op.FinalDepth}")
@@ -1201,22 +1202,22 @@ class TestVCarveOperation(unittest.TestCase):
             # Count G1 moves
             g1_count = sum(1 for cmd in vcarve_op.Path.Commands if cmd.Name in ['G1', 'G01'])
             print(f"  G1 moves: {g1_count}")
-        
+
         # Verify operation was added
         self.assertIn(vcarve_op, self.job.Operations.Group)
-        
+
         # Verify operation has path commands
         self.assertGreater(len(vcarve_op.Path.Commands), 0, "V-carve has no path commands")
-        
+
         # Verify operation has G1 moves with negative Z (actual cutting)
         g1_commands = [cmd for cmd in vcarve_op.Path.Commands if cmd.Name in ['G1', 'G01']]
         self.assertGreater(len(g1_commands), 0, "V-carve has no G1 (feed) moves")
-        
+
         # Check for negative Z in G1 moves (cutting below stock top)
         negative_z_moves = [cmd for cmd in g1_commands if 'Z' in cmd.Parameters and cmd.Parameters['Z'] < 0]
-        self.assertGreater(len(negative_z_moves), 0, 
-                          "V-carve has no G1 moves with negative Z (no actual cutting)")
-        
+        self.assertGreater(len(negative_z_moves), 0,
+                           "V-carve has no G1 moves with negative Z (no actual cutting)")
+
         # Verify depth parameters are correct after recompute
         self.assertAlmostEqual(vcarve_op.StartDepth.Value, 0.0, places=2,
                                msg="StartDepth should be 0 (stock top)")
@@ -1429,7 +1430,7 @@ class TestAdvancedOps(unittest.TestCase):
         cam = self.cam
         area = cam.face_feature(self.doc, cam.faces_from_objects([self._square_sketch()]))
         rough, rec = cam.create_adaptive_clearing(self.job, area, cam.find_tool("201"), 6.0,
-                                                   stepdown_mm=2.0, stock_to_leave_mm=0.5)
+                                                  stepdown_mm=2.0, stock_to_leave_mm=0.5)
         self.assertGreater(len(rough.Path.Commands), 10)
         self.assertAlmostEqual(rough.StockToLeave.Value, 0.5, places=3)
         self.assertAlmostEqual(min(p[2] for p in _cut_points(rough)), -6.0, places=2)
@@ -1457,6 +1458,7 @@ class TestAdvancedOps(unittest.TestCase):
         area = cam.face_feature(self.doc, cam.faces_from_objects([self._square_sketch()]))
         vop, _ = cam.create_vcarve(self.job, area, cam.find_tool("301"), 2.0)
         self.assertTrue(cam.operation_is_usable(vop))
+
         class _Nameless:
             Name = None
             Document = None
@@ -1800,7 +1802,6 @@ class TestAdvancedOps(unittest.TestCase):
         self.assertTrue(all(p[2] >= -5.0 for p in centre))
         self.assertIn("G1", _post_gcode(self.job, self.test_dir))
 
-
     def _chamfer_xy(self, op):
         import re as _re
         pts = [(float(m.group(1)), float(m.group(2))) for l in op.Gcode
@@ -1840,9 +1841,7 @@ class TestAdvancedOps(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             cam.create_chamfer(self.job, [], vbit, 1.0)
 
-
     def test_texture_toolpath(self):
-        import math as _m
         import re as _re
         import random
         import simulation as sim
@@ -2129,6 +2128,7 @@ class TestC2DImport(unittest.TestCase):
         self.assertTrue(pts and all(((x - 60) ** 2 + (y - 60) ** 2) ** 0.5 < 10.0 + 1e-3 for x, y in pts))
         opts = [(c.Parameters.get("X"), c.Parameters.get("Y")) for c in outside.Path.Commands
                 if c.Name == "G1" and "X" in c.Parameters and "Y" in c.Parameters]
+
         def dist(x, y):
             return (max(20 - x, 0, x - 120) ** 2 + max(20 - y, 0, y - 100) ** 2) ** 0.5
         self.assertTrue(opts and all(dist(x, y) > 3.0 for x, y in opts))        # 6.35 mm bit: radius 3.175
@@ -2495,7 +2495,6 @@ class TestPostSettings(unittest.TestCase):
         self.assertFalse(re.search(r"^N\d+ ", g2, re.M))
 
     def test_custom_blocks(self):
-        import re
         import post_settings as ps
         self._two_tool_job()
         base = dict(ps.DEFAULTS)
@@ -2622,6 +2621,7 @@ class TestPostSettings(unittest.TestCase):
         plain_cut, _ = cam.create_pocket(self.job, [self._square_sketch(30, 70)], cam.find_tool("201"), 2.0,
                                          name="Band")
         self.doc.recompute()
+
         def a_words(g):
             return [l for l in g.splitlines() if l.startswith("G") and re.search(r"\bA-?\d", l)]
         flat = self._post(dict(ps.DEFAULTS))
@@ -2962,10 +2962,10 @@ def run_tests():
         print("3. Or: python3 tests/test_integration_freecad.py (if FreeCAD in PYTHONPATH)")
         print("="*70 + "\n")
         return 0
-    
+
     loader = unittest.TestLoader()
     suite = unittest.TestSuite()
-    
+
     # Add all test classes
     suite.addTests(loader.loadTestsFromTestCase(TestJobCreation))
     suite.addTests(loader.loadTestsFromTestCase(TestProfileOperation))
@@ -2992,10 +2992,10 @@ def run_tests():
     suite.addTests(loader.loadTestsFromModule(test_post_template))
     import test_collisions
     suite.addTests(loader.loadTestsFromModule(test_collisions))
-    
+
     runner = unittest.TextTestRunner(verbosity=2)
     result = runner.run(suite)
-    
+
     return 0 if result.wasSuccessful() else 1
 
 

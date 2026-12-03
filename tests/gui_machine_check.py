@@ -5,17 +5,25 @@
 Results go to /tmp/fsgui_machine.out. Uses tests/fake_grbl.py only - never a serial port.
 Dialogs are auto-answered (question -> Yes, information/warning -> logged).
 """
-import os, sys, time, traceback
+import os
+import sys
+import time
+import traceback
 LOG = open("/tmp/fsgui_machine.out", "w")
+
+
 def P(*a):
     LOG.write(" ".join(str(x) for x in a) + "\n"); LOG.flush()
+
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 for _m in [k for k in list(sys.modules) if k.split(".")[0] in ("commands", "machine", "freeshapeoko_path")]:
     del sys.modules[_m]          # use this checkout even if the installed workbench loaded already
 try:
-    import FreeCAD as App, FreeCADGui as Gui
-    from PySide import QtGui, QtCore
+    import FreeCAD as App
+    import FreeCADGui as Gui
+    from PySide import QtGui
     app = QtGui.QApplication.instance()
     from PySide import QtWidgets
     Gui.getMainWindow().findChild(QtWidgets.QMdiArea).hide()   # offscreen GL cannot paint
@@ -27,7 +35,7 @@ try:
     _ms._path = "/tmp/fs_machine_check_settings.json"     # never touch the user's saved settings
     if os.path.exists(_ms._path):
         os.remove(_ms._path)
-    import commands  # registers all commands incl. machine_panel
+    import commands  # registers all commands incl. machine_panel  # noqa: F401
     P("command registered:", "FreeShapeoko_MachineControl" in Gui.listCommands())
     import commands.machine_panel as mp
     from machine import grbl
@@ -36,6 +44,7 @@ try:
     fake.motion_time = 0.002
 
     FAILS = []
+
     def CHECK(name, cond):
         P("CHECK", "ok  " if cond else "FAIL", name)
         if not cond:

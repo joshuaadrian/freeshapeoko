@@ -1,6 +1,5 @@
 """Post Settings dialog: sender preset + formatting options, saved to preferences and applied
 to the active Job (Post & Save always uses the saved settings)."""
-import os
 import sys
 
 import FreeCAD as App

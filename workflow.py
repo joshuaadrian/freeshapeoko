@@ -113,7 +113,8 @@ def status(doc, simulated=None):
     done["design"] = bool(shapes) or bool(ops)
     det["design"] = "{} shape(s)".format(len(shapes)) if shapes else "No shapes yet"
     done["toolpaths"] = bool(ops)
-    det["toolpaths"] = ", ".join(o.Label for o in ops[:6]) + (" ..." if len(ops) > 6 else "") if ops else "No toolpaths yet"
+    det["toolpaths"] = (", ".join(o.Label for o in ops[:6]) + (" ..." if len(ops) > 6 else "")
+                        if ops else "No toolpaths yet")
     done["simulate"] = bool(ops) and (simulated or path is not None)
     det["simulate"] = "Previewed" if simulated else ("Not previewed this session" if ops else "Nothing to simulate")
     done["post"] = path is not None

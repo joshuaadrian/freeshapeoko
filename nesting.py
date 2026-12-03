@@ -65,7 +65,8 @@ def pack(parts, width, height, spacing=0.0):
             W, H = w + spacing, h + spacing
             for fx, fy, fw, fh in free:
                 if W <= fw + EPS and H <= fh + EPS:
-                    score = (round(min(fw - W, fh - H), 6), round(max(fw - W, fh - H), 6), round(fy, 6), round(fx, 6), a)
+                    score = (round(min(fw - W, fh - H), 6), round(max(fw - W, fh - H), 6),
+                             round(fy, 6), round(fx, 6), a)
                     if best is None or score < best[0]:
                         best = (score, a, fx, fy, W, H)
         if best is None:
@@ -176,7 +177,8 @@ def rasterise(polys, x0, y0, cell, w, h):
 
 
 def _corr(big_fft, shape, small):
-    """Correlation of the padded occupancy (given by its rfft2) with *small*: C[y, x] = sum big[y+i, x+j] * small[i, j]."""
+    """Correlation of the padded occupancy (given by its rfft2) with *small*:
+    C[y, x] = sum big[y+i, x+j] * small[i, j]."""
     import numpy as np
     sf = np.fft.rfft2(small[::-1, ::-1], s=shape)
     full = np.fft.irfft2(big_fft * sf, s=shape)
@@ -313,5 +315,3 @@ def overlaps(objs, spacing=0.0):
             if max(gx, gy) < spacing - 1e-4:
                 bad.append((a, b))
     return bad
-
-

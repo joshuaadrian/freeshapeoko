@@ -4,7 +4,7 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-import FreeCAD as App  # noqa: E402
+import FreeCAD as App  # noqa: E402,F401
 
 from tests.test_drawing import DrawBase  # noqa: E402
 

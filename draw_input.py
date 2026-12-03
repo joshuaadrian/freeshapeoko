@@ -162,5 +162,3 @@ def params_from_gesture(kind, base, pts, cursor=None):
         if r > 1e-3:
             p["rotation"] = round(math.degrees(math.atan2(dy, dx)), 1)
     return p
-
-

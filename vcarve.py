@@ -22,7 +22,6 @@ SPDX-License-Identifier: LGPL-2.1-or-later
 """
 
 import json
-import math
 import uuid
 
 import FreeCAD as App
@@ -274,7 +273,8 @@ def analyze(faces, vbit, settings, job=None, radii=None, open_wires=None, fmt=No
     flat = bool(faces) and full > limit + 1e-6
     warnings = []
     if cap is not None and cap > reach + 1e-6:
-        warnings.append("Max depth is deeper than this bit's V can reach ({}); it is limited to that.".format(fmt(reach)))
+        warnings.append("Max depth is deeper than this bit's V can reach ({}); it is limited to that.".format(
+            fmt(reach)))
     if flat and cap is None:
         warnings.append("Features wider than {} are too wide for this bit to carve to a point; their centres "
                         "stay uncut at {}. Set a max depth and clear flat areas, or use a larger V-bit."
@@ -526,7 +526,7 @@ def rebuild(job, op, settings, sources=None):
     _delete(doc, stale)      # deleted after the build so the labels can be reused (headless)
     for op in ops:      # keep the user's labels (and avoid "001" suffixes) for ops of the same kind
         for i, (kind, label) in enumerate(old):
-            if kind == type(op.Proxy).__name__:
+            if type(op.Proxy).__name__ == kind:
                 op.Label = label
                 del old[i]
                 break

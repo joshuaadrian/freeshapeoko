@@ -420,7 +420,7 @@ class MachineProfileManager:
     def save_last_stock_dimensions(self, dimensions):
         """
         Save the last used stock dimensions.
-        
+
         Args:
             dimensions: dict with "length", "width", "height" in mm
         """
@@ -430,7 +430,7 @@ class MachineProfileManager:
     def get_last_stock_dimensions(self):
         """
         Get the last used stock dimensions.
-        
+
         Returns:
             dict with "length", "width", "height" in mm, or None
         """

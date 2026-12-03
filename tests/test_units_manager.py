@@ -27,13 +27,13 @@ class TestUnitsConversion(unittest.TestCase):
         """Test inches to millimeters conversion."""
         # 1 inch = 25.4 mm
         self.assertAlmostEqual(inches_to_mm(1.0), 25.4, places=6)
-        
+
         # 3/4 inch (common plywood thickness)
         self.assertAlmostEqual(inches_to_mm(0.75), 19.05, places=2)
-        
+
         # 12 inches = 304.8 mm
         self.assertAlmostEqual(inches_to_mm(12.0), 304.8, places=6)
-        
+
         # Zero
         self.assertEqual(inches_to_mm(0.0), 0.0)
 
@@ -41,20 +41,20 @@ class TestUnitsConversion(unittest.TestCase):
         """Test millimeters to inches conversion."""
         # 25.4 mm = 1 inch
         self.assertAlmostEqual(mm_to_inches(25.4), 1.0, places=6)
-        
+
         # 19.05 mm ≈ 3/4 inch
         self.assertAlmostEqual(mm_to_inches(19.05), 0.75, places=2)
-        
+
         # 304.8 mm = 12 inches
         self.assertAlmostEqual(mm_to_inches(304.8), 12.0, places=6)
-        
+
         # Zero
         self.assertEqual(mm_to_inches(0.0), 0.0)
 
     def test_round_trip_conversion(self):
         """Test that converting back and forth preserves values."""
         test_values_mm = [1.0, 10.0, 100.0, 19.05, 25.4, 304.8]
-        
+
         for mm_value in test_values_mm:
             inches = mm_to_inches(mm_value)
             back_to_mm = inches_to_mm(inches)
@@ -85,7 +85,7 @@ class TestUnitsManager(unittest.TestCase):
         """Test setting units."""
         self.manager.set_units("metric")
         self.assertEqual(self.manager.get_units(), "metric")
-        
+
         self.manager.set_units("imperial")
         self.assertEqual(self.manager.get_units(), "imperial")
 
@@ -97,17 +97,17 @@ class TestUnitsManager(unittest.TestCase):
     def test_mm_to_display_imperial(self):
         """Test mm to display conversion in imperial mode."""
         self.manager.set_units("imperial")
-        
+
         # 25.4 mm = 1 inch
         self.assertAlmostEqual(self.manager.mm_to_display(25.4), 1.0, places=6)
-        
+
         # 304.8 mm = 12 inches
         self.assertAlmostEqual(self.manager.mm_to_display(304.8), 12.0, places=6)
 
     def test_mm_to_display_metric(self):
         """Test mm to display conversion in metric mode."""
         self.manager.set_units("metric")
-        
+
         # In metric mode, display = internal (mm)
         self.assertEqual(self.manager.mm_to_display(25.4), 25.4)
         self.assertEqual(self.manager.mm_to_display(304.8), 304.8)
@@ -115,17 +115,17 @@ class TestUnitsManager(unittest.TestCase):
     def test_display_to_mm_imperial(self):
         """Test display to mm conversion in imperial mode."""
         self.manager.set_units("imperial")
-        
+
         # 1 inch = 25.4 mm
         self.assertAlmostEqual(self.manager.display_to_mm(1.0), 25.4, places=6)
-        
+
         # 12 inches = 304.8 mm
         self.assertAlmostEqual(self.manager.display_to_mm(12.0), 304.8, places=6)
 
     def test_display_to_mm_metric(self):
         """Test display to mm conversion in metric mode."""
         self.manager.set_units("metric")
-        
+
         # In metric mode, internal = display (mm)
         self.assertEqual(self.manager.display_to_mm(25.4), 25.4)
         self.assertEqual(self.manager.display_to_mm(304.8), 304.8)
@@ -134,7 +134,7 @@ class TestUnitsManager(unittest.TestCase):
         """Test unit label retrieval."""
         self.manager.set_units("imperial")
         self.assertEqual(self.manager.get_unit_label(), " in")
-        
+
         self.manager.set_units("metric")
         self.assertEqual(self.manager.get_unit_label(), " mm")
 
@@ -142,7 +142,7 @@ class TestUnitsManager(unittest.TestCase):
         """Test post-processor argument generation."""
         self.manager.set_units("imperial")
         self.assertEqual(self.manager.get_post_processor_arg(), "--imperial")
-        
+
         self.manager.set_units("metric")
         self.assertEqual(self.manager.get_post_processor_arg(), "--metric")
 
@@ -150,7 +150,7 @@ class TestUnitsManager(unittest.TestCase):
         """Test decimal places for each unit system."""
         self.manager.set_units("imperial")
         self.assertEqual(self.manager.get_decimal_places(), 3)
-        
+
         self.manager.set_units("metric")
         self.assertEqual(self.manager.get_decimal_places(), 1)
 
@@ -158,12 +158,12 @@ class TestUnitsManager(unittest.TestCase):
         """Test that preferences are saved and loaded."""
         # Set to metric and save
         self.manager.set_units("metric")
-        
+
         # Create a new manager instance with the same preference file
         manager2 = UnitsManager()
         manager2._preference_file = self.temp_pref.name
         manager2.load_preference()
-        
+
         # Should load the saved metric preference
         self.assertEqual(manager2.get_units(), "metric")
 
@@ -171,12 +171,12 @@ class TestUnitsManager(unittest.TestCase):
         """Test default stock dimensions in imperial mode."""
         self.manager.set_units("imperial")
         dims = self.manager.get_default_stock_dimensions()
-        
+
         # Should return mm values
         self.assertIsInstance(dims["length"], float)
         self.assertIsInstance(dims["width"], float)
         self.assertIsInstance(dims["height"], float)
-        
+
         # 12" x 8" x 0.75" in mm
         self.assertAlmostEqual(dims["length"], 12.0 * 25.4, places=1)
         self.assertAlmostEqual(dims["width"], 8.0 * 25.4, places=1)
@@ -186,7 +186,7 @@ class TestUnitsManager(unittest.TestCase):
         """Test default stock dimensions in metric mode."""
         self.manager.set_units("metric")
         dims = self.manager.get_default_stock_dimensions()
-        
+
         # Should return mm values
         self.assertEqual(dims["length"], 300.0)
         self.assertEqual(dims["width"], 200.0)
@@ -197,13 +197,13 @@ def run_tests():
     """Run all tests."""
     loader = unittest.TestLoader()
     suite = unittest.TestSuite()
-    
+
     suite.addTests(loader.loadTestsFromTestCase(TestUnitsConversion))
     suite.addTests(loader.loadTestsFromTestCase(TestUnitsManager))
-    
+
     runner = unittest.TextTestRunner(verbosity=2)
     result = runner.run(suite)
-    
+
     return result.wasSuccessful()
 
 

@@ -7,13 +7,12 @@ the selected shapes with a live outline. A drag that starts on empty space draws
 right picks the shapes fully inside it (window), right to left the shapes it touches (crossing). While
 dragging, shapes snap to other shapes' endpoints, midpoints and centres and to the stock, and to the grid
 when grid snap is on (the Snap buttons next to Select). The release is one undoable "Move" and the
-toolpaths that use the shapes recompute once. Arrow keys nudge the selection (Shift = 10x). Esc, or choosing another tool, turns
-it off. The logic lives in select_move.py (headless, tested); this file is the Coin / Qt hook-up.
+toolpaths that use the shapes recompute once. Arrow keys nudge the selection (Shift = 10x). Esc, or choosing
+another tool, turns it off. The logic lives in select_move.py (headless, tested); this file is the Coin / Qt hook-up.
 
 SPDX-License-Identifier: LGPL-2.1-or-later
 """
 
-import os
 import sys
 
 import FreeCAD as App

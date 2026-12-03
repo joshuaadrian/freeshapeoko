@@ -8,7 +8,7 @@ They currently show informational messages about upcoming functionality.
 # SPDX-License-Identifier: LGPL-2.1-or-later
 
 import os
-import FreeCAD as App
+import FreeCAD as App  # noqa: F401
 import FreeCADGui as Gui
 from PySide import QtGui
 

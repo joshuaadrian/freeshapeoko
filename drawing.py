@@ -121,7 +121,8 @@ def _rect_segments(p):
     r = min(r, 0.499 * min(w, h))
     if corner == "chamfer":
         segs = [(_line((x + r, y), (x + w - r, y)), 1, 2), (_line((x + w - r, y), (x + w, y + r)), 1, 2),
-                (_line((x + w, y + r), (x + w, y + h - r)), 1, 2), (_line((x + w, y + h - r), (x + w - r, y + h)), 1, 2),
+                (_line((x + w, y + r), (x + w, y + h - r)), 1, 2),
+                (_line((x + w, y + h - r), (x + w - r, y + h)), 1, 2),
                 (_line((x + w - r, y + h), (x + r, y + h)), 1, 2), (_line((x + r, y + h), (x, y + h - r)), 1, 2),
                 (_line((x, y + h - r), (x, y + r)), 1, 2), (_line((x, y + r), (x + r, y)), 1, 2)]
         return segs, ["bottom", "d", "right", "d", "top", "d", "left", "d"], False
@@ -287,14 +288,14 @@ def _constraints_for(kind, p, geos, segs, roles, tangent):
 
 
 def _joint_constraints(segs, closed, tangent):
-    import Sketcher
-    C = Sketcher.Constraint
+    import Sketcher  # noqa: F401  (loads Sketcher's geometry types)
     out = []
     n = len(segs)
     last = n if closed else n - 1
     for i in range(last):
         j = (i + 1) % n
-        (g1, s1, e1), (g2, s2, e2) = segs[i], segs[j]
+        g1, e1 = segs[i][0], segs[i][2]
+        g2, s2 = segs[j][0], segs[j][1]
         a_is_arc = g1.TypeId == "Part::GeomArcOfCircle"
         b_is_arc = g2.TypeId == "Part::GeomArcOfCircle"
         kind = "Tangent" if tangent and (a_is_arc != b_is_arc) else "Coincident"
@@ -313,7 +314,7 @@ def create(doc, kind, p, label=None):
     closed = False
     if segs is not None:
         closed = kind in ("rect", "polygon", "star") or (kind == "polyline" and len(segs) >= 3 and
-                                                          bool(p.get("closed", False)))
+                                                         bool(p.get("closed", False)))
         joints = _joint_constraints(segs, closed, tangent)
     plain = [Sketcher.Constraint("Coincident", i, e, j, s) for _k, i, e, j, s in joints]
     full = [Sketcher.Constraint(k, i, e, j, s) for k, i, e, j, s in joints]
@@ -507,7 +508,7 @@ def offset(doc, obj, dist, inside=False, sharp=False, keep_original_visible=True
     edges = obj.Shape.Edges
     if len(edges) == 1 and edges[0].Curve.TypeId == "Part::GeomLine":
         _need(not inside, "A single line has no inside")
-        import Part
+        import Part  # noqa: F401
         feat = doc.addObject("Part::Feature", "Offset")
         feat.Shape = _slot_outline(doc, edges[0], dist, sharp)
         feat.Label = "Outline around %s" % obj.Label

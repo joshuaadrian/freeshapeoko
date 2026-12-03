@@ -36,21 +36,21 @@ try:
     exec(compile(code, "InitGui.py", "exec"), globals_dict)
     print("✓ InitGui.py exec'd successfully!")
     print(f"✓ FreeShapeokoWorkbench class defined: {'FreeShapeokoWorkbench' in globals_dict}")
-    
+
     # Try to instantiate the workbench
     if 'FreeShapeokoWorkbench' in globals_dict:
         wb_class = globals_dict['FreeShapeokoWorkbench']
         print(f"✓ Workbench class name: {wb_class.__name__}")
-        
+
         # Try to create an instance
         try:
             wb = wb_class()
-            print(f"✓ Workbench instance created")
+            print("✓ Workbench instance created")
             print(f"✓ Workbench has Icon: {hasattr(wb, 'Icon') or hasattr(wb.__class__, 'Icon')}")
             print(f"✓ Icon path: {wb.__class__.Icon if hasattr(wb.__class__, 'Icon') else 'Not set'}")
         except Exception as e:
             print(f"✗ Error creating workbench instance: {e}")
-    
+
 except NameError as e:
     if "__file__" in str(e):
         print(f"✗ FAILURE: InitGui.py still uses __file__: {e}")

@@ -253,7 +253,6 @@ class TestGCodeOutput(unittest.TestCase):
         # Check for safety moves
         self.assertTrue("G0 Z" in gcode)  # Safe Z moves
 
-
     def test_dressup_base_is_not_posted_twice(self):
         """A dressup in the job list shadows its base so the cut is posted once."""
         from post import freeshapeoko_grbl_post
