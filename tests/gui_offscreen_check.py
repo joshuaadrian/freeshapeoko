@@ -1,6 +1,6 @@
 """GUI-mode smoke check (run by hand, not part of run_tests).
 
-  FS_CASE=new|old|vcarve|vcarvewiz|wizards|templates|relief|draw|dock|c2d|sim|update|cc2 [FS_ROOT=checkout] QT_QPA_PLATFORM=offscreen \\
+  FS_CASE=new|old|vcarve|vcarvewiz|wizards|templates|layers|relief|draw|dock|c2d|sim|update|cc2 [FS_ROOT=checkout] QT_QPA_PLATFORM=offscreen \\
     /Applications/FreeCAD.app/Contents/MacOS/FreeCAD tests/gui_offscreen_check.py
 
 Results go to $FS_LOG (default /tmp/fsgui5.out) (offscreen GL cannot paint, so repaint/updateGui are stubbed).
@@ -296,6 +296,70 @@ try:
         P("VCW exceptions:", exceptions or "none")
         _dressup_ok(job, "VCW")
         P("VCWOK")
+    elif which == "layers":
+        import Part
+        import commands
+        import guides
+        import layers
+        import select_move
+        import commands.layers_panel as lp
+        from PySide import QtGui
+        from commands.new_project import NewProjectCommand
+        assert "FreeShapeoko_Layers" in commands.get_menu_commands()
+        res = lp.LayersCommand().GetResources()
+        assert os.path.exists(res["Pixmap"]) and not QtGui.QIcon(res["Pixmap"]).isNull()
+        doc = App.newDocument("LayT"); App.setActiveDocument("LayT")
+        job = NewProjectCommand()._create_job_with_stock(doc, {"length": 200, "width": 120, "height": 19})
+        shapes = []
+        for i in range(3):
+            f = doc.addObject("Part::Feature", "S%d" % i)
+            pts = [App.Vector(10 + 40 * i + x, 10 + y, 0) for x, y in ((0, 0), (20, 0), (20, 20), (0, 20), (0, 0))]
+            f.Shape = Part.Face(Part.makePolygon(pts))
+            shapes.append(f)
+        doc.recompute()
+        picked = []
+        d = lp.LayersDialog(doc, selection=lambda: list(picked))
+        assert d.table.rowCount() == 0 and "3 shape(s) on no layer" in d.loose.text(), d.loose.text()
+        cut = d.new_layer("Cut")
+        picked[:] = shapes[:2]
+        assert d.move_selection() == 2
+        eng = d.new_layer("Engrave")
+        picked[:] = shapes[2:]
+        assert d.move_selection() == 1
+        assert d.table.rowCount() == 2 and d.table.item(0, 4).text() == "2" and "0 shape(s)" in d.loose.text()
+        d.pick_color(eng, (1.0, 0.0, 0.0))
+        lc = shapes[2].ViewObject.LineColor
+        assert abs(lc[0] - 1.0) < 1e-6 and lc[1] < 1e-6, lc
+        d.table.cellWidget(1, 2).setChecked(False)                 # hide Engrave
+        assert not shapes[2].Visibility and not eng.LayerVisible
+        d.table.cellWidget(0, 3).setChecked(True)                  # lock Cut
+        assert cut.LayerLocked and shapes[0].ViewObject.Selectable is False
+        assert select_move.design_objects(doc, job) == []
+        d.table.cellWidget(1, 2).setChecked(True)
+        assert [o.Name for o in select_move.design_objects(doc, job)] == ["S2"]
+        d.table.item(1, 0).setText("Engrave text")
+        assert eng.Label == "Engrave text"
+        d.gpos.setValue(d.um.mm_to_display(50.0))
+        g = d.add_guide("x")
+        d.gpos.setValue(d.um.mm_to_display(30.0))
+        d.add_guide("y")
+        gl = guides.guides(doc)                                     # positions go through the display units
+        assert d.glist.count() == 2 and [a for a, _v in gl] == ["x", "y"], gl
+        assert abs(gl[0][1] - 50.0) < 0.03 and abs(gl[1][1] - 30.0) < 0.03, gl
+        assert g.ViewObject.Selectable is False and g.ViewObject.DrawStyle == "Dashed"
+        d.glist.setCurrentRow(0)
+        d.gpos.setValue(d.um.mm_to_display(60.0))
+        d.move_guide()
+        assert abs(guides.guides(doc)[0][1] - 60.0) < 0.03, guides.guides(doc)
+        d.remove_guide()
+        assert d.glist.count() == 1
+        d.table.selectRow(0)
+        d.delete_layer()
+        assert [l.Label for l in layers.layers(doc)] == ["Engrave text"] and shapes[0].ViewObject.Selectable
+        P("LAYERS", layers.summary(doc), guides.guides(doc))
+        exceptions = [l for l in open(LOGPATH) if "Traceback" in l]
+        assert not exceptions, exceptions
+        P("LAYOK")
     elif which == "templates":
         import tempfile
         import Part

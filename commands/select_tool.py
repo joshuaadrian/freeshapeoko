@@ -209,11 +209,13 @@ class SelectTool:
 
     # -- controller callbacks ----------------------------------------------------------------
     def _make_snapper(self, moving, others):
+        import guides
         cfg = snapping.settings()
-        if not cfg["grid"] and not cfg["objects"]:
+        lines = guides.guides(self.doc)
+        if not cfg["grid"] and not cfg["objects"] and not lines:
             return None
         return snapping.Snapper(moving, others, cam_ops.find_job(self.doc), grid=cfg["grid"],
-                                grid_mm=cfg["grid_mm"], objects=cfg["objects"])
+                                grid_mm=cfg["grid_mm"], objects=cfg["objects"], guides=lines)
 
     def _objects(self):
         return select_move.design_objects(self.doc, cam_ops.find_job(self.doc))

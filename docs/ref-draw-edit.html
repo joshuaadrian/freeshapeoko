@@ -74,6 +74,16 @@
 <li>Toolpaths made from the parts move and turn with them. The whole nest is one undo step.</li>
 </ul>
 <figure><img src="assets/screens/dialog-nest.png" alt="Nest Parts" style="max-width:364px"><figcaption>Nest Parts</figcaption></figure>
+<h2>Layers and guides</h2>
+<p><strong>Layers &amp; Guides</strong> (FreeShapeoko menu) organises a design like Carbide Create's layers. <em>New layer</em> adds a colour-coded layer; select shapes and press <em>Move selection here</em> to put them on it (a shape is on one layer at a time). Per layer:</p>
+<ul>
+<li><strong>Colour</strong>: the shapes' lines take the layer's colour, so cut, pocket and V-carve shapes are easy to tell apart.</li>
+<li><strong>Show</strong>: untick to hide the layer's shapes. Hidden shapes are not picked by the Select tool.</li>
+<li><strong>Lock</strong>: the shapes stay visible but can't be selected or moved, so a finished part of the design stays put.</li>
+</ul>
+<p>Double-click a layer's name to rename it. <em>Delete layer</em> keeps its shapes (shown and unlocked); <em>Take selection off layers</em> moves shapes back to no layer.</p>
+<p><strong>Guides</strong> are dashed construction lines across the stock: type a position and press <em>Add vertical (X)</em> or <em>Add horizontal (Y)</em>. When you drag shapes with the Select tool, their edges and centre lines snap to a guide; clicks with the Draw tools within a few pixels of a guide land on it. Pick a guide in the list to move or remove it. Guides are never selected, cut or exported.</p>
+<div class="tablewrap"><figure><img src="assets/screens/dialog-layers.png" alt="Layers &amp; Guides" style="max-width:640px"><figcaption>Layers &amp; Guides: two layers (one locked) and two guide lines</figcaption></figure></div>
 </main>
 </div>
 <footer>
