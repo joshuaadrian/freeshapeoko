@@ -33,6 +33,7 @@ try:
     import commands.post_gcode
     import commands.simulate
     import commands.rotary_setup
+    import commands.two_sided_tools
     import commands.workflow_panel
     import commands.share_settings
     import commands.tool_wear_dialog
@@ -122,6 +123,8 @@ def get_toolbar_commands():
         "FreeShapeoko_3DFinishWizard",
         "Separator",
         "FreeShapeoko_RotarySetup",
+        "FreeShapeoko_TwoSided",
+        "FreeShapeoko_FlipSide",
         "FreeShapeoko_Simulate",
         "FreeShapeoko_PostGcode",
         "FreeShapeoko_PostSettings",
@@ -165,6 +168,8 @@ def get_menu_commands():
         "FreeShapeoko_3DFinishWizard",
         "Separator",
         "FreeShapeoko_RotarySetup",
+        "FreeShapeoko_TwoSided",
+        "FreeShapeoko_FlipSide",
         "FreeShapeoko_Simulate",
         "FreeShapeoko_PostGcode",
         "FreeShapeoko_PostSettings",
