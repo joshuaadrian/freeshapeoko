@@ -181,6 +181,55 @@ def run(P, LOGPATH):
     doc.recompute()
     P("CC2 nest OK")
 
+    # ---- Export to Carbide Motion (real post, fake opener: nothing is launched)
+    _cmd_icon_ok("FreeShapeoko_ExportCarbideMotion", P)
+    import commands.export_carbide_motion as ecm
+    import carbide_motion
+    cmp = App.ParamGet(carbide_motion.PARAM_PATH)
+    saved_folder = cmp.GetString("LastFolder", "")
+    calls, asked = [], []
+
+    class _R:
+        returncode, stdout, stderr = 0, "", ""
+
+    def fake_run(args, **kw):
+        calls.append(list(args))
+        return _R()
+
+    def fake_question(*a, **k):
+        asked.append(a[2] if len(a) > 2 else "")
+        return QtGui.QMessageBox.Yes
+    orig_q = QtGui.QMessageBox.question
+    QtGui.QMessageBox.question = staticmethod(fake_question)
+    try:
+        cmd = ecm.ExportCarbideMotionCommand()
+        import commands as _cmds
+        assert "FreeShapeoko_ExportCarbideMotion" in _cmds.get_toolbar_commands()
+        tmpd2 = tempfile.mkdtemp(prefix="fs_cm_gui_")
+        res = cmd.run(job, os.path.join(tmpd2, "usb", "for_cm"), runner=fake_run, platform="darwin",
+                      exists=lambda p: True)
+        P("CC2 carbide motion:", res and res["message"], calls)
+        assert res and res["path"].endswith(".nc") and res["opened"], res
+        assert calls == [["open", "-a", "Carbide Motion", res["path"]]], calls
+        assert any("Open it in Carbide Motion" in q for q in asked), asked
+        txt = open(res["path"], encoding="utf-8").read()
+        assert txt.startswith("(FreeShapeoko export for Carbide Motion)") and "(Toolpath: BigPocket)" in txt
+        assert "M6 T" in txt and "(TOOL/MILL," in txt and "(stockMin:" in txt
+        assert carbide_motion.last_folder() == os.path.join(tmpd2, "usb")
+        calls.clear()
+        asked.clear()
+        res2 = cmd.run(job, os.path.join(tmpd2, "plain.nc"), runner=fake_run, platform="darwin",
+                       exists=lambda p: False)
+        assert res2 and not res2["opened"] and calls == [] and not any("Open it" in q for q in asked), (res2, asked)
+        assert "isn't on this computer" in res2["message"]
+    finally:
+        QtGui.QMessageBox.question = orig_q
+        if saved_folder:
+            cmp.SetString("LastFolder", saved_folder)
+        else:
+            cmp.RemString("LastFolder")
+    P("CC2 carbide motion OK")
+
     aw.WizardDialog.exec_ = orig_exec
     exceptions = [l for l in open(LOGPATH) if "Traceback" in l]
     assert not exceptions, exceptions

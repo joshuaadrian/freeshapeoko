@@ -37,6 +37,7 @@ try:
     import commands.dogbone_tool
     import commands.setup_sheet_tool
     import commands.nest_tool
+    import commands.export_carbide_motion
     import commands.workflow_panel
     import commands.share_settings
     import commands.tool_wear_dialog
@@ -132,6 +133,7 @@ def get_toolbar_commands():
         "FreeShapeoko_FlipSide",
         "FreeShapeoko_Simulate",
         "FreeShapeoko_PostGcode",
+        "FreeShapeoko_ExportCarbideMotion",
         "FreeShapeoko_SetupSheet",
         "FreeShapeoko_PostSettings",
         "Separator",
@@ -179,6 +181,7 @@ def get_menu_commands():
         "FreeShapeoko_FlipSide",
         "FreeShapeoko_Simulate",
         "FreeShapeoko_PostGcode",
+        "FreeShapeoko_ExportCarbideMotion",
         "FreeShapeoko_SetupSheet",
         "FreeShapeoko_PostSettings",
         "FreeShapeoko_TiledPost",
