@@ -89,6 +89,40 @@ class TestTextureToolpaths(DrawBase):
         labels = [tp.label for tp in sim.from_job(self.job, corner=None, load=None).toolpaths]
         self.assertIn(op.Label, labels)
 
+    def test_texture_on_rectangle_has_no_profile_error_and_cuts_inside(self):
+        """Texture must not build (or re-run) a Profile on open edges, and scoops stay in the rect."""
+        logged = []
+        orig_err, orig_wrn = App.Console.PrintError, App.Console.PrintWarning
+
+        def hook(orig):
+            def wrapped(msg):
+                logged.append(str(msg))
+                return orig(msg)
+            return wrapped
+
+        App.Console.PrintError = hook(orig_err)
+        App.Console.PrintWarning = hook(orig_wrn)
+        try:
+            op, n = self.cam.create_texture(self.job, [self.rect], self.cam.find_tool("101"),
+                                            depth_mm=1.0, spacing_mm=4.0, stroke_mm=10.0,
+                                            randomness=0.0, seed=1, name="TexQuiet")
+        finally:
+            App.Console.PrintError = orig_err
+            App.Console.PrintWarning = orig_wrn
+        err = [l for l in logged if "ERROR" in l or "open edge" in l.lower() or "enumeration" in l]
+        self.assertEqual(err, [], logged)
+        self.assertGreater(n, 3)
+        mv = _moves(op)
+        r = 3.175 / 2
+        # TestTextureToolpaths.setUp draws a 40 x 30 mm rect at (30, 20)
+        self.assertTrue(mv, "expected feed moves")
+        self.assertTrue(all(30 + r - 0.05 <= x <= 70 - r + 0.05 and 20 + r - 0.05 <= y <= 50 - r + 0.05
+                            for x, y, _z in mv), (min(x for x, y, z in mv), max(x for x, y, z in mv)))
+        zmin = min(z for _x, _y, z in mv)
+        self.assertAlmostEqual(zmin, self.top - 1.0, places=3)
+        typ = type(op.Proxy).__name__ if getattr(op, "Proxy", None) else ""
+        self.assertEqual(typ, "ObjectCustom", typ)
+
     def test_bad_pattern(self):
         with self.assertRaises(ValueError):
             self.cam.create_texture(self.job, [self.rect], self.cam.find_tool("101"), pattern="plaid")

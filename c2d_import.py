@@ -158,9 +158,14 @@ def _make_ops(job, tp, by_id, warnings):
         warnings.append("{}: its shapes were not found in the file".format(name))
         return []
     closed = [f for f, v in hits if v["closed"]]
-    if len(closed) < len(hits):
-        warnings.append("{}: {} open shape(s) skipped".format(name, len(hits) - len(closed)))
-    if not closed:
+    opens = [f for f, v in hits if not v["closed"]]
+    # On-the-line contours can follow an open path; Inside/Outside and other kinds need a closed shape
+    use_open = bool(opens) and kind == "contour" and info["side"] == "On"
+    skipped = opens if not use_open else []
+    if skipped:
+        warnings.append("{}: {} open shape(s) skipped".format(name, len(skipped)))
+    sources = closed + (opens if use_open else [])
+    if not sources:
         return []
     tool, note = pick_tool(info, kind)
     if tool is None:
@@ -175,12 +180,12 @@ def _make_ops(job, tp, by_id, warnings):
     feeds = {"feed": info["feed"] or None, "plunge": info["plunge"] or None}
     try:
         if kind == "contour":
-            op, _ = cam_ops.create_profile(job, closed, tool, depth, side=info["side"],
+            op, _ = cam_ops.create_profile(job, sources, tool, depth, side=info["side"],
                                            stepdown_mm=info["stepdown"] or None, name=_safe(name),
                                            feed=feeds["feed"], plunge=feeds["plunge"],
                                            start_depth_mm=info["start_depth"])
             if info["tabs"] and kind == "contour":
-                return [_add_tabs(job, op, info, closed, by_id, name, warnings)]
+                return [_add_tabs(job, op, info, closed or sources, by_id, name, warnings)]
             return [op]
         if kind == "pocket":
             pct = 100.0 * info["stepover"] / tool["geometry"]["diameter"] if info["stepover"] else None

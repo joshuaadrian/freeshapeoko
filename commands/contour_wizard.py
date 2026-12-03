@@ -96,161 +96,50 @@ class ContourWizardCommand:
             settings: dict with tool, side, depth, stepdown, feeds, tabs
         """
         try:
-            doc = App.ActiveDocument
+            import cam_ops
 
-            # Import Path modules
-            try:
-                # FreeCAD 1.x
-                from Path.Main import Job as PathJob
-                from Path.Op import Profile as PathProfile
-                from Path.Tool import ToolBit
-            except (ImportError, AttributeError):
-                # FreeCAD 0.21
-                import PathScripts.PathJob as PathJob  # noqa: F401
-                import PathScripts.PathProfile as PathProfile
-                from Path import Tool as ToolBit  # noqa: F401
-
-            # Get selected objects
             selection = Gui.Selection.getSelection()
+            if not selection:
+                raise RuntimeError("Select a shape to contour")
+            tool = settings.get("tool")
+            if not tool:
+                raise RuntimeError("Choose a tool")
 
-            # For sketches, must specify explicit edges - empty tuple profiles model, not sketch
-            base_objects = []
-            for obj in selection:
-                if obj.isDerivedFrom("Sketcher::SketchObject"):
-                    # Get all edges from the sketch
-                    # Edge names are "Edge1", "Edge2", etc.
-                    edge_names = tuple(f"Edge{i+1}" for i in range(len(obj.Geometry)))
-                    base_objects.append((obj, edge_names))
-                elif obj.isDerivedFrom("Part::Feature"):
-                    # For Part objects, use the object itself
-                    base_objects.append((obj, tuple()))
-                else:
-                    base_objects.append((obj, tuple()))
+            side = {"outside": "Outside", "inside": "Inside", "on": "On"}.get(
+                settings["side"], "Outside")
+            profile_op, _rec = cam_ops.create_profile(
+                job, selection, tool, settings["depth_mm"], side=side,
+                stepdown_mm=settings["stepdown_mm"] or None,
+                feed=settings.get("feed_rate_mm_min"),
+                plunge=settings.get("plunge_rate_mm_min"),
+                offset_mm=settings.get("offset_mm") or 0.0,
+                name="Profile",
+            )
 
-            # Get/create tool controller BEFORE creating operation
-            # PathUtils.findToolController crashes with 2+ TCs in headless mode
-            tc = None
-            if settings.get("tool_number"):
-                tc = self._get_or_create_tool_controller(
-                    job, settings["tool_number"], settings.get("tool_data")
-                )
-
-            # Workaround for PathUtils.findToolController bug in FreeCAD 1.1.3/1.1.4:
-            # With 2+ TCs, headless Profile.Create crashes because PathUtils tries to
-            # pop a chooser dialog. Temporarily patch UserInput to return our TC.
-            original_user_input = None
-            try:
-                from PathScripts import PathUtils
-                if hasattr(PathUtils, "UserInput"):
-                    original_user_input = PathUtils.UserInput
-
-                    # Create a mock UserInput that returns our TC
-                    class MockUserInput:
-                        @staticmethod
-                        def selectedToolController():
-                            return tc if tc else (job.Tools.Group[0] if job.Tools.Group else None)
-
-                    PathUtils.UserInput = MockUserInput
-            except (ImportError, AttributeError) as e:
-                App.Console.PrintWarning(f"Could not patch UserInput: {e}\n")
-
-            try:
-                # Create the profile operation with parentJob
-                # FreeCAD 1.1 signature: Create(name, obj=None, parentJob=None)
-                profile_op = PathProfile.Create("Profile", obj=None, parentJob=job)
-            finally:
-                # Restore original UserInput
-                if original_user_input is not None:
-                    try:
-                        PathUtils.UserInput = original_user_input
-                    except Exception:
-                        pass
-
-            if not profile_op:
-                raise RuntimeError("Profile.Create returned None")
-
-            # Set Base after creation
-            profile_op.Base = base_objects
-
-            # Configure side (inside/outside/on-line)
-            side_mapping = {
-                "outside": "Outside",
-                "inside": "Inside",
-                "on": "On",
-            }
-            profile_op.Side = side_mapping.get(settings["side"], "Outside")
-
-            # Clear expressions before setting depth values
-            # New operations carry expressions (StartDepth=OpStartDepth, etc.) that override manual values
-            profile_op.setExpression("StartDepth", None)
-            profile_op.setExpression("FinalDepth", None)
-            profile_op.setExpression("StepDown", None)
-
-            # Set depth (now that expressions are cleared)
-            profile_op.StartDepth = 0.0  # Stock top at Z=0
-            profile_op.FinalDepth = -abs(settings["depth_mm"])  # Negative = below stock top
-
-            # Set stepdown
-            if settings["stepdown_mm"] > 0:
-                profile_op.StepDown = settings["stepdown_mm"]
-
-            # Extra offset from the line on the chosen side (negative = toward the line)
-            profile_op.OffsetExtra = float(settings.get("offset_mm", 0.0))
-
-            # Set feeds and speeds
-            if "feed_rate_mm_min" in settings and settings["feed_rate_mm_min"] > 0:
-                if tc: tc.HorizFeed = settings["feed_rate_mm_min"]
-            if "plunge_rate_mm_min" in settings and settings["plunge_rate_mm_min"] > 0:
-                if tc: tc.VertFeed = settings["plunge_rate_mm_min"]
-
-            # Explicitly set tool controller (already obtained before Create)
-            if tc:
-                profile_op.ToolController = tc
-
-            # Add holding tabs if requested
             if settings.get("add_tabs", False):
-                profile_op.UseStartPoint = True
-                # Note: Tab creation requires more complex UI - placeholder for now
-                App.Console.PrintMessage("Holding tabs: Create manually with Path → Dressup → Tag\n")
+                App.Console.PrintMessage(
+                    "Holding tabs: Create manually with Path \u2192 Dressup \u2192 Tag\n")
 
-            # Add operation to job explicitly
-            # Path/Op/Base.py only adds to job under certain conditions
-            # Must call job.Proxy.addOperation(op) explicitly
-            if hasattr(job, "Proxy") and hasattr(job.Proxy, "addOperation"):
-                job.Proxy.addOperation(profile_op, before=None)
-            else:
-                # Fallback: add to Operations group directly
-                if hasattr(job, "Operations"):
-                    job.Operations.Group = job.Operations.Group + [profile_op]
-
-            # Recompute to generate toolpath
-            doc.recompute()
-            try:
-                from commands.op_view import repair_document
-                repair_document(doc)
-            except Exception as _e:
-                App.Console.PrintLog(f"view provider repair failed: {_e}\n")
-
-            # DIAGNOSTIC: Print depth values after recompute
-            App.Console.PrintLog(f"Profile op '{profile_op.Label}' after recompute:\n")
-            App.Console.PrintLog(f"  StartDepth: {profile_op.StartDepth}\n")
-            App.Console.PrintLog(f"  FinalDepth: {profile_op.FinalDepth}\n")
-            App.Console.PrintLog(f"  StepDown: {profile_op.StepDown}\n")
-            n_cmds = len(profile_op.Path.Commands) if hasattr(profile_op, 'Path') else 'No Path'
-            App.Console.PrintLog(f"  Path commands: {n_cmds}\n")
-
-            # Verify operation generated path
             if hasattr(profile_op, "Path") and len(profile_op.Path.Commands) == 0:
                 App.Console.PrintWarning(
-                    f"Profile operation '{profile_op.Label}' has no path commands. "
-                    "Check geometry selection.\n"
+                    "Profile operation '{}' has no path commands. "
+                    "Check geometry selection.\n".format(profile_op.Label)
                 )
 
             Gui.Selection.clearSelection()
             Gui.Selection.addSelection(profile_op)
 
-            App.Console.PrintMessage(f"Created profile operation: {profile_op.Label}\n")
-            App.Console.PrintMessage(f"Side: {profile_op.Side}, Depth: {profile_op.FinalDepth.Value}mm\n")
+            if "UseComp" in getattr(profile_op, "PropertiesList", []) and not profile_op.UseComp:
+                side_text = "On Line"
+            elif "Side" in getattr(profile_op, "PropertiesList", []):
+                side_text = profile_op.Side
+            elif side == "On":
+                side_text = "On Line"
+            else:
+                side_text = side
+            depth = profile_op.FinalDepth.Value if "FinalDepth" in profile_op.PropertiesList else settings["depth_mm"]
+            App.Console.PrintMessage("Created profile operation: {}\n".format(profile_op.Label))
+            App.Console.PrintMessage("Side: {}, Depth: {}mm\n".format(side_text, depth))
 
         except Exception as e:
             App.Console.PrintError(f"Error creating profile operation: {str(e)}\n")
@@ -537,6 +426,7 @@ class ContourWizardDialog(QtGui.QDialog):
         tool = self.tool_combo.currentData()
 
         settings = {
+            "tool": tool,
             "tool_number": self.tool_combo.currentIndex() + 1,
             "tool_data": {
                 "name": tool.get("name", "Tool"),

@@ -1361,9 +1361,11 @@ class TestContourOffset(unittest.TestCase):
 
     def test_wizard_sets_offset_extra(self):
         import re
-        src = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                                "commands", "contour_wizard.py"), encoding="utf-8").read()
-        self.assertIn('profile_op.OffsetExtra = float(settings.get("offset_mm", 0.0))', src)
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        src = open(os.path.join(root, "commands", "contour_wizard.py"), encoding="utf-8").read()
+        cam = open(os.path.join(root, "cam_ops.py"), encoding="utf-8").read()
+        self.assertIn('offset_mm=settings.get("offset_mm") or 0.0', src)
+        self.assertIn("op.OffsetExtra = float(offset_mm or 0.0)", cam)
         self.assertIsNotNone(re.search(r'"offset_mm": self\.units_manager\.display_to_mm\(self\.offset_spin\.value\(\)\)', src))
 
 

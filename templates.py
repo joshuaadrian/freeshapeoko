@@ -252,11 +252,16 @@ def _apply_generic(job, op, objs):
     new = cam_ops.new_op(mod.Create, re.sub(r"\d+$", "", op["label"]) or "Op", job, tc) if tc else \
         mod.Create(op["label"], obj=None, parentJob=job)
     for p, v in op["props"].items():
-        if p in new.PropertiesList:
-            try:
-                setattr(new, p, v)
-            except Exception:
-                pass
+        if p not in new.PropertiesList:
+            continue
+        try:
+            # FreeCAD 1.1 Profile.Side is only Inside/Outside; 'On' is UseComp=False
+            if p == "Side" and isinstance(v, str) and v.strip().lower() in ("on", "on line"):
+                cam_ops.apply_profile_side(new, "On")
+                continue
+            setattr(new, p, v)
+        except Exception:
+            pass
     exprs = dict(op.get("expressions", []))
     for p in new.PropertiesList:
         if p in op["props"] and p not in exprs and new.ExpressionEngine and \
