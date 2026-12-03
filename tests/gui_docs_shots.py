@@ -262,6 +262,7 @@ def _rest():
         ("FreeShapeoko_TiledPost", "dialog-tiled-post", ()),
         ("FreeShapeoko_ManageProfiles", "dialog-machine-profiles", ()),
         ("FreeShapeoko_ShareSettings", "dialog-share", ()),
+        ("FreeShapeoko_Materials", "dialog-materials", ()),
         ("FreeShapeoko_ToolWear", "dialog-tool-wear", ()),
         ("FreeShapeoko_ImportC2D", "dialog-import-c2d", ()),
         ("FreeShapeoko_ImportArtwork", "dialog-import-artwork", ()),

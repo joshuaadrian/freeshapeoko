@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>FreeShapeoko Materials &amp; Feeds</title>
+  <g stroke="#2b3642" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round">
+    <rect x="6" y="36" width="52" height="20" rx="3" fill="#deb887" />
+    <rect x="10" y="20" width="44" height="16" rx="3" fill="#dde2f8" />
+    <rect x="14" y="6" width="36" height="14" rx="3" fill="#4a5cc8" />
+    <path d="M14 46 Q24 41 34 46 T54 46" fill="none" stroke-width="2.5" />
+  </g>
+</svg>
