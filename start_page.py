@@ -2,7 +2,7 @@
 FreeShapeoko Start Page
 
 Custom start page shown when FreeShapeoko workbench is active.
-Displays Shapeoko-relevant project types and recent files.
+Displays New Shapeoko Project, Open File, and recent files.
 
 SPDX-License-Identifier: LGPL-2.1-or-later
 """
@@ -51,50 +51,31 @@ class StartPageWidget(QtGui.QWidget):
         content_layout = QtGui.QVBoxLayout()
         content_layout.setSpacing(25)
 
-        # New Project section
-        new_section = QtGui.QLabel("<h2>Start a New Project</h2>")
+        # Primary actions: new project (type is chosen in the dialog) and open file
+        new_section = QtGui.QLabel("<h2>Get Started</h2>")
         new_section.setStyleSheet("QLabel { color: #333; }")
         content_layout.addWidget(new_section)
 
-        # Project type cards in a grid
         cards_layout = QtGui.QGridLayout()
         cards_layout.setSpacing(15)
 
-        # 2D Carving Project card
-        card_2d = self.create_project_card(
-            "2D Carving Project",
-            "Create or import 2D artwork for profile cuts and pockets",
+        card_new = self.create_project_card(
+            "New Shapeoko Project",
+            "Create a 2D, 3D or V-carve project — you'll choose the type, machine and stock next",
             "#5cb85c",
-            "2d_carving"
+            self.create_project,
+            "FreeShapeokoStartNewProject",
         )
-        cards_layout.addWidget(card_2d, 0, 0)
+        cards_layout.addWidget(card_new, 0, 0)
 
-        # 3D Carving Project card
-        card_3d = self.create_project_card(
-            "3D Carving Project",
-            "Import 3D models for surfacing and 3D toolpaths",
-            "#5bc0de",
-            "3d_carving"
-        )
-        cards_layout.addWidget(card_3d, 0, 1)
-
-        # V-Carve/Sign Project card
-        card_vcarve = self.create_project_card(
-            "V-Carve / Sign Project",
-            "Text engraving and decorative V-bit carving",
-            "#d9534f",
-            "vcarve"
-        )
-        cards_layout.addWidget(card_vcarve, 1, 0)
-
-        # Open File card
         card_open = self.create_project_card(
             "Open File",
             "Open an existing FreeCAD document",
             "#6c757d",
-            "open"
+            self.open_file,
+            "FreeShapeokoStartOpenFile",
         )
-        cards_layout.addWidget(card_open, 1, 1)
+        cards_layout.addWidget(card_open, 0, 1)
 
         content_layout.addLayout(cards_layout)
 
@@ -144,15 +125,16 @@ class StartPageWidget(QtGui.QWidget):
             }
         """)
 
-    def create_project_card(self, title, description, color, project_type):
+    def create_project_card(self, title, description, color, on_click, object_name=None):
         """
-        Create a project type card button.
+        Create an action card button.
 
         Args:
             title: Card title
             description: Card description
             color: Accent color
-            project_type: Project type identifier
+            on_click: Slot called when the card is clicked
+            object_name: Optional Qt object name for tests and accessibility
 
         Returns:
             QPushButton configured as a card
@@ -161,45 +143,35 @@ class StartPageWidget(QtGui.QWidget):
         card.setMinimumHeight(120)
         card.setMaximumWidth(350)
         card.setCursor(QtCore.Qt.PointingHandCursor)
+        if object_name:
+            card.setObjectName(object_name)
 
         # Card content
         layout = QtGui.QVBoxLayout()
 
         # Title with color accent
         title_label = QtGui.QLabel(f"<b style='color: {color}; font-size: 16px;'>{title}</b>")
+        title_label.setStyleSheet("QLabel { background: transparent; }")
         layout.addWidget(title_label)
 
         # Description
         desc_label = QtGui.QLabel(description)
         desc_label.setWordWrap(True)
-        desc_label.setStyleSheet("QLabel { color: #666; font-size: 12px; }")
+        desc_label.setStyleSheet("QLabel { color: #666; font-size: 12px; background: transparent; }")
         layout.addWidget(desc_label)
 
         layout.addStretch()
 
         card.setLayout(layout)
-
-        # Connect to handler
-        if project_type == "open":
-            card.clicked.connect(self.open_file)
-        else:
-            card.clicked.connect(lambda: self.create_project(project_type))
+        card.clicked.connect(on_click)
 
         return card
 
-    def create_project(self, project_type):
-        """
-        Open the New Project dialog with the specified type preselected.
-
-        Args:
-            project_type: "2d_carving", "3d_carving", or "vcarve"
-        """
+    def create_project(self):
+        """Open the New Shapeoko Project dialog (type is chosen there)."""
         try:
             import FreeCADGui as Gui
             Gui.runCommand("FreeShapeoko_NewProject")
-            # TODO: Preselect the project type in the dialog
-            # This would require modifying the NewProjectDialog to accept
-            # an initial selection parameter
         except Exception as e:
             try:
                 import FreeCAD as App

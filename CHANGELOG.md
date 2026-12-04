@@ -30,6 +30,11 @@ development: a minor release adds features (and may change behaviour), a patch r
 
 ### Changed
 
+- **Start page shows two actions.** The FreeShapeoko start page (simplified mode, when no project
+  is open) used to list 2D Carving, 3D Carving and V-Carve / Sign as separate new-project cards,
+  even though each one opened the same New Shapeoko Project dialog where you pick the type. It now
+  has **New Shapeoko Project** and **Open File**, and still lists recent files. Docs: Install, quick
+  start and README.
 - **Layers & Guides** is now also on the Tools toolbar (it was menu-only).
 - **3D Relief on a shape now carves only inside that shape.** The wizard has a new **Carve only inside the
   shapes** option (on by default): the stock top stays untouched around the shapes and the dome (or taper, ramp,
