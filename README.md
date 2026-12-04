@@ -224,8 +224,8 @@ FreeShapeoko is not yet in the official Addon Manager catalogue, so you add the 
 
 ### Creating Your First Shapeoko Project
 
-1. **Switch to FreeShapeoko workbench** from the workbench selector
-2. **Click "New Shapeoko Project"** (second Tools-toolbar button, after Workflow Guide) or select it from the FreeShapeoko menu
+1. **Switch to FreeShapeoko workbench** from the workbench selector. In simplified mode, when no project is open, the start page offers **New Shapeoko Project** and **Open File**, plus recent files
+2. **Click "New Shapeoko Project"** on the start page, or the second Tools-toolbar button (after Workflow Guide), or select it from the FreeShapeoko menu
 3. **Choose your project type**:
    - **2D Carving Project**: For sketch-based designs, profile cuts, and pockets
    - **3D Carving Project**: For imported 3D models and surfacing operations
